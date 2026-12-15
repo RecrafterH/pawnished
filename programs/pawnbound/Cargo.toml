@@ -1,7 +1,7 @@
 [package]
 name = "pawnbound"
 version = "0.1.0"
-description = "Created with Anchor"
+description = "Borrow, trade and get liquidated, as a dungeon"
 edition.workspace = true
 rust-version.workspace = true
 
@@ -19,17 +19,15 @@ anchor-debug = []
 custom-heap = []
 custom-panic = []
 
-
 [dependencies]
-anchor-lang = "1.2.0"
+anchor-lang = "1.2.2"
 
 [dev-dependencies]
-litesvm = "0.10.0"
-solana-message = "3.0.1"
-solana-transaction = "3.0.2"
+litesvm = "0.18.4"
+solana-message = "4.6"
+solana-transaction = { version = "4.3", features = ["wincode"] }
 solana-signer = "3.0.0"
 solana-keypair = "3.0.1"
-
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

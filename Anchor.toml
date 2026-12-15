@@ -1,6 +1,7 @@
 skip_local_validator = true
 
 [toolchain]
+anchor_version = "1.2.0"
 
 [features]
 resolution = true
@@ -14,6 +15,8 @@ cluster = "localnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
+# Devnet does not run SBPF v3 yet, so build with `anchor build --arch v0` and
+# test with `cargo test`. Plain `anchor test` would rebuild as v3.
 test = "cargo test"
 
 [hooks]

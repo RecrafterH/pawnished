@@ -1,9 +1,15 @@
 use anchor_lang::prelude::*;
 
 #[error_code]
-pub enum ErrorCode {
-    #[msg("Only the counter authority can update this counter")]
-    Unauthorized,
-    #[msg("Counter has reached the maximum value")]
-    CounterOverflow,
+pub enum PawnError {
+    #[msg("The purse must be 10, 25 or 50 HELLER")]
+    BadPurse,
+    #[msg("This run has already started")]
+    AlreadyStarted,
+    #[msg("Every seat in this room is taken")]
+    RoomFull,
+    #[msg("Only the host can start before the room is full or the countdown ends")]
+    NotReady,
+    #[msg("The rent goes back to whoever paid it")]
+    WrongRentPayer,
 }
