@@ -38,13 +38,11 @@ pub fn handle_settle_run<'info>(ctx: Context<'info, SettleRun<'info>>) -> Result
             let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
             let due = run.ticks_at(clock.slot);
             monsters.catch_up(Map::of(run.room), &players, due);
-            require!(monsters.ticks == due, PawnError::TicksBehind);
-
-            let nobody_left = players.iter().all(|p| monsters.is_dead(p.seat));
-            require!(
-                clock.slot >= run.ends_at_slot || nobody_left,
-                PawnError::NotOver
-            );
+            // Once nobody is left, the ticks still owed change nothing.
+            if !players.iter().all(|p| monsters.is_dead(p.seat)) {
+                require!(monsters.ticks == due, PawnError::TicksBehind);
+                require!(clock.slot >= run.ends_at_slot, PawnError::NotOver);
+            }
         }
         Phase::Lobby | Phase::Ended => return err!(PawnError::NotRunning),
     }

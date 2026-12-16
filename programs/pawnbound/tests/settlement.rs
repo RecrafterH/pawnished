@@ -4,7 +4,8 @@ use {
     common::*,
     ephemeral_rollups_sdk::consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
     pawnbound::{
-        accounts, instruction as ix, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, START_SECONDS,
+        accounts, instruction as ix, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, SLOTS_PER_SECOND,
+        START_SECONDS,
     },
     Direction::{Down, Right},
 };
@@ -87,6 +88,9 @@ fn a_run_ends_early_once_nobody_is_left() {
     while !w.monsters(run).is_dead(0) {
         w.ticks(run, 1);
     }
+    // Nobody has to bring the monsters level first: a minute of ticks is
+    // owed by now, and they would change nothing.
+    w.wait_slots(60 * SLOTS_PER_SECOND);
     assert!(w.slot() < w.read::<Run>(Ephemeral, &run).ends_at_slot);
     w.settle(run).unwrap();
     w.settle_player(run, &host.pubkey()).unwrap();

@@ -10,16 +10,18 @@ skip-lint = false
 [programs.localnet]
 pawnbound = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
 
+[programs.devnet]
+pawnbound = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
+
 [provider]
 cluster = "localnet"
-wallet = "~/.config/solana/id.json"
+wallet = "keys/deployer.json"
 
 [scripts]
 # `anchor run test`. The tests get their own build, which trusts the local
-# rollup; `anchor build --arch v0` makes the one to deploy (devnet does not run
-# SBPF v3 yet). Plain `anchor test` would overwrite that one with a v3 build.
-# The tools version is the one `anchor build` uses, so both come from the same
-# compiler.
-test = "cargo build-sbf --tools-version v1.57 --arch v0 --features localnet --sbf-out-dir target/localnet && cargo test"
+# rollup; `anchor build` makes the one to deploy. Both are SBPF v3, the only
+# format Solana still accepts for new deploys, and both come from the same
+# tools version, so they come from the same compiler.
+test = "cargo build-sbf --tools-version v1.57 --arch v3 --features localnet --sbf-out-dir target/localnet && cargo test"
 
 [hooks]

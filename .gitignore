@@ -12,3 +12,6 @@ test-ledger
 !.env.example
 *-keypair.json
 id.json
+
+# Local wallets. Never commit these.
+keys/
