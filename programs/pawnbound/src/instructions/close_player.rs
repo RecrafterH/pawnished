@@ -1,10 +1,12 @@
 use anchor_lang::prelude::*;
+use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*};
 
-/// Closes a player's account once the run is over and back on Solana. The
-/// last one closes the room. Anyone may send this: the rent only ever goes
-/// back to whoever paid it.
+/// Pays a player out of the escrow once the run is over and back on Solana,
+/// and closes their account. The last one sends what is left to the vault
+/// and closes the room. Anyone may send this: the HELLER only ever goes to
+/// the player's own wallet, the rent to whoever paid it.
 #[derive(Accounts)]
 pub struct ClosePlayer<'info> {
     #[account(
@@ -27,13 +29,68 @@ pub struct ClosePlayer<'info> {
     /// CHECK: only receives the rent it paid for the run and its monsters.
     #[account(mut, address = run.rent_payer @ PawnError::WrongRentPayer)]
     pub run_rent: UncheckedAccount<'info>,
+    #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
+    pub escrow: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = mint, token::authority = player.wallet)]
+    pub wallet_heller: Account<'info, TokenAccount>,
+    #[account(mut, seeds = [VAULT_SEED], bump)]
+    pub vault: Account<'info, TokenAccount>,
+    #[account(mut, address = escrow.mint)]
+    pub mint: Account<'info, Mint>,
+    pub token_program: Program<'info, Token>,
 }
 
 pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
-    let seat = ctx.accounts.player.seat;
-    ctx.accounts.run.dismiss(seat)?;
-    if ctx.accounts.run.humans() == 0 {
+    let player = &ctx.accounts.player;
+    ctx.accounts.run.dismiss(player.seat)?;
+
+    let run = &ctx.accounts.run;
+    let token_program = &ctx.accounts.token_program;
+    let escrow = &mut ctx.accounts.escrow;
+    let signer: &[&[&[u8]]] = &[&[
+        RUN_SEED,
+        run.creator.as_ref(),
+        &run.run_id.to_le_bytes(),
+        &[run.bump],
+    ]];
+    let dead = ctx.accounts.monsters.is_dead(player.seat);
+    let (paid, burned) = run.payout(player.heller, dead);
+    heller::send(
+        token_program,
+        escrow,
+        &ctx.accounts.wallet_heller,
+        run.to_account_info(),
+        signer,
+        paid,
+    )?;
+    heller::burn(
+        token_program,
+        &ctx.accounts.mint,
+        escrow,
+        run.to_account_info(),
+        signer,
+        burned,
+    )?;
+
+    if run.humans() == 0 {
+        // What nobody took home: lost purses and drops that never fell.
+        escrow.reload()?;
+        heller::send(
+            token_program,
+            escrow,
+            &ctx.accounts.vault,
+            run.to_account_info(),
+            signer,
+            escrow.amount,
+        )?;
         let rent = ctx.accounts.run_rent.to_account_info();
+        heller::close(
+            token_program,
+            escrow,
+            rent.clone(),
+            run.to_account_info(),
+            signer,
+        )?;
         ctx.accounts.monsters.close(rent.clone())?;
         ctx.accounts.run.close(rent)?;
     }

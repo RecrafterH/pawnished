@@ -12,10 +12,13 @@
     "smoke": "tsx scripts/smoke.ts",
     "generate": "node scripts/generate.mjs",
     "format": "prettier --write .",
-    "maps": "tsx scripts/maps.ts"
+    "maps": "tsx scripts/maps.ts",
+    "bank": "tsx scripts/bank.ts"
   },
   "dependencies": {
     "@solana-program/compute-budget": "^0.20.0",
+    "@solana-program/system": "^0.16.0",
+    "@solana-program/token": "^0.18.0",
     "@solana/kit": "^8.6.0",
     "@solana/program-client-core": "^8.6.0",
     "phaser": "^4.3.0"

@@ -32,4 +32,14 @@ pub enum PawnError {
     NotOver,
     #[msg("The monsters are behind the clock, send tick_run first")]
     TicksBehind,
+    #[msg("Only the program's upgrade authority may open the bank")]
+    NotTheTeam,
+    #[msg("HELLER must have 6 decimals and nobody who can mint or freeze it")]
+    BadMint,
+    #[msg("The faucet only fills a wallet that holds less than 25 HELLER")]
+    NotInNeed,
+    #[msg("The faucet has run dry")]
+    FaucetEmpty,
+    #[msg("The vault cannot cover what this run's monsters would pay")]
+    VaultShort,
 }

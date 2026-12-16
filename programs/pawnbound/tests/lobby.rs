@@ -95,12 +95,8 @@ fn nobody_can_empty_another_players_seat() {
 
     let result = w.send(
         accounts::LeaveLobby {
-            wallet: troll.pubkey(),
-            run,
-            monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
-            player_rent: team,
-            run_rent: team,
+            ..w.leaving(run, &troll.pubkey(), team)
         },
         ix::LeaveLobby {},
         &troll,
@@ -205,19 +201,20 @@ fn rent_returns_to_whoever_paid_it() {
     w.leave(run, &host, team).unwrap();
 
     let seat = player_address(&run, &guest.pubkey());
-    let run_rent = w.balance(&run) + w.balance(&monsters_address(&run));
+    let run_rent = [run, monsters_address(&run), escrow_address(&run)]
+        .map(|account| w.balance(&account))
+        .iter()
+        .sum::<u64>();
     let seat_rent = w.balance(&seat);
     let team_before = w.balance(&team);
     let sponsor_before = w.balance(&sponsor.pubkey());
 
     // The guest is the last one out, so this closes the seat and the room.
+    let honest = w.leaving(run, &guest.pubkey(), team);
     let leave = |player_rent, run_rent| accounts::LeaveLobby {
-        wallet: guest.pubkey(),
-        run,
-        monsters: monsters_address(&run),
-        player: seat,
         player_rent,
         run_rent,
+        ..honest
     };
     for wrong in [leave(team, team), leave(sponsor.pubkey(), sponsor.pubkey())] {
         fails_with(w.send(wrong, ix::LeaveLobby {}, &guest), "WrongRentPayer");

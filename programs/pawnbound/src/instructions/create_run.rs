@@ -1,8 +1,10 @@
 use anchor_lang::prelude::*;
+use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*};
 
-/// Opens a lobby and seats its creator as host.
+/// Opens a lobby and seats its creator as host. Their purse goes into the
+/// run's escrow, which the run itself signs for.
 #[derive(Accounts)]
 #[instruction(run_id: u64)]
 pub struct CreateRun<'info> {
@@ -34,6 +36,21 @@ pub struct CreateRun<'info> {
         bump
     )]
     pub player: Account<'info, PlayerState>,
+    #[account(seeds = [BANK_SEED], bump = bank.bump, has_one = mint)]
+    pub bank: Account<'info, Bank>,
+    pub mint: Account<'info, Mint>,
+    #[account(
+        init,
+        payer = payer,
+        seeds = [ESCROW_SEED, run.key().as_ref()],
+        bump,
+        token::mint = mint,
+        token::authority = run
+    )]
+    pub escrow: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = mint, token::authority = wallet)]
+    pub wallet_heller: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -65,6 +82,7 @@ pub fn handle_create_run(
         started_at: 0,
         ends_at_slot: 0,
         bump: ctx.bumps.run,
+        escrow_bump: ctx.bumps.escrow,
     });
     let seat = run.sit(wallet)?;
 
@@ -74,5 +92,13 @@ pub fn handle_create_run(
 
     let player = PlayerState::new(run_key, wallet, rent_payer, seat, hero, ctx.bumps.player);
     ctx.accounts.player.set_inner(player);
-    Ok(())
+
+    heller::send(
+        &ctx.accounts.token_program,
+        &ctx.accounts.wallet_heller,
+        &ctx.accounts.escrow,
+        ctx.accounts.wallet.to_account_info(),
+        &[],
+        purse,
+    )
 }

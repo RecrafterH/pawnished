@@ -8,12 +8,14 @@
 
 export * from "./attack";
 export * from "./beginRun";
+export * from "./claimHeller";
 export * from "./closePlayer";
 export * from "./createRun";
 export * from "./delegatePlayer";
 export * from "./joinRun";
 export * from "./leaveLobby";
 export * from "./movePlayer";
+export * from "./openBank";
 export * from "./processUndelegation";
 export * from "./settlePlayer";
 export * from "./settleRun";

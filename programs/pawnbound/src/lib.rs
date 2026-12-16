@@ -1,12 +1,17 @@
-//! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`).
+//! HELLER is a token with a fixed supply. `open_bank` ties the game to its
+//! mint once; `claim_heller` is the faucet for a wallet without a purse.
+//!
+//! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`),
+//! where every player puts the room's purse into the run's escrow.
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
 //! `begin_run` starts the clock and the game is played: players send
 //! `move_player` and `attack`, and `tick_run` moves the monsters. When it is
 //! over, `settle_run` and `settle_player` send everything back to Solana,
-//! where `close_player` cleans up.
+//! where `close_player` pays each player out of the escrow and cleans up.
 
 pub mod constants;
 pub mod error;
+pub mod heller;
 pub mod instructions;
 pub mod map;
 pub mod monsters;
@@ -26,6 +31,16 @@ declare_id!("JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN");
 #[program]
 pub mod pawnbound {
     use super::*;
+
+    /// Ties the game to its HELLER mint and opens the vault and the faucet.
+    pub fn open_bank(ctx: Context<OpenBank>) -> Result<()> {
+        instructions::open_bank::handle_open_bank(ctx)
+    }
+
+    /// Fills up a wallet that holds too little HELLER for a run.
+    pub fn claim_heller(ctx: Context<ClaimHeller>) -> Result<()> {
+        instructions::claim_heller::handle_claim_heller(ctx)
+    }
 
     /// Opens a lobby with one purse for the whole room and takes the first seat.
     pub fn create_run(
@@ -49,8 +64,8 @@ pub mod pawnbound {
         instructions::leave_lobby::handle_leave_lobby(ctx)
     }
 
-    /// Closes the lobby and moves the run and its monsters to their rollup.
-    /// Bots get the empty seats.
+    /// Closes the lobby, funds the monsters' drops from the vault and moves
+    /// the run and its monsters to their rollup. Bots get the empty seats.
     pub fn start_run(ctx: Context<StartRun>) -> Result<()> {
         instructions::start_run::handle_start_run(ctx)
     }
@@ -96,8 +111,8 @@ pub mod pawnbound {
         instructions::settle_player::handle_settle_player(ctx)
     }
 
-    /// Back on Solana: closes a player's account, and with the last one the
-    /// run itself. The rent returns to whoever paid it.
+    /// Back on Solana: pays a player out and closes their account, and with
+    /// the last one the run itself. The rent returns to whoever paid it.
     pub fn close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         instructions::close_player::handle_close_player(ctx)
     }

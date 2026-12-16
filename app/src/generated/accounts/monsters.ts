@@ -46,12 +46,7 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
-import {
-  getMonsterDecoder,
-  getMonsterEncoder,
-  type Monster,
-  type MonsterArgs,
-} from "../types";
+import { getMonsterDecoder, getMonsterEncoder, type Monster, type MonsterArgs } from "../types";
 
 export const MONSTERS_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   194, 201, 121, 242, 229, 96, 219, 211,
@@ -129,16 +124,11 @@ export function decodeMonsters<TAddress extends string = string>(
 export function decodeMonsters<TAddress extends string = string>(
   encodedAccount: EncodedAccount<TAddress> | MaybeEncodedAccount<TAddress>,
 ): Account<Monsters, TAddress> | MaybeAccount<Monsters, TAddress> {
-  return decodeAccount(
-    encodedAccount as MaybeEncodedAccount<TAddress>,
-    getMonstersDecoder(),
-  );
+  return decodeAccount(encodedAccount as MaybeEncodedAccount<TAddress>, getMonstersDecoder());
 }
 
 export async function fetchMonsters<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<Account<Monsters, TAddress>> {
@@ -148,9 +138,7 @@ export async function fetchMonsters<TAddress extends string = string>(
 }
 
 export async function fetchMaybeMonsters<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<MaybeAccount<Monsters, TAddress>> {
@@ -163,9 +151,7 @@ export async function fetchMaybeMonsters<TAddress extends string = string>(
 }
 
 export async function fetchAllMonsters(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<Account<Monsters>[]> {
@@ -175,9 +161,7 @@ export async function fetchAllMonsters(
 }
 
 export async function fetchAllMaybeMonsters(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<MaybeAccount<Monsters>[]> {

@@ -20,12 +20,7 @@ import {
   type Option,
   type OptionOrNullable,
 } from "@solana/kit";
-import {
-  getDirectionDecoder,
-  getDirectionEncoder,
-  type Direction,
-  type DirectionArgs,
-} from ".";
+import { getDirectionDecoder, getDirectionEncoder, type Direction, type DirectionArgs } from ".";
 
 export type Monster = {
   x: number;

@@ -98,6 +98,17 @@ impl Direction {
     }
 }
 
+/// The game's HELLER. It signs for the vault that pays what monsters drop
+/// and for the faucet that hands out starting purses.
+#[account]
+#[derive(InitSpace)]
+pub struct Bank {
+    pub mint: Pubkey,
+    pub bump: u8,
+    pub vault_bump: u8,
+    pub faucet_bump: u8,
+}
+
 /// One descent into the dungeon: first a lobby, then the run itself.
 /// Holds only shared, rarely changing facts.
 #[account]
@@ -123,6 +134,7 @@ pub struct Run {
     /// The rollup slot at which time is up. Zero until the run begins.
     pub ends_at_slot: u64,
     pub bump: u8,
+    pub escrow_bump: u8,
 }
 
 impl Run {
@@ -187,6 +199,33 @@ impl Run {
 
     pub fn in_play(&self, slot: u64) -> bool {
         self.phase == Phase::Running && slot < self.ends_at_slot
+    }
+
+    /// What one dead slime pays.
+    pub fn slime_drop(&self) -> u64 {
+        self.purse * SLIME_DROP_PERCENT / 100
+    }
+
+    /// The most this run's monsters can pay. The vault puts it into the
+    /// run's escrow when the lobby closes, so a run never promises HELLER
+    /// that another one has already paid out.
+    pub fn drop_budget(&self) -> u64 {
+        Map::of(self.room).slimes().len() as u64 * self.slime_drop()
+    }
+
+    /// What a player gets from the escrow once the run is over, and how much
+    /// of what they lost is burned. `won` is what their kills paid.
+    pub fn payout(&self, won: u64, dead: bool) -> (u64, u64) {
+        // Called off before it began: everyone gets their purse back.
+        if self.ends_at_slot == 0 {
+            return (self.purse, 0);
+        }
+        if !dead {
+            return (self.purse + won, 0);
+        }
+        let kept = self.purse * KEPT_ON_DEATH_PERCENT / 100;
+        let lost = self.purse - kept + won;
+        (kept, lost * DEATH_BURN_PERCENT / 100)
     }
 
     /// How many monster ticks a running run has seen by `slot`. The count

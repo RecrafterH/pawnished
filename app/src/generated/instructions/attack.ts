@@ -69,16 +69,11 @@ export type AttackInstruction<
   InstructionWithAccounts<
     [
       TAccountWallet extends string
-        ? ReadonlySignerAccount<TAccountWallet> &
-            AccountSignerMeta<TAccountWallet>
+        ? ReadonlySignerAccount<TAccountWallet> & AccountSignerMeta<TAccountWallet>
         : TAccountWallet,
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
-      TAccountMonsters extends string
-        ? WritableAccount<TAccountMonsters>
-        : TAccountMonsters,
-      TAccountPlayer extends string
-        ? WritableAccount<TAccountPlayer>
-        : TAccountPlayer,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
+      TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
       ...TRemainingAccounts,
     ]
   >;
@@ -89,10 +84,7 @@ export type AttackInstructionData = {
   number: number;
 };
 
-export type AttackInstructionDataArgs = {
-  direction: DirectionArgs;
-  number: number;
-};
+export type AttackInstructionDataArgs = { direction: DirectionArgs; number: number };
 
 export function getAttackInstructionDataEncoder(): FixedSizeEncoder<AttackInstructionDataArgs> {
   return transformEncoder(
@@ -117,10 +109,7 @@ export function getAttackInstructionDataCodec(): FixedSizeCodec<
   AttackInstructionDataArgs,
   AttackInstructionData
 > {
-  return combineCodec(
-    getAttackInstructionDataEncoder(),
-    getAttackInstructionDataDecoder(),
-  );
+  return combineCodec(getAttackInstructionDataEncoder(), getAttackInstructionDataDecoder());
 }
 
 export type AttackInput<
@@ -144,41 +133,22 @@ export function getAttackInstruction<
   TAccountPlayer extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
-  input: AttackInput<
-    TAccountWallet,
-    TAccountRun,
-    TAccountMonsters,
-    TAccountPlayer
-  >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  input: AttackInput<TAccountWallet, TAccountRun, TAccountMonsters, TAccountPlayer>,
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): AttackInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountWallet,
-    InstructionAccountInputAddress<TAccountWallet>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
+  ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountMonsters,
     InstructionAccountInputAddress<TAccountMonsters>
   >,
-  ResolvedInstructionAccountMeta<
-    TAccountPlayer,
-    InstructionAccountInputAddress<TAccountPlayer>
-  >
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -187,11 +157,7 @@ export function getAttackInstruction<
   const originalAccounts = {
     wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
@@ -209,28 +175,17 @@ export function getAttackInstruction<
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
     ],
-    data: getAttackInstructionDataEncoder().encode(
-      args as AttackInstructionDataArgs,
-    ),
+    data: getAttackInstructionDataEncoder().encode(args as AttackInstructionDataArgs),
     programAddress,
   } as AttackInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountWallet,
-      InstructionAccountInputAddress<TAccountWallet>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>
   >);
 }
 
@@ -257,13 +212,10 @@ export function parseAttackInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedAttackInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 4) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 4,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {

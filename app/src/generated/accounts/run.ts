@@ -93,6 +93,7 @@ export type Run = {
   /** The rollup slot at which time is up. Zero until the run begins. */
   endsAtSlot: bigint;
   bump: number;
+  escrowBump: number;
 };
 
 export type RunArgs = {
@@ -118,6 +119,7 @@ export type RunArgs = {
   /** The rollup slot at which time is up. Zero until the run begins. */
   endsAtSlot: number | bigint;
   bump: number;
+  escrowBump: number;
 };
 
 /** Gets the encoder for {@link RunArgs} account data. */
@@ -138,6 +140,7 @@ export function getRunEncoder(): FixedSizeEncoder<RunArgs> {
       ["startedAt", getI64Encoder()],
       ["endsAtSlot", getU64Encoder()],
       ["bump", getU8Encoder()],
+      ["escrowBump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: RUN_DISCRIMINATOR }),
   );
@@ -160,6 +163,7 @@ export function getRunDecoder(): FixedSizeDecoder<Run> {
     ["startedAt", getI64Decoder()],
     ["endsAtSlot", getU64Decoder()],
     ["bump", getU8Decoder()],
+    ["escrowBump", getU8Decoder()],
   ]);
 }
 
@@ -177,16 +181,11 @@ export function decodeRun<TAddress extends string = string>(
 export function decodeRun<TAddress extends string = string>(
   encodedAccount: EncodedAccount<TAddress> | MaybeEncodedAccount<TAddress>,
 ): Account<Run, TAddress> | MaybeAccount<Run, TAddress> {
-  return decodeAccount(
-    encodedAccount as MaybeEncodedAccount<TAddress>,
-    getRunDecoder(),
-  );
+  return decodeAccount(encodedAccount as MaybeEncodedAccount<TAddress>, getRunDecoder());
 }
 
 export async function fetchRun<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<Account<Run, TAddress>> {
@@ -196,9 +195,7 @@ export async function fetchRun<TAddress extends string = string>(
 }
 
 export async function fetchMaybeRun<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<MaybeAccount<Run, TAddress>> {
@@ -211,9 +208,7 @@ export async function fetchMaybeRun<TAddress extends string = string>(
 }
 
 export async function fetchAllRun(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<Account<Run>[]> {
@@ -223,9 +218,7 @@ export async function fetchAllRun(
 }
 
 export async function fetchAllMaybeRun(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<MaybeAccount<Run>[]> {
@@ -238,5 +231,5 @@ export async function fetchAllMaybeRun(
 }
 
 export function getRunSize(): number {
-  return 404;
+  return 405;
 }

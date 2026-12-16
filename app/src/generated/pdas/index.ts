@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./bank";
 export * from "./bufferMonsters";
 export * from "./bufferPlayer";
 export * from "./bufferRun";
@@ -15,6 +16,9 @@ export * from "./delegationMetadataRun";
 export * from "./delegationRecordMonsters";
 export * from "./delegationRecordPlayer";
 export * from "./delegationRecordRun";
+export * from "./escrow";
+export * from "./faucet";
 export * from "./monsters";
 export * from "./player";
 export * from "./run";
+export * from "./vault";

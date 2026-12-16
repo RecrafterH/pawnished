@@ -25,6 +25,7 @@ import {
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
+  type ReadonlyAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
 } from "@solana/kit";
@@ -36,7 +37,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findMonstersPda } from "../pdas";
+import { findEscrowPda, findMonstersPda, findVaultPda } from "../pdas";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
 
 export const CLOSE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -44,9 +45,7 @@ export const CLOSE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
 ]);
 
 export function getClosePlayerDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(
-    CLOSE_PLAYER_DISCRIMINATOR,
-  );
+  return fixEncoderSize(getBytesEncoder(), 8).encode(CLOSE_PLAYER_DISCRIMINATOR);
 }
 
 export type ClosePlayerInstruction<
@@ -56,24 +55,31 @@ export type ClosePlayerInstruction<
   TAccountPlayer extends string | AccountMeta<string> = string,
   TAccountPlayerRent extends string | AccountMeta<string> = string,
   TAccountRunRent extends string | AccountMeta<string> = string,
+  TAccountEscrow extends string | AccountMeta<string> = string,
+  TAccountWalletHeller extends string | AccountMeta<string> = string,
+  TAccountVault extends string | AccountMeta<string> = string,
+  TAccountMint extends string | AccountMeta<string> = string,
+  TAccountTokenProgram extends string | AccountMeta<string> =
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
-      TAccountMonsters extends string
-        ? WritableAccount<TAccountMonsters>
-        : TAccountMonsters,
-      TAccountPlayer extends string
-        ? WritableAccount<TAccountPlayer>
-        : TAccountPlayer,
-      TAccountPlayerRent extends string
-        ? WritableAccount<TAccountPlayerRent>
-        : TAccountPlayerRent,
-      TAccountRunRent extends string
-        ? WritableAccount<TAccountRunRent>
-        : TAccountRunRent,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
+      TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
+      TAccountPlayerRent extends string ? WritableAccount<TAccountPlayerRent> : TAccountPlayerRent,
+      TAccountRunRent extends string ? WritableAccount<TAccountRunRent> : TAccountRunRent,
+      TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
+      TAccountWalletHeller extends string
+        ? WritableAccount<TAccountWalletHeller>
+        : TAccountWalletHeller,
+      TAccountVault extends string ? WritableAccount<TAccountVault> : TAccountVault,
+      TAccountMint extends string ? WritableAccount<TAccountMint> : TAccountMint,
+      TAccountTokenProgram extends string
+        ? ReadonlyAccount<TAccountTokenProgram>
+        : TAccountTokenProgram,
       ...TRemainingAccounts,
     ]
   >;
@@ -90,9 +96,7 @@ export function getClosePlayerInstructionDataEncoder(): FixedSizeEncoder<ClosePl
 }
 
 export function getClosePlayerInstructionDataDecoder(): FixedSizeDecoder<ClosePlayerInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getClosePlayerInstructionDataCodec(): FixedSizeCodec<
@@ -111,12 +115,22 @@ export type ClosePlayerAsyncInput<
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   run: TAccountRun;
   monsters?: TAccountMonsters;
   player: TAccountPlayer;
   playerRent: TAccountPlayerRent;
   runRent: TAccountRunRent;
+  escrow?: TAccountEscrow;
+  walletHeller: TAccountWalletHeller;
+  vault?: TAccountVault;
+  mint: TAccountMint;
+  tokenProgram?: TAccountTokenProgram;
 };
 
 export async function getClosePlayerInstructionAsync<
@@ -125,6 +139,11 @@ export async function getClosePlayerInstructionAsync<
   TAccountPlayer extends InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: ClosePlayerAsyncInput<
@@ -132,26 +151,23 @@ export async function getClosePlayerInstructionAsync<
     TAccountMonsters,
     TAccountPlayer,
     TAccountPlayerRent,
-    TAccountRunRent
+    TAccountRunRent,
+    TAccountEscrow,
+    TAccountWalletHeller,
+    TAccountVault,
+    TAccountMint,
+    TAccountTokenProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): Promise<
   ClosePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -159,16 +175,24 @@ export async function getClosePlayerInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountRunRent,
       InstructionAccountInputAddress<TAccountRunRent>
+    >,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
+    >,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -176,22 +200,15 @@ export async function getClosePlayerInstructionAsync<
   // Original accounts.
   const originalAccounts = {
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    playerRent: {
-      value: input.playerRent ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
-    runRent: {
-      value: input.runRent ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    playerRent: { value: input.playerRent ?? null, isSigner: false, isWritable: true },
+    runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -201,14 +218,22 @@ export async function getClosePlayerInstructionAsync<
   // Resolve default values.
   if (!accounts.monsters.value) {
     accounts.monsters.value = await findMonstersPda(
-      {
-        run: getAddressFromResolvedInstructionAccount(
-          "run",
-          accounts.run.value,
-        ),
-      },
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
       { programAddress },
     );
+  }
+  if (!accounts.escrow.value) {
+    accounts.escrow.value = await findEscrowPda(
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
+      { programAddress },
+    );
+  }
+  if (!accounts.vault.value) {
+    accounts.vault.value = await findVaultPda({ programAddress });
+  }
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
   }
 
   return Object.freeze({
@@ -218,23 +243,22 @@ export async function getClosePlayerInstructionAsync<
       getAccountMeta("player", accounts.player),
       getAccountMeta("playerRent", accounts.playerRent),
       getAccountMeta("runRent", accounts.runRent),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("vault", accounts.vault),
+      getAccountMeta("mint", accounts.mint),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
     data: getClosePlayerInstructionDataEncoder().encode({}),
     programAddress,
   } as ClosePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -242,6 +266,17 @@ export async function getClosePlayerInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountRunRent,
       InstructionAccountInputAddress<TAccountRunRent>
+    >,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
+    >,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >
   >);
 }
@@ -252,12 +287,22 @@ export type ClosePlayerInput<
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   run: TAccountRun;
   monsters: TAccountMonsters;
   player: TAccountPlayer;
   playerRent: TAccountPlayerRent;
   runRent: TAccountRunRent;
+  escrow: TAccountEscrow;
+  walletHeller: TAccountWalletHeller;
+  vault: TAccountVault;
+  mint: TAccountMint;
+  tokenProgram?: TAccountTokenProgram;
 };
 
 export function getClosePlayerInstruction<
@@ -266,6 +311,11 @@ export function getClosePlayerInstruction<
   TAccountPlayer extends InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput,
+  TAccountMint extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: ClosePlayerInput<
@@ -273,41 +323,43 @@ export function getClosePlayerInstruction<
     TAccountMonsters,
     TAccountPlayer,
     TAccountPlayerRent,
-    TAccountRunRent
+    TAccountRunRent,
+    TAccountEscrow,
+    TAccountWalletHeller,
+    TAccountVault,
+    TAccountMint,
+    TAccountTokenProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): ClosePlayerInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountMonsters,
     InstructionAccountInputAddress<TAccountMonsters>
   >,
-  ResolvedInstructionAccountMeta<
-    TAccountPlayer,
-    InstructionAccountInputAddress<TAccountPlayer>
-  >,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
   ResolvedInstructionAccountMeta<
     TAccountPlayerRent,
     InstructionAccountInputAddress<TAccountPlayerRent>
   >,
+  ResolvedInstructionAccountMeta<TAccountRunRent, InstructionAccountInputAddress<TAccountRunRent>>,
+  ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
   ResolvedInstructionAccountMeta<
-    TAccountRunRent,
-    InstructionAccountInputAddress<TAccountRunRent>
+    TAccountWalletHeller,
+    InstructionAccountInputAddress<TAccountWalletHeller>
+  >,
+  ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+  ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+  ResolvedInstructionAccountMeta<
+    TAccountTokenProgram,
+    InstructionAccountInputAddress<TAccountTokenProgram>
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -315,27 +367,26 @@ export function getClosePlayerInstruction<
   // Original accounts.
   const originalAccounts = {
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    playerRent: {
-      value: input.playerRent ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
-    runRent: {
-      value: input.runRent ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    playerRent: { value: input.playerRent ?? null, isSigner: false, isWritable: true },
+    runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
     ResolvedInstructionAccount
   >;
+
+  // Resolve default values.
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
+  }
 
   return Object.freeze({
     accounts: [
@@ -344,23 +395,22 @@ export function getClosePlayerInstruction<
       getAccountMeta("player", accounts.player),
       getAccountMeta("playerRent", accounts.playerRent),
       getAccountMeta("runRent", accounts.runRent),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("vault", accounts.vault),
+      getAccountMeta("mint", accounts.mint),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
     data: getClosePlayerInstructionDataEncoder().encode({}),
     programAddress,
   } as ClosePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -368,6 +418,17 @@ export function getClosePlayerInstruction<
     ResolvedInstructionAccountMeta<
       TAccountRunRent,
       InstructionAccountInputAddress<TAccountRunRent>
+    >,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
+    >,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >
   >);
 }
@@ -383,6 +444,11 @@ export type ParsedClosePlayerInstruction<
     player: TAccountMetas[2];
     playerRent: TAccountMetas[3];
     runRent: TAccountMetas[4];
+    escrow: TAccountMetas[5];
+    walletHeller: TAccountMetas[6];
+    vault: TAccountMetas[7];
+    mint: TAccountMetas[8];
+    tokenProgram: TAccountMetas[9];
   };
   data: ClosePlayerInstructionData;
 };
@@ -395,14 +461,11 @@ export function parseClosePlayerInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedClosePlayerInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 5) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 5,
-      },
-    );
+  if (instruction.accounts.length < 10) {
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 10,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {
@@ -418,6 +481,11 @@ export function parseClosePlayerInstruction<
       player: getNextAccount(),
       playerRent: getNextAccount(),
       runRent: getNextAccount(),
+      escrow: getNextAccount(),
+      walletHeller: getNextAccount(),
+      vault: getNextAccount(),
+      mint: getNextAccount(),
+      tokenProgram: getNextAccount(),
     },
     data: getClosePlayerInstructionDataDecoder().decode(instruction.data),
   };

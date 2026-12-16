@@ -1,14 +1,16 @@
 //! A small world for the tests: Solana and the rollup in one process, with a
 //! clock we control. `team` pays every fee, as on devnet: players own no SOL.
+//! The bank is open, and the vault and the faucet are stocked.
 
 #![allow(dead_code, unused_imports)]
 
 use {
     anchor_lang::{
         prelude::Clock,
-        solana_program::{instruction::Instruction, system_program},
+        solana_program::{bpf_loader_upgradeable, instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
+    anchor_spl::{associated_token, token},
     ephemeral_rollups_sdk::{
         consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
         cpi::DELEGATION_PROGRAM_ID,
@@ -16,6 +18,7 @@ use {
     },
     magicsvm::MagicSVM,
     pawnbound::{accounts, instruction as ix, CALM_TICKS, SLIME_SIGHT},
+    solana_account::Account,
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
     std::collections::{HashMap, VecDeque},
@@ -34,26 +37,174 @@ pub use {
 
 pub const PURSE: u64 = 25 * pawnbound::HELLER;
 
+/// What a wallet holds when it first sits down, enough for any purse.
+pub const POCKET: u64 = 100 * pawnbound::HELLER;
+pub const VAULT: u64 = 10_000 * pawnbound::HELLER;
+pub const FAUCET: u64 = 1_000 * pawnbound::HELLER;
+
 pub struct World {
     pub svm: MagicSVM,
     pub team: Keypair,
+    pub mint: Pubkey,
     /// Compute units of the last transaction that went through.
     pub last_cost: u64,
 }
 
 impl World {
     pub fn new() -> Self {
+        let mut world = World::bare();
+        world.open_bank(world.mint).unwrap();
+        world.fund(&vault_address(), VAULT);
+        world.fund(&faucet_address(), FAUCET);
+        world
+    }
+
+    /// The world before the bank is open: the program, the team that may
+    /// upgrade it, and a HELLER mint nobody can mint from.
+    pub fn bare() -> Self {
         let mut svm = MagicSVM::new();
         svm.add_program_from_file(pawnbound::id(), "../../target/localnet/pawnbound.so")
             .expect("build first, see Anchor.toml");
         let team = Keypair::new();
         svm.airdrop(&team.pubkey(), 10_000_000_000).unwrap();
         svm.warp_to_slot(1_000);
-        World {
+        let mut world = World {
             svm,
             team,
+            mint: Pubkey::new_unique(),
             last_cost: 0,
+        };
+        world.set_upgrade_authority(Some(world.team.pubkey()));
+        world.put_mint(world.mint, pawnbound::HELLER_DECIMALS, None);
+        world
+    }
+
+    /// Says who may upgrade the program, as the loader keeps it on Solana.
+    pub fn set_upgrade_authority(&mut self, authority: Option<Pubkey>) {
+        let address = program_data_address();
+        let mut account = self.svm.get_account_for(Base, &address).unwrap();
+        // After the account's kind and the slot of the last deploy.
+        account.data[12] = authority.is_some() as u8;
+        account.data[13..45].copy_from_slice(authority.unwrap_or_default().as_ref());
+        self.svm.set_account(address, account).unwrap();
+    }
+
+    /// A token mint without any supply yet.
+    pub fn put_mint(&mut self, mint: Pubkey, decimals: u8, authority: Option<Pubkey>) {
+        let mut data = vec![0; 82];
+        if let Some(authority) = authority {
+            data[..4].copy_from_slice(&1u32.to_le_bytes());
+            data[4..36].copy_from_slice(authority.as_ref());
         }
+        data[44] = decimals;
+        data[45] = 1;
+        self.put_token_program_account(mint, data);
+    }
+
+    /// An empty token account of a wallet, where the wallet's own one would be.
+    pub fn put_heller_account(&mut self, wallet: &Pubkey) -> Pubkey {
+        let mut data = vec![0; 165];
+        data[..32].copy_from_slice(self.mint.as_ref());
+        data[32..64].copy_from_slice(wallet.as_ref());
+        data[108] = 1;
+        let address = self.heller_address(wallet);
+        self.put_token_program_account(address, data);
+        address
+    }
+
+    fn put_token_program_account(&mut self, address: Pubkey, data: Vec<u8>) {
+        let account = Account {
+            lamports: 10_000_000,
+            data,
+            owner: token::ID,
+            ..Default::default()
+        };
+        self.svm.set_account(address, account).unwrap();
+    }
+
+    /// Adds HELLER to a token account out of thin air, and to the supply.
+    pub fn fund(&mut self, token_account: &Pubkey, amount: u64) {
+        for (address, at) in [(*token_account, 64), (self.mint, 36)] {
+            let mut account = self.svm.get_account_for(Base, &address).unwrap();
+            let held = u64::from_le_bytes(account.data[at..at + 8].try_into().unwrap());
+            account.data[at..at + 8].copy_from_slice(&(held + amount).to_le_bytes());
+            self.svm.set_account(address, account).unwrap();
+        }
+    }
+
+    /// The HELLER in a token account; none if the account isn't there.
+    pub fn heller(&self, token_account: &Pubkey) -> u64 {
+        self.svm
+            .get_account_for(Base, token_account)
+            .filter(|a| a.owner == token::ID)
+            .map_or(0, |a| {
+                u64::from_le_bytes(a.data[64..72].try_into().unwrap())
+            })
+    }
+
+    /// The HELLER a wallet holds.
+    pub fn pocket(&self, wallet: &Pubkey) -> u64 {
+        self.heller(&self.heller_address(wallet))
+    }
+
+    pub fn supply(&self) -> u64 {
+        let mint = self.svm.get_account_for(Base, &self.mint).unwrap();
+        u64::from_le_bytes(mint.data[36..44].try_into().unwrap())
+    }
+
+    pub fn heller_address(&self, wallet: &Pubkey) -> Pubkey {
+        associated_token::get_associated_token_address(wallet, &self.mint)
+    }
+
+    /// Gives a wallet its pocket money the first time it is seen.
+    fn stock(&mut self, wallet: &Pubkey) -> Pubkey {
+        let address = self.heller_address(wallet);
+        if self.svm.get_account_for(Base, &address).is_none() {
+            self.put_heller_account(wallet);
+            self.fund(&address, POCKET);
+        }
+        address
+    }
+
+    pub fn open_bank(&mut self, mint: Pubkey) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        self.open_bank_as(&team, mint)
+    }
+
+    pub fn open_bank_as(&mut self, who: &Keypair, mint: Pubkey) -> Result<(), String> {
+        self.send(
+            accounts::OpenBank {
+                team: who.pubkey(),
+                program: pawnbound::id(),
+                program_data: program_data_address(),
+                mint,
+                bank: bank_address(),
+                vault: vault_address(),
+                faucet: faucet_address(),
+                token_program: token::ID,
+                system_program: system_program::ID,
+            },
+            ix::OpenBank {},
+            who,
+        )
+    }
+
+    pub fn claim(&mut self, who: &Keypair) -> Result<(), String> {
+        self.send(
+            accounts::ClaimHeller {
+                payer: self.team.pubkey(),
+                wallet: who.pubkey(),
+                bank: bank_address(),
+                mint: self.mint,
+                faucet: faucet_address(),
+                wallet_heller: self.heller_address(&who.pubkey()),
+                token_program: token::ID,
+                associated_token_program: associated_token::ID,
+                system_program: system_program::ID,
+            },
+            ix::ClaimHeller {},
+            who,
+        )
     }
 
     /// Sends one instruction to Solana, with the team paying the fee. A
@@ -103,6 +254,7 @@ impl World {
 
     pub fn create(&mut self, host: &Keypair, room: RoomSize, purse: u64) -> Result<Pubkey, String> {
         let run = run_address(&host.pubkey(), 1);
+        let wallet_heller = self.stock(&host.pubkey());
         self.send(
             accounts::CreateRun {
                 payer: self.team.pubkey(),
@@ -110,6 +262,11 @@ impl World {
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &host.pubkey()),
+                bank: bank_address(),
+                mint: self.mint,
+                escrow: escrow_address(&run),
+                wallet_heller,
+                token_program: token::ID,
                 system_program: system_program::ID,
             },
             ix::CreateRun {
@@ -125,12 +282,16 @@ impl World {
     }
 
     pub fn join(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        let wallet_heller = self.stock(&who.pubkey());
         self.send(
             accounts::JoinRun {
                 payer: self.team.pubkey(),
                 wallet: who.pubkey(),
                 run,
                 player: player_address(&run, &who.pubkey()),
+                escrow: escrow_address(&run),
+                wallet_heller,
+                token_program: token::ID,
                 system_program: system_program::ID,
             },
             ix::JoinRun { hero: Hero::Wren },
@@ -140,17 +301,25 @@ impl World {
 
     pub fn leave(&mut self, run: Pubkey, who: &Keypair, rent_to: Pubkey) -> Result<(), String> {
         self.send(
-            accounts::LeaveLobby {
-                wallet: who.pubkey(),
-                run,
-                monsters: monsters_address(&run),
-                player: player_address(&run, &who.pubkey()),
-                player_rent: rent_to,
-                run_rent: rent_to,
-            },
+            self.leaving(run, &who.pubkey(), rent_to),
             ix::LeaveLobby {},
             who,
         )
+    }
+
+    /// The accounts for a wallet leaving the lobby, with all rent to one address.
+    pub fn leaving(&self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> accounts::LeaveLobby {
+        accounts::LeaveLobby {
+            wallet: *wallet,
+            run,
+            monsters: monsters_address(&run),
+            player: player_address(&run, wallet),
+            player_rent: rent_to,
+            run_rent: rent_to,
+            escrow: escrow_address(&run),
+            wallet_heller: self.heller_address(wallet),
+            token_program: token::ID,
+        }
     }
 
     pub fn start(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
@@ -170,6 +339,10 @@ impl World {
                 delegation_record_monsters,
                 delegation_metadata_monsters,
                 monsters,
+                bank: bank_address(),
+                vault: vault_address(),
+                escrow: escrow_address(&run),
+                token_program: token::ID,
                 owner_program: pawnbound::id(),
                 delegation_program: DELEGATION_PROGRAM_ID,
                 system_program: system_program::ID,
@@ -363,18 +536,38 @@ impl World {
 
     /// Back on Solana, sent by the team: the player signs nothing.
     pub fn close(&mut self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> Result<(), String> {
-        self.close_with(accounts::ClosePlayer {
+        self.close_with(self.closing(run, wallet, rent_to))
+    }
+
+    /// The accounts for paying out and closing a player, with all rent to one address.
+    pub fn closing(&self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> accounts::ClosePlayer {
+        accounts::ClosePlayer {
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, wallet),
             player_rent: rent_to,
             run_rent: rent_to,
-        })
+            escrow: escrow_address(&run),
+            wallet_heller: self.heller_address(wallet),
+            vault: vault_address(),
+            mint: self.mint,
+            token_program: token::ID,
+        }
     }
 
     pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
         let team = self.team.insecure_clone();
         self.send(accounts, ix::ClosePlayer {}, &team)
+    }
+
+    /// Brings an ended run back to Solana and pays everyone out.
+    pub fn bring_home(&mut self, run: Pubkey, wallets: &[Pubkey]) {
+        let team = self.team.pubkey();
+        self.settle(run).unwrap();
+        for wallet in wallets {
+            self.settle_player(run, wallet).unwrap();
+            self.close(run, wallet, team).unwrap();
+        }
     }
 
     /// Waits until time is up and plays the ticks that are left.
@@ -548,6 +741,34 @@ pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
     walk_to(w, run, who, target);
 }
 
+/// Seeks out the nearest slime, again and again, and lets them have their way.
+pub fn fall(w: &mut World, run: Pubkey, who: &Keypair) {
+    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let seat = w.player(run, who).seat;
+    while !w.monsters(run).is_dead(seat) {
+        let monsters = w.monsters(run);
+        let (x, y) = position(w, run, who);
+        let gap = |tile: (u8, u8)| x.abs_diff(tile.0) as u16 + y.abs_diff(tile.1) as u16;
+        let alive = monsters.list.iter().filter(|m| m.health > 0);
+        let nearest = alive.map(|m| (m.x, m.y)).min_by_key(|&m| gap(m)).unwrap();
+        if gap(nearest) > 1 {
+            let beside = [
+                Direction::Up,
+                Direction::Right,
+                Direction::Down,
+                Direction::Left,
+            ]
+            .map(|d| d.from(nearest.0, nearest.1))
+            .into_iter()
+            .filter(|&(tx, ty)| !map.is_wall(tx, ty) && monsters.at(tx, ty).is_none())
+            .min_by_key(|&tile| gap(tile))
+            .unwrap();
+            walk_to(w, run, who, beside);
+        }
+        w.ticks(run, 8);
+    }
+}
+
 /// Goes after one slime, swinging whenever it is in reach, until it is dead.
 pub fn hunt(w: &mut World, run: Pubkey, who: &Keypair, slime: usize) {
     use {std::cmp::Ordering::*, Direction::*};
@@ -583,23 +804,39 @@ pub fn instruction(accounts: impl ToAccountMetas, data: impl InstructionData) ->
 }
 
 pub fn run_address(creator: &Pubkey, run_id: u64) -> Pubkey {
-    Pubkey::find_program_address(
-        &[pawnbound::RUN_SEED, creator.as_ref(), &run_id.to_le_bytes()],
-        &pawnbound::id(),
-    )
-    .0
+    address(&[pawnbound::RUN_SEED, creator.as_ref(), &run_id.to_le_bytes()])
+}
+
+fn address(seeds: &[&[u8]]) -> Pubkey {
+    Pubkey::find_program_address(seeds, &pawnbound::id()).0
+}
+
+pub fn bank_address() -> Pubkey {
+    address(&[pawnbound::BANK_SEED])
+}
+
+pub fn vault_address() -> Pubkey {
+    address(&[pawnbound::VAULT_SEED])
+}
+
+pub fn faucet_address() -> Pubkey {
+    address(&[pawnbound::FAUCET_SEED])
+}
+
+pub fn escrow_address(run: &Pubkey) -> Pubkey {
+    address(&[pawnbound::ESCROW_SEED, run.as_ref()])
+}
+
+pub fn program_data_address() -> Pubkey {
+    Pubkey::find_program_address(&[pawnbound::id().as_ref()], &bpf_loader_upgradeable::ID).0
 }
 
 pub fn monsters_address(run: &Pubkey) -> Pubkey {
-    Pubkey::find_program_address(&[pawnbound::MONSTERS_SEED, run.as_ref()], &pawnbound::id()).0
+    address(&[pawnbound::MONSTERS_SEED, run.as_ref()])
 }
 
 pub fn player_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {
-    Pubkey::find_program_address(
-        &[pawnbound::PLAYER_SEED, run.as_ref(), wallet.as_ref()],
-        &pawnbound::id(),
-    )
-    .0
+    address(&[pawnbound::PLAYER_SEED, run.as_ref(), wallet.as_ref()])
 }
 
 /// The buffer, record and metadata accounts for handing `account` over.

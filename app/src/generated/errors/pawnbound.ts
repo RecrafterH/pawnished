@@ -45,21 +45,36 @@ export const PAWNBOUND_ERROR__MISSED = 0x177c; // 6012
 export const PAWNBOUND_ERROR__NOT_OVER = 0x177d; // 6013
 /** TicksBehind: The monsters are behind the clock, send tick_run first */
 export const PAWNBOUND_ERROR__TICKS_BEHIND = 0x177e; // 6014
+/** NotTheTeam: Only the program's upgrade authority may open the bank */
+export const PAWNBOUND_ERROR__NOT_THE_TEAM = 0x177f; // 6015
+/** BadMint: HELLER must have 6 decimals and nobody who can mint or freeze it */
+export const PAWNBOUND_ERROR__BAD_MINT = 0x1780; // 6016
+/** NotInNeed: The faucet only fills a wallet that holds less than 25 HELLER */
+export const PAWNBOUND_ERROR__NOT_IN_NEED = 0x1781; // 6017
+/** FaucetEmpty: The faucet has run dry */
+export const PAWNBOUND_ERROR__FAUCET_EMPTY = 0x1782; // 6018
+/** VaultShort: The vault cannot cover what this run's monsters would pay */
+export const PAWNBOUND_ERROR__VAULT_SHORT = 0x1783; // 6019
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
+  | typeof PAWNBOUND_ERROR__BAD_MINT
   | typeof PAWNBOUND_ERROR__BAD_PURSE
   | typeof PAWNBOUND_ERROR__BLOCKED
   | typeof PAWNBOUND_ERROR__DEAD
+  | typeof PAWNBOUND_ERROR__FAUCET_EMPTY
   | typeof PAWNBOUND_ERROR__MISSED
+  | typeof PAWNBOUND_ERROR__NOT_IN_NEED
   | typeof PAWNBOUND_ERROR__NOT_OVER
   | typeof PAWNBOUND_ERROR__NOT_READY
   | typeof PAWNBOUND_ERROR__NOT_RUNNING
   | typeof PAWNBOUND_ERROR__NOT_STARTING
+  | typeof PAWNBOUND_ERROR__NOT_THE_TEAM
   | typeof PAWNBOUND_ERROR__OLD_ACTION
   | typeof PAWNBOUND_ERROR__ROOM_FULL
   | typeof PAWNBOUND_ERROR__TICKS_BEHIND
   | typeof PAWNBOUND_ERROR__TOO_SOON
+  | typeof PAWNBOUND_ERROR__VAULT_SHORT
   | typeof PAWNBOUND_ERROR__WRONG_PLAYERS
   | typeof PAWNBOUND_ERROR__WRONG_RENT_PAYER;
 
@@ -67,18 +82,23 @@ let pawnboundErrorMessages: Record<PawnboundError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   pawnboundErrorMessages = {
     [PAWNBOUND_ERROR__ALREADY_STARTED]: `This run has already started`,
+    [PAWNBOUND_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
     [PAWNBOUND_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
     [PAWNBOUND_ERROR__BLOCKED]: `Something is in the way`,
     [PAWNBOUND_ERROR__DEAD]: `This hero has fallen`,
+    [PAWNBOUND_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNBOUND_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,
     [PAWNBOUND_ERROR__NOT_RUNNING]: `This run is not being played right now`,
     [PAWNBOUND_ERROR__NOT_STARTING]: `This run is not waiting to begin`,
+    [PAWNBOUND_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
     [PAWNBOUND_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
     [PAWNBOUND_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
     [PAWNBOUND_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,
     [PAWNBOUND_ERROR__TOO_SOON]: `Too soon after the last step or swing`,
+    [PAWNBOUND_ERROR__VAULT_SHORT]: `The vault cannot cover what this run's monsters would pay`,
     [PAWNBOUND_ERROR__WRONG_PLAYERS]: `Pass every player of this run, in seat order`,
     [PAWNBOUND_ERROR__WRONG_RENT_PAYER]: `The rent goes back to whoever paid it`,
   };
@@ -94,23 +114,13 @@ export function getPawnboundErrorMessage(code: PawnboundError): string {
 
 export function isPawnboundError<TProgramErrorCode extends PawnboundError>(
   error: unknown,
-  transactionMessage: {
-    instructions: Record<number, { programAddress: Address }>;
-  },
+  transactionMessage: { instructions: Record<number, { programAddress: Address }> },
   code?: TProgramErrorCode,
   config: { programAddress?: Address | HasAddress } = {},
 ): error is SolanaError<typeof SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM> &
   Readonly<{ context: Readonly<{ code: TProgramErrorCode }> }> {
-  const programAddressInput =
-    config.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
-  return isProgramError<TProgramErrorCode>(
-    error,
-    transactionMessage,
-    programAddress,
-    code,
-  );
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
+  return isProgramError<TProgramErrorCode>(error, transactionMessage, programAddress, code);
 }

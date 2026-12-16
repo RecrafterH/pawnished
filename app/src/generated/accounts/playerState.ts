@@ -44,21 +44,14 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
-import {
-  getHeroDecoder,
-  getHeroEncoder,
-  type Hero,
-  type HeroArgs,
-} from "../types";
+import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
 
 export const PLAYER_STATE_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   56, 3, 60, 86, 174, 16, 244, 195,
 ]);
 
 export function getPlayerStateDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(
-    PLAYER_STATE_DISCRIMINATOR,
-  );
+  return fixEncoderSize(getBytesEncoder(), 8).encode(PLAYER_STATE_DISCRIMINATOR);
 }
 
 export type PlayerState = {
@@ -138,10 +131,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
 }
 
 /** Gets the codec for {@link PlayerState} account data. */
-export function getPlayerStateCodec(): FixedSizeCodec<
-  PlayerStateArgs,
-  PlayerState
-> {
+export function getPlayerStateCodec(): FixedSizeCodec<PlayerStateArgs, PlayerState> {
   return combineCodec(getPlayerStateEncoder(), getPlayerStateDecoder());
 }
 
@@ -154,16 +144,11 @@ export function decodePlayerState<TAddress extends string = string>(
 export function decodePlayerState<TAddress extends string = string>(
   encodedAccount: EncodedAccount<TAddress> | MaybeEncodedAccount<TAddress>,
 ): Account<PlayerState, TAddress> | MaybeAccount<PlayerState, TAddress> {
-  return decodeAccount(
-    encodedAccount as MaybeEncodedAccount<TAddress>,
-    getPlayerStateDecoder(),
-  );
+  return decodeAccount(encodedAccount as MaybeEncodedAccount<TAddress>, getPlayerStateDecoder());
 }
 
 export async function fetchPlayerState<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<Account<PlayerState, TAddress>> {
@@ -173,9 +158,7 @@ export async function fetchPlayerState<TAddress extends string = string>(
 }
 
 export async function fetchMaybePlayerState<TAddress extends string = string>(
-  rpc:
-    | Parameters<typeof fetchEncodedAccount>[0]
-    | ClientWithRpc<GetAccountInfoApi>,
+  rpc: Parameters<typeof fetchEncodedAccount>[0] | ClientWithRpc<GetAccountInfoApi>,
   address: Address<TAddress> | HasAddress<TAddress>,
   config?: FetchAccountConfig,
 ): Promise<MaybeAccount<PlayerState, TAddress>> {
@@ -188,9 +171,7 @@ export async function fetchMaybePlayerState<TAddress extends string = string>(
 }
 
 export async function fetchAllPlayerState(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<Account<PlayerState>[]> {
@@ -200,9 +181,7 @@ export async function fetchAllPlayerState(
 }
 
 export async function fetchAllMaybePlayerState(
-  rpc:
-    | Parameters<typeof fetchEncodedAccounts>[0]
-    | ClientWithRpc<GetMultipleAccountsApi>,
+  rpc: Parameters<typeof fetchEncodedAccounts>[0] | ClientWithRpc<GetMultipleAccountsApi>,
   addresses: Array<Address | HasAddress>,
   config?: FetchAccountsConfig,
 ): Promise<MaybeAccount<PlayerState>[]> {

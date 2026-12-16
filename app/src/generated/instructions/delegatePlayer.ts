@@ -47,14 +47,12 @@ import {
 } from "../pdas";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
 
-export const DELEGATE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array(
-  [235, 159, 245, 102, 161, 199, 254, 89],
-);
+export const DELEGATE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
+  235, 159, 245, 102, 161, 199, 254, 89,
+]);
 
 export function getDelegatePlayerDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(
-    DELEGATE_PLAYER_DISCRIMINATOR,
-  );
+  return fixEncoderSize(getBytesEncoder(), 8).encode(DELEGATE_PLAYER_DISCRIMINATOR);
 }
 
 export type DelegatePlayerInstruction<
@@ -63,23 +61,20 @@ export type DelegatePlayerInstruction<
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountBufferPlayer extends string | AccountMeta<string> = string,
   TAccountDelegationRecordPlayer extends string | AccountMeta<string> = string,
-  TAccountDelegationMetadataPlayer extends string | AccountMeta<string> =
-    string,
+  TAccountDelegationMetadataPlayer extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
   TAccountOwnerProgram extends string | AccountMeta<string> =
     "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN",
   TAccountDelegationProgram extends string | AccountMeta<string> =
     "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh",
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
+  TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
       TAccountPayer extends string
-        ? WritableSignerAccount<TAccountPayer> &
-            AccountSignerMeta<TAccountPayer>
+        ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
       TAccountBufferPlayer extends string
@@ -91,9 +86,7 @@ export type DelegatePlayerInstruction<
       TAccountDelegationMetadataPlayer extends string
         ? WritableAccount<TAccountDelegationMetadataPlayer>
         : TAccountDelegationMetadataPlayer,
-      TAccountPlayer extends string
-        ? WritableAccount<TAccountPlayer>
-        : TAccountPlayer,
+      TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
       TAccountOwnerProgram extends string
         ? ReadonlyAccount<TAccountOwnerProgram>
         : TAccountOwnerProgram,
@@ -107,9 +100,7 @@ export type DelegatePlayerInstruction<
     ]
   >;
 
-export type DelegatePlayerInstructionData = {
-  discriminator: ReadonlyUint8Array;
-};
+export type DelegatePlayerInstructionData = { discriminator: ReadonlyUint8Array };
 
 export type DelegatePlayerInstructionDataArgs = {};
 
@@ -121,9 +112,7 @@ export function getDelegatePlayerInstructionDataEncoder(): FixedSizeEncoder<Dele
 }
 
 export function getDelegatePlayerInstructionDataDecoder(): FixedSizeDecoder<DelegatePlayerInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getDelegatePlayerInstructionDataCodec(): FixedSizeCodec<
@@ -139,19 +128,13 @@ export function getDelegatePlayerInstructionDataCodec(): FixedSizeCodec<
 export type DelegatePlayerAsyncInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountBufferPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationRecordPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBufferPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationRecordPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountOwnerProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountOwnerProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   /** run to the delegation program, so this owner means the lobby is closed. */
@@ -189,20 +172,12 @@ export async function getDelegatePlayerInstructionAsync<
     TAccountDelegationProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): Promise<
   DelegatePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferPlayer,
       InstructionAccountInputAddress<TAccountBufferPlayer>
@@ -215,10 +190,7 @@ export async function getDelegatePlayerInstructionAsync<
       TAccountDelegationMetadataPlayer,
       InstructionAccountInputAddress<TAccountDelegationMetadataPlayer>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
       InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -234,12 +206,9 @@ export async function getDelegatePlayerInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -248,11 +217,7 @@ export async function getDelegatePlayerInstructionAsync<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
-    bufferPlayer: {
-      value: input.bufferPlayer ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferPlayer: { value: input.bufferPlayer ?? null, isSigner: false, isWritable: true },
     delegationRecordPlayer: {
       value: input.delegationRecordPlayer ?? null,
       isSigner: false,
@@ -264,21 +229,13 @@ export async function getDelegatePlayerInstructionAsync<
       isWritable: true,
     },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    ownerProgram: {
-      value: input.ownerProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    ownerProgram: { value: input.ownerProgram ?? null, isSigner: false, isWritable: false },
     delegationProgram: {
       value: input.delegationProgram ?? null,
       isSigner: false,
       isWritable: false,
     },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -288,10 +245,7 @@ export async function getDelegatePlayerInstructionAsync<
   // Resolve default values.
   if (!accounts.bufferPlayer.value) {
     accounts.bufferPlayer.value = await findBufferPlayerPda({
-      player: getAddressFromResolvedInstructionAccount(
-        "player",
-        accounts.player.value,
-      ),
+      player: getAddressFromResolvedInstructionAccount("player", accounts.player.value),
     });
   }
   if (!accounts.delegationProgram.value) {
@@ -300,12 +254,7 @@ export async function getDelegatePlayerInstructionAsync<
   }
   if (!accounts.delegationRecordPlayer.value) {
     accounts.delegationRecordPlayer.value = await findDelegationRecordPlayerPda(
-      {
-        player: getAddressFromResolvedInstructionAccount(
-          "player",
-          accounts.player.value,
-        ),
-      },
+      { player: getAddressFromResolvedInstructionAccount("player", accounts.player.value) },
       {
         programAddress: getAddressFromResolvedInstructionAccount(
           "delegationProgram",
@@ -315,21 +264,15 @@ export async function getDelegatePlayerInstructionAsync<
     );
   }
   if (!accounts.delegationMetadataPlayer.value) {
-    accounts.delegationMetadataPlayer.value =
-      await findDelegationMetadataPlayerPda(
-        {
-          player: getAddressFromResolvedInstructionAccount(
-            "player",
-            accounts.player.value,
-          ),
-        },
-        {
-          programAddress: getAddressFromResolvedInstructionAccount(
-            "delegationProgram",
-            accounts.delegationProgram.value,
-          ),
-        },
-      );
+    accounts.delegationMetadataPlayer.value = await findDelegationMetadataPlayerPda(
+      { player: getAddressFromResolvedInstructionAccount("player", accounts.player.value) },
+      {
+        programAddress: getAddressFromResolvedInstructionAccount(
+          "delegationProgram",
+          accounts.delegationProgram.value,
+        ),
+      },
+    );
   }
   if (!accounts.ownerProgram.value) {
     accounts.ownerProgram.value =
@@ -346,10 +289,7 @@ export async function getDelegatePlayerInstructionAsync<
       getAccountMeta("run", accounts.run),
       getAccountMeta("bufferPlayer", accounts.bufferPlayer),
       getAccountMeta("delegationRecordPlayer", accounts.delegationRecordPlayer),
-      getAccountMeta(
-        "delegationMetadataPlayer",
-        accounts.delegationMetadataPlayer,
-      ),
+      getAccountMeta("delegationMetadataPlayer", accounts.delegationMetadataPlayer),
       getAccountMeta("player", accounts.player),
       getAccountMeta("ownerProgram", accounts.ownerProgram),
       getAccountMeta("delegationProgram", accounts.delegationProgram),
@@ -359,14 +299,8 @@ export async function getDelegatePlayerInstructionAsync<
     programAddress,
   } as DelegatePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferPlayer,
       InstructionAccountInputAddress<TAccountBufferPlayer>
@@ -379,10 +313,7 @@ export async function getDelegatePlayerInstructionAsync<
       TAccountDelegationMetadataPlayer,
       InstructionAccountInputAddress<TAccountDelegationMetadataPlayer>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
       InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -401,19 +332,13 @@ export async function getDelegatePlayerInstructionAsync<
 export type DelegatePlayerInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountBufferPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationRecordPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataPlayer extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBufferPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationRecordPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountOwnerProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountOwnerProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   /** run to the delegation program, so this owner means the lobby is closed. */
@@ -451,19 +376,11 @@ export function getDelegatePlayerInstruction<
     TAccountDelegationProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): DelegatePlayerInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountPayer,
-    InstructionAccountInputAddress<TAccountPayer>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
+  ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountBufferPlayer,
     InstructionAccountInputAddress<TAccountBufferPlayer>
@@ -476,10 +393,7 @@ export function getDelegatePlayerInstruction<
     TAccountDelegationMetadataPlayer,
     InstructionAccountInputAddress<TAccountDelegationMetadataPlayer>
   >,
-  ResolvedInstructionAccountMeta<
-    TAccountPlayer,
-    InstructionAccountInputAddress<TAccountPlayer>
-  >,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
   ResolvedInstructionAccountMeta<
     TAccountOwnerProgram,
     InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -494,12 +408,9 @@ export function getDelegatePlayerInstruction<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -508,11 +419,7 @@ export function getDelegatePlayerInstruction<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
-    bufferPlayer: {
-      value: input.bufferPlayer ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferPlayer: { value: input.bufferPlayer ?? null, isSigner: false, isWritable: true },
     delegationRecordPlayer: {
       value: input.delegationRecordPlayer ?? null,
       isSigner: false,
@@ -524,21 +431,13 @@ export function getDelegatePlayerInstruction<
       isWritable: true,
     },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    ownerProgram: {
-      value: input.ownerProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    ownerProgram: { value: input.ownerProgram ?? null, isSigner: false, isWritable: false },
     delegationProgram: {
       value: input.delegationProgram ?? null,
       isSigner: false,
       isWritable: false,
     },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -565,10 +464,7 @@ export function getDelegatePlayerInstruction<
       getAccountMeta("run", accounts.run),
       getAccountMeta("bufferPlayer", accounts.bufferPlayer),
       getAccountMeta("delegationRecordPlayer", accounts.delegationRecordPlayer),
-      getAccountMeta(
-        "delegationMetadataPlayer",
-        accounts.delegationMetadataPlayer,
-      ),
+      getAccountMeta("delegationMetadataPlayer", accounts.delegationMetadataPlayer),
       getAccountMeta("player", accounts.player),
       getAccountMeta("ownerProgram", accounts.ownerProgram),
       getAccountMeta("delegationProgram", accounts.delegationProgram),
@@ -578,14 +474,8 @@ export function getDelegatePlayerInstruction<
     programAddress,
   } as DelegatePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferPlayer,
       InstructionAccountInputAddress<TAccountBufferPlayer>
@@ -598,10 +488,7 @@ export function getDelegatePlayerInstruction<
       TAccountDelegationMetadataPlayer,
       InstructionAccountInputAddress<TAccountDelegationMetadataPlayer>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
       InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -647,13 +534,10 @@ export function parseDelegatePlayerInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedDelegatePlayerInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 9) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 9,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 9,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {

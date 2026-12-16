@@ -1,9 +1,11 @@
 use anchor_lang::prelude::*;
+use anchor_spl::token::{Token, TokenAccount};
 
-use crate::{constants::*, state::*};
+use crate::{constants::*, heller, state::*};
 
-/// Takes the first empty seat. The player account's address holds the run and
-/// the wallet, so nobody can sit twice in one room.
+/// Takes the first empty seat and puts the room's purse into the escrow.
+/// The player account's address holds the run and the wallet, so nobody can
+/// sit twice in one room.
 #[derive(Accounts)]
 pub struct JoinRun<'info> {
     #[account(mut)]
@@ -23,6 +25,11 @@ pub struct JoinRun<'info> {
         bump
     )]
     pub player: Account<'info, PlayerState>,
+    #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
+    pub escrow: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = escrow.mint, token::authority = wallet)]
+    pub wallet_heller: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -38,5 +45,13 @@ pub fn handle_join_run(ctx: Context<JoinRun>, hero: Hero) -> Result<()> {
         ctx.bumps.player,
     );
     ctx.accounts.player.set_inner(player);
-    Ok(())
+
+    heller::send(
+        &ctx.accounts.token_program,
+        &ctx.accounts.wallet_heller,
+        &ctx.accounts.escrow,
+        ctx.accounts.wallet.to_account_info(),
+        &[],
+        ctx.accounts.run.purse,
+    )
 }

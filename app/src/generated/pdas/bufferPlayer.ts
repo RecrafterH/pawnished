@@ -28,9 +28,7 @@ export async function findBufferPlayerPda(
       programAddressInput = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN" as Address<"JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN">,
   } = config;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
   return await getProgramDerivedAddress({
     programAddress,
     seeds: [

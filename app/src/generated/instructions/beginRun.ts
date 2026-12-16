@@ -55,9 +55,7 @@ export type BeginRunInstruction<
   InstructionWithAccounts<
     [
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
-      TAccountMonsters extends string
-        ? WritableAccount<TAccountMonsters>
-        : TAccountMonsters,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       ...TRemainingAccounts,
     ]
   >;
@@ -74,19 +72,14 @@ export function getBeginRunInstructionDataEncoder(): FixedSizeEncoder<BeginRunIn
 }
 
 export function getBeginRunInstructionDataDecoder(): FixedSizeDecoder<BeginRunInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getBeginRunInstructionDataCodec(): FixedSizeCodec<
   BeginRunInstructionDataArgs,
   BeginRunInstructionData
 > {
-  return combineCodec(
-    getBeginRunInstructionDataEncoder(),
-    getBeginRunInstructionDataDecoder(),
-  );
+  return combineCodec(getBeginRunInstructionDataEncoder(), getBeginRunInstructionDataDecoder());
 }
 
 export type BeginRunInput<
@@ -103,27 +96,16 @@ export function getBeginRunInstruction<
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: BeginRunInput<TAccountRun, TAccountMonsters>,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): BeginRunInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountMonsters,
-    InstructionAccountInputAddress<TAccountMonsters>
-  >
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+  ResolvedInstructionAccountMeta<TAccountMonsters, InstructionAccountInputAddress<TAccountMonsters>>
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -131,11 +113,7 @@ export function getBeginRunInstruction<
   // Original accounts.
   const originalAccounts = {
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -143,18 +121,12 @@ export function getBeginRunInstruction<
   >;
 
   return Object.freeze({
-    accounts: [
-      getAccountMeta("run", accounts.run),
-      getAccountMeta("monsters", accounts.monsters),
-    ],
+    accounts: [getAccountMeta("run", accounts.run), getAccountMeta("monsters", accounts.monsters)],
     data: getBeginRunInstructionDataEncoder().encode({}),
     programAddress,
   } as BeginRunInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
@@ -183,13 +155,10 @@ export function parseBeginRunInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedBeginRunInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 2) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 2,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 2,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {

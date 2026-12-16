@@ -46,9 +46,7 @@ export const SETTLE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
 ]);
 
 export function getSettlePlayerDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(
-    SETTLE_PLAYER_DISCRIMINATOR,
-  );
+  return fixEncoderSize(getBytesEncoder(), 8).encode(SETTLE_PLAYER_DISCRIMINATOR);
 }
 
 export type SettlePlayerInstruction<
@@ -66,13 +64,10 @@ export type SettlePlayerInstruction<
   InstructionWithAccounts<
     [
       TAccountPayer extends string
-        ? WritableSignerAccount<TAccountPayer> &
-            AccountSignerMeta<TAccountPayer>
+        ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
-      TAccountPlayer extends string
-        ? WritableAccount<TAccountPlayer>
-        : TAccountPlayer,
+      TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
       TAccountMagicProgram extends string
         ? ReadonlyAccount<TAccountMagicProgram>
         : TAccountMagicProgram,
@@ -95,9 +90,7 @@ export function getSettlePlayerInstructionDataEncoder(): FixedSizeEncoder<Settle
 }
 
 export function getSettlePlayerInstructionDataDecoder(): FixedSizeDecoder<SettlePlayerInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getSettlePlayerInstructionDataCodec(): FixedSizeCodec<
@@ -114,10 +107,8 @@ export type SettlePlayerInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountMagicProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountMagicContext extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountMagicProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMagicContext extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   run: TAccountRun;
@@ -141,23 +132,12 @@ export function getSettlePlayerInstruction<
     TAccountMagicProgram,
     TAccountMagicContext
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): SettlePlayerInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountPayer,
-    InstructionAccountInputAddress<TAccountPayer>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountPlayer,
-    InstructionAccountInputAddress<TAccountPlayer>
-  >,
+  ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
   ResolvedInstructionAccountMeta<
     TAccountMagicProgram,
     InstructionAccountInputAddress<TAccountMagicProgram>
@@ -168,12 +148,9 @@ export function getSettlePlayerInstruction<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -183,16 +160,8 @@ export function getSettlePlayerInstruction<
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    magicProgram: {
-      value: input.magicProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
-    magicContext: {
-      value: input.magicContext ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    magicProgram: { value: input.magicProgram ?? null, isSigner: false, isWritable: false },
+    magicContext: { value: input.magicContext ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -221,18 +190,9 @@ export function getSettlePlayerInstruction<
     programAddress,
   } as SettlePlayerInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountMagicProgram,
       InstructionAccountInputAddress<TAccountMagicProgram>
@@ -268,13 +228,10 @@ export function parseSettlePlayerInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedSettlePlayerInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 5) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 5,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 5,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {

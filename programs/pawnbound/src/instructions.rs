@@ -1,11 +1,13 @@
 pub mod attack;
 pub mod begin_run;
+pub mod claim_heller;
 pub mod close_player;
 pub mod create_run;
 pub mod delegate_player;
 pub mod join_run;
 pub mod leave_lobby;
 pub mod move_player;
+pub mod open_bank;
 pub mod settle_player;
 pub mod settle_run;
 pub mod start_run;
@@ -13,12 +15,14 @@ pub mod tick_run;
 
 pub use attack::*;
 pub use begin_run::*;
+pub use claim_heller::*;
 pub use close_player::*;
 pub use create_run::*;
 pub use delegate_player::*;
 pub use join_run::*;
 pub use leave_lobby::*;
 pub use move_player::*;
+pub use open_bank::*;
 pub use settle_player::*;
 pub use settle_run::*;
 pub use start_run::*;

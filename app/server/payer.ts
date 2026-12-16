@@ -51,11 +51,12 @@ const CONFIRM_MS = 60_000;
 const BALANCE_MS = 30_000;
 /** Below this the log asks for a refill. */
 const LOW_LAMPORTS = 200_000_000n;
-/** Below this no new seat is opened. What is left pays for bringing runs home. */
+/** Below this nothing new is started. What is left pays for bringing runs home. */
 const EMPTY_LAMPORTS = 50_000_000n;
 
-/** What the team pays for: everything a run needs on Solana. */
+/** What the team pays for: the faucet and everything a run needs on Solana. */
 const SPONSORED = new Set([
+  PawnboundInstruction.ClaimHeller,
   PawnboundInstruction.CreateRun,
   PawnboundInstruction.JoinRun,
   PawnboundInstruction.LeaveLobby,
@@ -64,7 +65,11 @@ const SPONSORED = new Set([
   PawnboundInstruction.ClosePlayer,
 ]);
 /** The ones that cost rent and rollup fees. */
-const OPENS_A_SEAT = new Set([PawnboundInstruction.CreateRun, PawnboundInstruction.JoinRun]);
+const COSTLY = new Set([
+  PawnboundInstruction.ClaimHeller,
+  PawnboundInstruction.CreateRun,
+  PawnboundInstruction.JoinRun,
+]);
 
 const sponsor = await createKeyPairSignerFromBytes(
   Uint8Array.from(JSON.parse(readFileSync(KEY_FILE, "utf8"))),
@@ -123,7 +128,7 @@ function sponsored(base64: string): Transaction {
     }
   }
   if (ours.length === 0) throw new Rejected("nothing here for the team to pay for");
-  if (balance < EMPTY_LAMPORTS && ours.some((kind) => OPENS_A_SEAT.has(kind))) {
+  if (balance < EMPTY_LAMPORTS && ours.some((kind) => COSTLY.has(kind))) {
     throw new Rejected("The house is out of coin. Try again shortly.", 503);
   }
   return transaction;

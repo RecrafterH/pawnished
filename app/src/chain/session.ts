@@ -19,7 +19,7 @@ import {
   findRunPda,
   getAttackInstruction,
   getBeginRunInstruction,
-  getClosePlayerInstruction,
+  getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
   getMovePlayerInstruction,
@@ -47,6 +47,7 @@ import {
 import { ahead, type Floor } from "../game/floor";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
+import type { Heller } from "./heller";
 import { Rollup } from "./rollup";
 import type { Sponsor } from "./sponsor";
 
@@ -55,6 +56,7 @@ export type Stage = "idle" | "entering" | "playing" | "leaving" | "over";
 /** Remembers the run across a reload of the page. */
 export type Memory = { get(): Address | null; set(run: Address | null): void };
 
+/** What a run stakes. */
 const PURSE = 25n * HELLER;
 const MS_PER_SLOT = 1000 / Number(SLOTS_PER_SECOND);
 /** How long we give the rollup and Solana to show an account. */
@@ -90,8 +92,10 @@ export class Session {
   floor?: Floor;
   hero = { x: 0, y: 0 };
   facing = Direction.Down;
-  /** What the hero brought home, once the run is closed. */
-  winnings?: bigint;
+  /** The HELLER in the player's wallet, once it has been counted. */
+  pocket?: bigint;
+  /** What the last run paid back into the wallet, once it is closed. */
+  broughtHome?: bigint;
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
@@ -108,6 +112,7 @@ export class Session {
   constructor(
     private readonly wallet: KeyPairSigner,
     private readonly sponsor: Sponsor,
+    private readonly heller: Heller,
     private readonly memory: Memory,
     private readonly floorOf: (room: RoomSize) => Floor,
   ) {}
@@ -120,12 +125,18 @@ export class Session {
       // A run that broke off has to be brought home before the next one.
       if (await this.pickUp()) return;
 
+      const payer = this.sponsor.signer;
+      if ((await this.count()) < PURSE) {
+        this.note = "The Usurer fronts you a purse…";
+        await this.sponsor.send(await this.heller.claim(payer, this.wallet));
+        await this.count();
+      }
+
       this.note = "Finding the nearest rollup…";
       const region = await nearestRegion();
       const runId = BigInt(Date.now());
       const [run] = await findRunPda({ wallet: this.wallet.address, runId });
       const [player] = await findPlayerPda({ run, wallet: this.wallet.address });
-      const payer = this.sponsor.signer;
 
       this.note = "Opening the Old Mint…";
       // Remembered first: the page may be closed while the transaction is on its way.
@@ -139,6 +150,8 @@ export class Session {
           region,
           purse: PURSE,
           hero: Hero.Garrick,
+          mint: this.heller.mint,
+          walletHeller: await this.heller.accountOf(this.wallet.address),
         }),
         await getStartRunInstructionAsync({ payer, caller: this.wallet, run }),
         await getDelegatePlayerInstructionAsync({ payer, run, player }),
@@ -147,13 +160,22 @@ export class Session {
     });
   }
 
-  /** Picks up the run this page was in before it was reloaded, if any. */
+  /**
+   * For when the page opens: counts the wallet's HELLER and picks up the run
+   * the page was in before it was reloaded, if any.
+   */
   async resume(): Promise<void> {
-    if (this.stage !== "idle" || !this.memory.get()) return;
+    if (this.stage !== "idle") return;
     this.stage = "entering";
     await this.attempt(async () => {
+      await this.count();
       if (!(await this.pickUp())) this.stage = "idle";
     });
+  }
+
+  /** Looks into the wallet. */
+  private async count(): Promise<bigint> {
+    return (this.pocket = await this.heller.held(this.wallet.address));
   }
 
   /** Goes back into the remembered run. False if there is none, or it never came to be. */
@@ -278,7 +300,7 @@ export class Session {
     ]);
     this.at = { run, monsters, player };
     this.run = this.monsters = this.player = undefined;
-    this.winnings = undefined;
+    this.broughtHome = undefined;
     this.ticksSent = this.readyAt = this.underway = 0;
     this.astray = false;
 
@@ -393,12 +415,23 @@ export class Session {
 
     const [ended, home] = await Promise.all([this.atHome(run), this.atHome(player)]);
     if (ended.exists && home.exists) {
-      const { rentPayer: runRent } = decodeRun(ended).data;
-      const { rentPayer: playerRent, heller } = decodePlayerState(home).data;
+      // As it ended, for a run that was picked up after it was over.
+      this.run = decodeRun(ended).data;
+      const { rentPayer: runRent } = this.run;
+      const { rentPayer: playerRent } = decodePlayerState(home).data;
+      const before = await this.count();
       await this.sponsor.send(
-        getClosePlayerInstruction({ run, monsters, player, playerRent, runRent }),
+        await getClosePlayerInstructionAsync({
+          run,
+          monsters,
+          player,
+          playerRent,
+          runRent,
+          mint: this.heller.mint,
+          walletHeller: await this.heller.accountOf(this.wallet.address),
+        }),
       );
-      this.winnings = heller;
+      this.broughtHome = (await this.count()) - before;
     }
     this.forget();
     this.stage = "over";

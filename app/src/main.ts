@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { isAddress } from "@solana/kit";
+import { Heller } from "./chain/heller";
 import { Session, type Memory } from "./chain/session";
 import { Sponsor } from "./chain/sponsor";
 import { floorOf } from "./game/floors";
@@ -17,8 +18,12 @@ const memory: Memory = {
 };
 
 try {
-  const [wallet, sponsor] = await Promise.all([playerWallet(), Sponsor.find("/payer")]);
-  const session = new Session(wallet, sponsor, memory, floorOf);
+  const [wallet, sponsor, heller] = await Promise.all([
+    playerWallet(),
+    Sponsor.find("/payer"),
+    Heller.find(),
+  ]);
+  const session = new Session(wallet, sponsor, heller, memory, floorOf);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",

@@ -34,7 +34,7 @@ pub fn handle_attack<'info>(
     let (x, y) = direction.from(player.x, player.y);
     let target = monsters.at(x, y).ok_or(PawnError::Missed)?;
     if monsters.hit(map, &players, target, direction) {
-        player.heller += run.purse * SLIME_DROP_PERCENT / 100;
+        player.heller += run.slime_drop();
     }
     Ok(())
 }

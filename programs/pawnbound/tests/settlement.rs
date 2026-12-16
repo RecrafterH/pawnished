@@ -206,17 +206,17 @@ fn closing_returns_the_rent_and_the_last_one_closes_the_room() {
     let player_rent = host.pubkey();
     fails_with(
         w.close_with(accounts::ClosePlayer {
-            run,
-            monsters: monsters_address(&run),
-            player: players[0],
             player_rent,
-            run_rent: team,
+            ..w.closing(run, &host.pubkey(), team)
         }),
         "WrongRentPayer",
     );
 
     let seat_rent = w.balance(&players[0]);
-    let room_rent = w.balance(&run) + w.balance(&monsters_address(&run));
+    let room_rent = [run, monsters_address(&run), escrow_address(&run)]
+        .map(|account| w.balance(&account))
+        .iter()
+        .sum::<u64>();
     let before = w.balance(&team);
     w.close(run, &host.pubkey(), team).unwrap();
     assert!(is_gone(&w, &players[0]) && is_ours(&w, &run));
@@ -315,13 +315,8 @@ fn closing_never_touches_another_run() {
     let team = w.team.pubkey();
     let ours = w.played_out(&first);
     let theirs = w.played_out(&second);
-    let honest = || accounts::ClosePlayer {
-        run: ours,
-        monsters: monsters_address(&ours),
-        player: player_address(&ours, &first.pubkey()),
-        player_rent: team,
-        run_rent: team,
-    };
+    let closing = w.closing(ours, &first.pubkey(), team);
+    let honest = || closing;
 
     let player = player_address(&theirs, &second.pubkey());
     fails_with(

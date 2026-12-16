@@ -42,13 +42,16 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import {
+  findBankPda,
   findBufferMonstersPda,
   findBufferRunPda,
   findDelegationMetadataMonstersPda,
   findDelegationMetadataRunPda,
   findDelegationRecordMonstersPda,
   findDelegationRecordRunPda,
+  findEscrowPda,
   findMonstersPda,
+  findVaultPda,
 } from "../pdas";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
 
@@ -69,33 +72,31 @@ export type StartRunInstruction<
   TAccountDelegationMetadataRun extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountBufferMonsters extends string | AccountMeta<string> = string,
-  TAccountDelegationRecordMonsters extends string | AccountMeta<string> =
-    string,
-  TAccountDelegationMetadataMonsters extends string | AccountMeta<string> =
-    string,
+  TAccountDelegationRecordMonsters extends string | AccountMeta<string> = string,
+  TAccountDelegationMetadataMonsters extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
+  TAccountBank extends string | AccountMeta<string> = string,
+  TAccountVault extends string | AccountMeta<string> = string,
+  TAccountEscrow extends string | AccountMeta<string> = string,
+  TAccountTokenProgram extends string | AccountMeta<string> =
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TAccountOwnerProgram extends string | AccountMeta<string> =
     "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN",
   TAccountDelegationProgram extends string | AccountMeta<string> =
     "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh",
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
+  TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
       TAccountPayer extends string
-        ? WritableSignerAccount<TAccountPayer> &
-            AccountSignerMeta<TAccountPayer>
+        ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountCaller extends string
-        ? ReadonlySignerAccount<TAccountCaller> &
-            AccountSignerMeta<TAccountCaller>
+        ? ReadonlySignerAccount<TAccountCaller> & AccountSignerMeta<TAccountCaller>
         : TAccountCaller,
-      TAccountBufferRun extends string
-        ? WritableAccount<TAccountBufferRun>
-        : TAccountBufferRun,
+      TAccountBufferRun extends string ? WritableAccount<TAccountBufferRun> : TAccountBufferRun,
       TAccountDelegationRecordRun extends string
         ? WritableAccount<TAccountDelegationRecordRun>
         : TAccountDelegationRecordRun,
@@ -112,9 +113,13 @@ export type StartRunInstruction<
       TAccountDelegationMetadataMonsters extends string
         ? WritableAccount<TAccountDelegationMetadataMonsters>
         : TAccountDelegationMetadataMonsters,
-      TAccountMonsters extends string
-        ? WritableAccount<TAccountMonsters>
-        : TAccountMonsters,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
+      TAccountBank extends string ? ReadonlyAccount<TAccountBank> : TAccountBank,
+      TAccountVault extends string ? WritableAccount<TAccountVault> : TAccountVault,
+      TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
+      TAccountTokenProgram extends string
+        ? ReadonlyAccount<TAccountTokenProgram>
+        : TAccountTokenProgram,
       TAccountOwnerProgram extends string
         ? ReadonlyAccount<TAccountOwnerProgram>
         : TAccountOwnerProgram,
@@ -140,43 +145,34 @@ export function getStartRunInstructionDataEncoder(): FixedSizeEncoder<StartRunIn
 }
 
 export function getStartRunInstructionDataDecoder(): FixedSizeDecoder<StartRunInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getStartRunInstructionDataCodec(): FixedSizeCodec<
   StartRunInstructionDataArgs,
   StartRunInstructionData
 > {
-  return combineCodec(
-    getStartRunInstructionDataEncoder(),
-    getStartRunInstructionDataDecoder(),
-  );
+  return combineCodec(getStartRunInstructionDataEncoder(), getStartRunInstructionDataDecoder());
 }
 
 export type StartRunAsyncInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
   TAccountBufferRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountDelegationRecordRun extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataRun extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountDelegationRecordRun extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountBufferMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationRecordMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBufferMonsters extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationRecordMonsters extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
-  TAccountOwnerProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBank extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountOwnerProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   caller: TAccountCaller;
@@ -189,6 +185,10 @@ export type StartRunAsyncInput<
   delegationRecordMonsters?: TAccountDelegationRecordMonsters;
   delegationMetadataMonsters?: TAccountDelegationMetadataMonsters;
   monsters?: TAccountMonsters;
+  bank?: TAccountBank;
+  vault?: TAccountVault;
+  escrow?: TAccountEscrow;
+  tokenProgram?: TAccountTokenProgram;
   ownerProgram?: TAccountOwnerProgram;
   delegationProgram?: TAccountDelegationProgram;
   systemProgram?: TAccountSystemProgram;
@@ -205,6 +205,10 @@ export async function getStartRunInstructionAsync<
   TAccountDelegationRecordMonsters extends InstructionAccountInput,
   TAccountDelegationMetadataMonsters extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
+  TAccountBank extends InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
@@ -221,24 +225,20 @@ export async function getStartRunInstructionAsync<
     TAccountDelegationRecordMonsters,
     TAccountDelegationMetadataMonsters,
     TAccountMonsters,
+    TAccountBank,
+    TAccountVault,
+    TAccountEscrow,
+    TAccountTokenProgram,
     TAccountOwnerProgram,
     TAccountDelegationProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): Promise<
   StartRunInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -251,10 +251,7 @@ export async function getStartRunInstructionAsync<
       TAccountDelegationMetadataRun,
       InstructionAccountInputAddress<TAccountDelegationMetadataRun>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferMonsters,
       InstructionAccountInputAddress<TAccountBufferMonsters>
@@ -271,6 +268,13 @@ export async function getStartRunInstructionAsync<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
     >,
+    ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
+    >,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
       InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -286,12 +290,9 @@ export async function getStartRunInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -300,11 +301,7 @@ export async function getStartRunInstructionAsync<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
-    bufferRun: {
-      value: input.bufferRun ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferRun: { value: input.bufferRun ?? null, isSigner: false, isWritable: true },
     delegationRecordRun: {
       value: input.delegationRecordRun ?? null,
       isSigner: false,
@@ -316,11 +313,7 @@ export async function getStartRunInstructionAsync<
       isWritable: true,
     },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
-    bufferMonsters: {
-      value: input.bufferMonsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferMonsters: { value: input.bufferMonsters ?? null, isSigner: false, isWritable: true },
     delegationRecordMonsters: {
       value: input.delegationRecordMonsters ?? null,
       isSigner: false,
@@ -331,26 +324,18 @@ export async function getStartRunInstructionAsync<
       isSigner: false,
       isWritable: true,
     },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
-    ownerProgram: {
-      value: input.ownerProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
+    bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
+    vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    ownerProgram: { value: input.ownerProgram ?? null, isSigner: false, isWritable: false },
     delegationProgram: {
       value: input.delegationProgram ?? null,
       isSigner: false,
       isWritable: false,
     },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -369,12 +354,7 @@ export async function getStartRunInstructionAsync<
   }
   if (!accounts.delegationRecordRun.value) {
     accounts.delegationRecordRun.value = await findDelegationRecordRunPda(
-      {
-        run: getAddressFromResolvedInstructionAccount(
-          "run",
-          accounts.run.value,
-        ),
-      },
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
       {
         programAddress: getAddressFromResolvedInstructionAccount(
           "delegationProgram",
@@ -385,12 +365,7 @@ export async function getStartRunInstructionAsync<
   }
   if (!accounts.delegationMetadataRun.value) {
     accounts.delegationMetadataRun.value = await findDelegationMetadataRunPda(
-      {
-        run: getAddressFromResolvedInstructionAccount(
-          "run",
-          accounts.run.value,
-        ),
-      },
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
       {
         programAddress: getAddressFromResolvedInstructionAccount(
           "delegationProgram",
@@ -401,56 +376,52 @@ export async function getStartRunInstructionAsync<
   }
   if (!accounts.monsters.value) {
     accounts.monsters.value = await findMonstersPda(
-      {
-        run: getAddressFromResolvedInstructionAccount(
-          "run",
-          accounts.run.value,
-        ),
-      },
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
       { programAddress },
     );
   }
   if (!accounts.bufferMonsters.value) {
     accounts.bufferMonsters.value = await findBufferMonstersPda({
-      monsters: getAddressFromResolvedInstructionAccount(
-        "monsters",
-        accounts.monsters.value,
-      ),
+      monsters: getAddressFromResolvedInstructionAccount("monsters", accounts.monsters.value),
     });
   }
   if (!accounts.delegationRecordMonsters.value) {
-    accounts.delegationRecordMonsters.value =
-      await findDelegationRecordMonstersPda(
-        {
-          monsters: getAddressFromResolvedInstructionAccount(
-            "monsters",
-            accounts.monsters.value,
-          ),
-        },
-        {
-          programAddress: getAddressFromResolvedInstructionAccount(
-            "delegationProgram",
-            accounts.delegationProgram.value,
-          ),
-        },
-      );
+    accounts.delegationRecordMonsters.value = await findDelegationRecordMonstersPda(
+      { monsters: getAddressFromResolvedInstructionAccount("monsters", accounts.monsters.value) },
+      {
+        programAddress: getAddressFromResolvedInstructionAccount(
+          "delegationProgram",
+          accounts.delegationProgram.value,
+        ),
+      },
+    );
   }
   if (!accounts.delegationMetadataMonsters.value) {
-    accounts.delegationMetadataMonsters.value =
-      await findDelegationMetadataMonstersPda(
-        {
-          monsters: getAddressFromResolvedInstructionAccount(
-            "monsters",
-            accounts.monsters.value,
-          ),
-        },
-        {
-          programAddress: getAddressFromResolvedInstructionAccount(
-            "delegationProgram",
-            accounts.delegationProgram.value,
-          ),
-        },
-      );
+    accounts.delegationMetadataMonsters.value = await findDelegationMetadataMonstersPda(
+      { monsters: getAddressFromResolvedInstructionAccount("monsters", accounts.monsters.value) },
+      {
+        programAddress: getAddressFromResolvedInstructionAccount(
+          "delegationProgram",
+          accounts.delegationProgram.value,
+        ),
+      },
+    );
+  }
+  if (!accounts.bank.value) {
+    accounts.bank.value = await findBankPda({ programAddress });
+  }
+  if (!accounts.vault.value) {
+    accounts.vault.value = await findVaultPda({ programAddress });
+  }
+  if (!accounts.escrow.value) {
+    accounts.escrow.value = await findEscrowPda(
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
+      { programAddress },
+    );
+  }
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
   }
   if (!accounts.ownerProgram.value) {
     accounts.ownerProgram.value =
@@ -470,15 +441,13 @@ export async function getStartRunInstructionAsync<
       getAccountMeta("delegationMetadataRun", accounts.delegationMetadataRun),
       getAccountMeta("run", accounts.run),
       getAccountMeta("bufferMonsters", accounts.bufferMonsters),
-      getAccountMeta(
-        "delegationRecordMonsters",
-        accounts.delegationRecordMonsters,
-      ),
-      getAccountMeta(
-        "delegationMetadataMonsters",
-        accounts.delegationMetadataMonsters,
-      ),
+      getAccountMeta("delegationRecordMonsters", accounts.delegationRecordMonsters),
+      getAccountMeta("delegationMetadataMonsters", accounts.delegationMetadataMonsters),
       getAccountMeta("monsters", accounts.monsters),
+      getAccountMeta("bank", accounts.bank),
+      getAccountMeta("vault", accounts.vault),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("ownerProgram", accounts.ownerProgram),
       getAccountMeta("delegationProgram", accounts.delegationProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
@@ -487,14 +456,8 @@ export async function getStartRunInstructionAsync<
     programAddress,
   } as StartRunInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -507,10 +470,7 @@ export async function getStartRunInstructionAsync<
       TAccountDelegationMetadataRun,
       InstructionAccountInputAddress<TAccountDelegationMetadataRun>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferMonsters,
       InstructionAccountInputAddress<TAccountBufferMonsters>
@@ -526,6 +486,13 @@ export async function getStartRunInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
+    >,
+    ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
@@ -546,24 +513,20 @@ export type StartRunInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
   TAccountBufferRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountDelegationRecordRun extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataRun extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountDelegationRecordRun extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
-  TAccountBufferMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationRecordMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationMetadataMonsters extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBufferMonsters extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationRecordMonsters extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationMetadataMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
-  TAccountOwnerProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountDelegationProgram extends InstructionAccountInput =
-    InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountBank extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountOwnerProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountDelegationProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   caller: TAccountCaller;
@@ -576,6 +539,10 @@ export type StartRunInput<
   delegationRecordMonsters: TAccountDelegationRecordMonsters;
   delegationMetadataMonsters: TAccountDelegationMetadataMonsters;
   monsters: TAccountMonsters;
+  bank: TAccountBank;
+  vault: TAccountVault;
+  escrow: TAccountEscrow;
+  tokenProgram?: TAccountTokenProgram;
   ownerProgram?: TAccountOwnerProgram;
   delegationProgram?: TAccountDelegationProgram;
   systemProgram?: TAccountSystemProgram;
@@ -592,6 +559,10 @@ export function getStartRunInstruction<
   TAccountDelegationRecordMonsters extends InstructionAccountInput,
   TAccountDelegationMetadataMonsters extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
+  TAccountBank extends InstructionAccountInput,
+  TAccountVault extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
@@ -608,23 +579,19 @@ export function getStartRunInstruction<
     TAccountDelegationRecordMonsters,
     TAccountDelegationMetadataMonsters,
     TAccountMonsters,
+    TAccountBank,
+    TAccountVault,
+    TAccountEscrow,
+    TAccountTokenProgram,
     TAccountOwnerProgram,
     TAccountDelegationProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): StartRunInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountPayer,
-    InstructionAccountInputAddress<TAccountPayer>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountCaller,
-    InstructionAccountInputAddress<TAccountCaller>
-  >,
+  ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+  ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
   ResolvedInstructionAccountMeta<
     TAccountBufferRun,
     InstructionAccountInputAddress<TAccountBufferRun>
@@ -637,10 +604,7 @@ export function getStartRunInstruction<
     TAccountDelegationMetadataRun,
     InstructionAccountInputAddress<TAccountDelegationMetadataRun>
   >,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountBufferMonsters,
     InstructionAccountInputAddress<TAccountBufferMonsters>
@@ -657,6 +621,13 @@ export function getStartRunInstruction<
     TAccountMonsters,
     InstructionAccountInputAddress<TAccountMonsters>
   >,
+  ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
+  ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+  ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+  ResolvedInstructionAccountMeta<
+    TAccountTokenProgram,
+    InstructionAccountInputAddress<TAccountTokenProgram>
+  >,
   ResolvedInstructionAccountMeta<
     TAccountOwnerProgram,
     InstructionAccountInputAddress<TAccountOwnerProgram>
@@ -671,12 +642,9 @@ export function getStartRunInstruction<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -685,11 +653,7 @@ export function getStartRunInstruction<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
-    bufferRun: {
-      value: input.bufferRun ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferRun: { value: input.bufferRun ?? null, isSigner: false, isWritable: true },
     delegationRecordRun: {
       value: input.delegationRecordRun ?? null,
       isSigner: false,
@@ -701,11 +665,7 @@ export function getStartRunInstruction<
       isWritable: true,
     },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
-    bufferMonsters: {
-      value: input.bufferMonsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    bufferMonsters: { value: input.bufferMonsters ?? null, isSigner: false, isWritable: true },
     delegationRecordMonsters: {
       value: input.delegationRecordMonsters ?? null,
       isSigner: false,
@@ -716,26 +676,18 @@ export function getStartRunInstruction<
       isSigner: false,
       isWritable: true,
     },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
-    ownerProgram: {
-      value: input.ownerProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
+    bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
+    vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    ownerProgram: { value: input.ownerProgram ?? null, isSigner: false, isWritable: false },
     delegationProgram: {
       value: input.delegationProgram ?? null,
       isSigner: false,
       isWritable: false,
     },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -746,6 +698,10 @@ export function getStartRunInstruction<
   if (!accounts.delegationProgram.value) {
     accounts.delegationProgram.value =
       "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh" as Address<"DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh">;
+  }
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
   }
   if (!accounts.ownerProgram.value) {
     accounts.ownerProgram.value =
@@ -765,15 +721,13 @@ export function getStartRunInstruction<
       getAccountMeta("delegationMetadataRun", accounts.delegationMetadataRun),
       getAccountMeta("run", accounts.run),
       getAccountMeta("bufferMonsters", accounts.bufferMonsters),
-      getAccountMeta(
-        "delegationRecordMonsters",
-        accounts.delegationRecordMonsters,
-      ),
-      getAccountMeta(
-        "delegationMetadataMonsters",
-        accounts.delegationMetadataMonsters,
-      ),
+      getAccountMeta("delegationRecordMonsters", accounts.delegationRecordMonsters),
+      getAccountMeta("delegationMetadataMonsters", accounts.delegationMetadataMonsters),
       getAccountMeta("monsters", accounts.monsters),
+      getAccountMeta("bank", accounts.bank),
+      getAccountMeta("vault", accounts.vault),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("ownerProgram", accounts.ownerProgram),
       getAccountMeta("delegationProgram", accounts.delegationProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
@@ -782,14 +736,8 @@ export function getStartRunInstruction<
     programAddress,
   } as StartRunInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountCaller,
-      InstructionAccountInputAddress<TAccountCaller>
-    >,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -802,10 +750,7 @@ export function getStartRunInstruction<
       TAccountDelegationMetadataRun,
       InstructionAccountInputAddress<TAccountDelegationMetadataRun>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferMonsters,
       InstructionAccountInputAddress<TAccountBufferMonsters>
@@ -821,6 +766,13 @@ export function getStartRunInstruction<
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
+    >,
+    ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
+    ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
+    ResolvedInstructionAccountMeta<
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >,
     ResolvedInstructionAccountMeta<
       TAccountOwnerProgram,
@@ -854,9 +806,13 @@ export type ParsedStartRunInstruction<
     delegationRecordMonsters: TAccountMetas[7];
     delegationMetadataMonsters: TAccountMetas[8];
     monsters: TAccountMetas[9];
-    ownerProgram: TAccountMetas[10];
-    delegationProgram: TAccountMetas[11];
-    systemProgram: TAccountMetas[12];
+    bank: TAccountMetas[10];
+    vault: TAccountMetas[11];
+    escrow: TAccountMetas[12];
+    tokenProgram: TAccountMetas[13];
+    ownerProgram: TAccountMetas[14];
+    delegationProgram: TAccountMetas[15];
+    systemProgram: TAccountMetas[16];
   };
   data: StartRunInstructionData;
 };
@@ -869,14 +825,11 @@ export function parseStartRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedStartRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 13) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 13,
-      },
-    );
+  if (instruction.accounts.length < 17) {
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 17,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {
@@ -897,6 +850,10 @@ export function parseStartRunInstruction<
       delegationRecordMonsters: getNextAccount(),
       delegationMetadataMonsters: getNextAccount(),
       monsters: getNextAccount(),
+      bank: getNextAccount(),
+      vault: getNextAccount(),
+      escrow: getNextAccount(),
+      tokenProgram: getNextAccount(),
       ownerProgram: getNextAccount(),
       delegationProgram: getNextAccount(),
       systemProgram: getNextAccount(),

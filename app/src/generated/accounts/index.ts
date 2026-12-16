@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./bank";
 export * from "./monsters";
 export * from "./playerState";
 export * from "./run";

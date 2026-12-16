@@ -10,11 +10,27 @@ import type { ReadonlyUint8Array } from "@solana/kit";
 
 export const ATTACK_SLOTS: bigint = 40n;
 
+export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
+
 export const CALM_TICKS: number = 12;
+
+export const DEATH_BURN_PERCENT: bigint = 10n;
 
 export const EARLY_SLOTS: bigint = 10n;
 
+export const ESCROW_SEED: ReadonlyUint8Array = new Uint8Array([101, 115, 99, 114, 111, 119]);
+
+export const FAUCET_FLOOR: bigint = 25000000n;
+
+export const FAUCET_HELLER: bigint = 50000000n;
+
+export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99, 101, 116]);
+
 export const H_E_L_L_E_R: bigint = 1000000n;
+
+export const HELLER_DECIMALS: number = 6;
+
+export const KEPT_ON_DEATH_PERCENT: bigint = 80n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
@@ -26,9 +42,7 @@ export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const PLAYER_HEALTH: number = 50;
 
-export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([
-  112, 108, 97, 121, 101, 114,
-]);
+export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([112, 108, 97, 121, 101, 114]);
 
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
 
@@ -51,3 +65,5 @@ export const START_SECONDS: bigint = 60n;
 export const STEP_SLOTS: bigint = 20n;
 
 export const TICK_SLOTS: bigint = 25n;
+
+export const VAULT_SEED: ReadonlyUint8Array = new Uint8Array([118, 97, 117, 108, 116]);

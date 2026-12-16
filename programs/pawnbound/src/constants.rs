@@ -9,12 +9,35 @@ pub const PLAYER_SEED: &[u8] = b"player";
 #[constant]
 pub const MONSTERS_SEED: &[u8] = b"monsters";
 
+#[constant]
+pub const BANK_SEED: &[u8] = b"bank";
+
+#[constant]
+pub const VAULT_SEED: &[u8] = b"vault";
+
+#[constant]
+pub const FAUCET_SEED: &[u8] = b"faucet";
+
+#[constant]
+pub const ESCROW_SEED: &[u8] = b"escrow";
+
 /// The largest room. Every run reserves this many seats.
 pub const MAX_SEATS: usize = 8;
 
 /// HELLER has 6 decimals; amounts on chain are always whole base units.
 #[constant]
+pub const HELLER_DECIMALS: u8 = 6;
+
+#[constant]
 pub const HELLER: u64 = 1_000_000;
+
+/// The faucet fills a wallet up to this much.
+#[constant]
+pub const FAUCET_HELLER: u64 = 50 * HELLER;
+
+/// Only a wallet that holds less than this may go to the faucet.
+#[constant]
+pub const FAUCET_FLOOR: u64 = 25 * HELLER;
 
 /// The purses a host can choose from. Everyone in the room stakes the same.
 pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
@@ -90,3 +113,11 @@ pub const SLIME_WINDUP_TICKS: u8 = 2;
 /// A dead slime pays this share of the purse.
 #[constant]
 pub const SLIME_DROP_PERCENT: u64 = 8;
+
+/// A hero who falls keeps this share of the purse and nothing they won.
+#[constant]
+pub const KEPT_ON_DEATH_PERCENT: u64 = 80;
+
+/// Of what a fallen hero loses, this share is burned. The rest goes to the vault.
+#[constant]
+pub const DEATH_BURN_PERCENT: u64 = 10;

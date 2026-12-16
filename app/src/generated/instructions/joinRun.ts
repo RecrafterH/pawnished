@@ -41,14 +41,9 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findPlayerPda } from "../pdas";
+import { findEscrowPda, findPlayerPda } from "../pdas";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
-import {
-  getHeroDecoder,
-  getHeroEncoder,
-  type Hero,
-  type HeroArgs,
-} from "../types";
+import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
 
 export const JOIN_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   72, 160, 125, 102, 106, 134, 246, 75,
@@ -64,25 +59,31 @@ export type JoinRunInstruction<
   TAccountWallet extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
+  TAccountEscrow extends string | AccountMeta<string> = string,
+  TAccountWalletHeller extends string | AccountMeta<string> = string,
+  TAccountTokenProgram extends string | AccountMeta<string> =
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
       TAccountPayer extends string
-        ? WritableSignerAccount<TAccountPayer> &
-            AccountSignerMeta<TAccountPayer>
+        ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountWallet extends string
-        ? ReadonlySignerAccount<TAccountWallet> &
-            AccountSignerMeta<TAccountWallet>
+        ? ReadonlySignerAccount<TAccountWallet> & AccountSignerMeta<TAccountWallet>
         : TAccountWallet,
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
-      TAccountPlayer extends string
-        ? WritableAccount<TAccountPlayer>
-        : TAccountPlayer,
+      TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
+      TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
+      TAccountWalletHeller extends string
+        ? WritableAccount<TAccountWalletHeller>
+        : TAccountWalletHeller,
+      TAccountTokenProgram extends string
+        ? ReadonlyAccount<TAccountTokenProgram>
+        : TAccountTokenProgram,
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
@@ -90,10 +91,7 @@ export type JoinRunInstruction<
     ]
   >;
 
-export type JoinRunInstructionData = {
-  discriminator: ReadonlyUint8Array;
-  hero: Hero;
-};
+export type JoinRunInstructionData = { discriminator: ReadonlyUint8Array; hero: Hero };
 
 export type JoinRunInstructionDataArgs = { hero: HeroArgs };
 
@@ -118,10 +116,7 @@ export function getJoinRunInstructionDataCodec(): FixedSizeCodec<
   JoinRunInstructionDataArgs,
   JoinRunInstructionData
 > {
-  return combineCodec(
-    getJoinRunInstructionDataEncoder(),
-    getJoinRunInstructionDataDecoder(),
-  );
+  return combineCodec(getJoinRunInstructionDataEncoder(), getJoinRunInstructionDataDecoder());
 }
 
 export type JoinRunAsyncInput<
@@ -129,13 +124,18 @@ export type JoinRunAsyncInput<
   TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   wallet: TAccountWallet;
   run: TAccountRun;
   player?: TAccountPlayer;
+  escrow?: TAccountEscrow;
+  walletHeller: TAccountWalletHeller;
+  tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
 };
@@ -145,6 +145,9 @@ export async function getJoinRunInstructionAsync<
   TAccountWallet extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
@@ -153,29 +156,27 @@ export async function getJoinRunInstructionAsync<
     TAccountWallet,
     TAccountRun,
     TAccountPlayer,
+    TAccountEscrow,
+    TAccountWalletHeller,
+    TAccountTokenProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): Promise<
   JoinRunInstruction<
     TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountWallet,
-      InstructionAccountInputAddress<TAccountWallet>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
@@ -184,12 +185,9 @@ export async function getJoinRunInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -200,11 +198,10 @@ export async function getJoinRunInstructionAsync<
     wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -218,17 +215,21 @@ export async function getJoinRunInstructionAsync<
   if (!accounts.player.value) {
     accounts.player.value = await findPlayerPda(
       {
-        run: getAddressFromResolvedInstructionAccount(
-          "run",
-          accounts.run.value,
-        ),
-        wallet: getAddressFromResolvedInstructionAccount(
-          "wallet",
-          accounts.wallet.value,
-        ),
+        run: getAddressFromResolvedInstructionAccount("run", accounts.run.value),
+        wallet: getAddressFromResolvedInstructionAccount("wallet", accounts.wallet.value),
       },
       { programAddress },
     );
+  }
+  if (!accounts.escrow.value) {
+    accounts.escrow.value = await findEscrowPda(
+      { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
+      { programAddress },
+    );
+  }
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
   }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
@@ -241,29 +242,27 @@ export async function getJoinRunInstructionAsync<
       getAccountMeta("wallet", accounts.wallet),
       getAccountMeta("run", accounts.run),
       getAccountMeta("player", accounts.player),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getJoinRunInstructionDataEncoder().encode(
-      args as JoinRunInstructionDataArgs,
-    ),
+    data: getJoinRunInstructionDataEncoder().encode(args as JoinRunInstructionDataArgs),
     programAddress,
   } as JoinRunInstruction<
     TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountWallet,
-      InstructionAccountInputAddress<TAccountWallet>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
@@ -277,13 +276,18 @@ export type JoinRunInput<
   TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   payer: TAccountPayer;
   wallet: TAccountWallet;
   run: TAccountRun;
   player: TAccountPlayer;
+  escrow: TAccountEscrow;
+  walletHeller: TAccountWalletHeller;
+  tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
 };
@@ -293,6 +297,9 @@ export function getJoinRunInstruction<
   TAccountWallet extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
+  TAccountEscrow extends InstructionAccountInput,
+  TAccountWalletHeller extends InstructionAccountInput,
+  TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
@@ -301,28 +308,26 @@ export function getJoinRunInstruction<
     TAccountWallet,
     TAccountRun,
     TAccountPlayer,
+    TAccountEscrow,
+    TAccountWalletHeller,
+    TAccountTokenProgram,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): JoinRunInstruction<
   TProgramAddress,
+  ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+  ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+  ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
   ResolvedInstructionAccountMeta<
-    TAccountPayer,
-    InstructionAccountInputAddress<TAccountPayer>
+    TAccountWalletHeller,
+    InstructionAccountInputAddress<TAccountWalletHeller>
   >,
   ResolvedInstructionAccountMeta<
-    TAccountWallet,
-    InstructionAccountInputAddress<TAccountWallet>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountPlayer,
-    InstructionAccountInputAddress<TAccountPlayer>
+    TAccountTokenProgram,
+    InstructionAccountInputAddress<TAccountTokenProgram>
   >,
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
@@ -330,12 +335,9 @@ export function getJoinRunInstruction<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -346,11 +348,10 @@ export function getJoinRunInstruction<
     wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
+    walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -361,6 +362,10 @@ export function getJoinRunInstruction<
   const args = { ...input };
 
   // Resolve default values.
+  if (!accounts.tokenProgram.value) {
+    accounts.tokenProgram.value =
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
+  }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
@@ -372,29 +377,27 @@ export function getJoinRunInstruction<
       getAccountMeta("wallet", accounts.wallet),
       getAccountMeta("run", accounts.run),
       getAccountMeta("player", accounts.player),
+      getAccountMeta("escrow", accounts.escrow),
+      getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
-    data: getJoinRunInstructionDataEncoder().encode(
-      args as JoinRunInstructionDataArgs,
-    ),
+    data: getJoinRunInstructionDataEncoder().encode(args as JoinRunInstructionDataArgs),
     programAddress,
   } as JoinRunInstruction<
     TProgramAddress,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
+    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
+      TAccountWalletHeller,
+      InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<
-      TAccountWallet,
-      InstructionAccountInputAddress<TAccountWallet>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPlayer,
-      InstructionAccountInputAddress<TAccountPlayer>
+      TAccountTokenProgram,
+      InstructionAccountInputAddress<TAccountTokenProgram>
     >,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
@@ -413,7 +416,10 @@ export type ParsedJoinRunInstruction<
     wallet: TAccountMetas[1];
     run: TAccountMetas[2];
     player: TAccountMetas[3];
-    systemProgram: TAccountMetas[4];
+    escrow: TAccountMetas[4];
+    walletHeller: TAccountMetas[5];
+    tokenProgram: TAccountMetas[6];
+    systemProgram: TAccountMetas[7];
   };
   data: JoinRunInstructionData;
 };
@@ -426,14 +432,11 @@ export function parseJoinRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedJoinRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 5) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 5,
-      },
-    );
+  if (instruction.accounts.length < 8) {
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 8,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {
@@ -448,6 +451,9 @@ export function parseJoinRunInstruction<
       wallet: getNextAccount(),
       run: getNextAccount(),
       player: getNextAccount(),
+      escrow: getNextAccount(),
+      walletHeller: getNextAccount(),
+      tokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
     },
     data: getJoinRunInstructionDataDecoder().decode(instruction.data),

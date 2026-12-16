@@ -143,6 +143,12 @@ svg {
   font-size: 16px;
 }
 
+#pocket {
+  min-height: 1.35em;
+  margin: 0;
+  color: var(--amber);
+}
+
 #keys {
   margin: 6px 0 0;
   color: var(--mist);

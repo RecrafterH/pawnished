@@ -47,13 +47,12 @@ import {
 } from "@solana/program-client-core";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
 
-export const PROCESS_UNDELEGATION_DISCRIMINATOR: ReadonlyUint8Array =
-  new Uint8Array([196, 28, 41, 206, 48, 37, 51, 167]);
+export const PROCESS_UNDELEGATION_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
+  196, 28, 41, 206, 48, 37, 51, 167,
+]);
 
 export function getProcessUndelegationDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(
-    PROCESS_UNDELEGATION_DISCRIMINATOR,
-  );
+  return fixEncoderSize(getBytesEncoder(), 8).encode(PROCESS_UNDELEGATION_DISCRIMINATOR);
 }
 
 export type ProcessUndelegationInstruction<
@@ -61,8 +60,7 @@ export type ProcessUndelegationInstruction<
   TAccountBaseAccount extends string | AccountMeta<string> = string,
   TAccountBuffer extends string | AccountMeta<string> = string,
   TAccountPayer extends string | AccountMeta<string> = string,
-  TAccountSystemProgram extends string | AccountMeta<string> =
-    "11111111111111111111111111111111",
+  TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -71,12 +69,8 @@ export type ProcessUndelegationInstruction<
       TAccountBaseAccount extends string
         ? WritableAccount<TAccountBaseAccount>
         : TAccountBaseAccount,
-      TAccountBuffer extends string
-        ? ReadonlyAccount<TAccountBuffer>
-        : TAccountBuffer,
-      TAccountPayer extends string
-        ? WritableAccount<TAccountPayer>
-        : TAccountPayer,
+      TAccountBuffer extends string ? ReadonlyAccount<TAccountBuffer> : TAccountBuffer,
+      TAccountPayer extends string ? WritableAccount<TAccountPayer> : TAccountPayer,
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
@@ -89,35 +83,22 @@ export type ProcessUndelegationInstructionData = {
   accountSeeds: Array<ReadonlyUint8Array>;
 };
 
-export type ProcessUndelegationInstructionDataArgs = {
-  accountSeeds: Array<ReadonlyUint8Array>;
-};
+export type ProcessUndelegationInstructionDataArgs = { accountSeeds: Array<ReadonlyUint8Array> };
 
 export function getProcessUndelegationInstructionDataEncoder(): Encoder<ProcessUndelegationInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
-      [
-        "accountSeeds",
-        getArrayEncoder(
-          addEncoderSizePrefix(getBytesEncoder(), getU32Encoder()),
-        ),
-      ],
+      ["accountSeeds", getArrayEncoder(addEncoderSizePrefix(getBytesEncoder(), getU32Encoder()))],
     ]),
-    (value) => ({
-      ...value,
-      discriminator: PROCESS_UNDELEGATION_DISCRIMINATOR,
-    }),
+    (value) => ({ ...value, discriminator: PROCESS_UNDELEGATION_DISCRIMINATOR }),
   );
 }
 
 export function getProcessUndelegationInstructionDataDecoder(): Decoder<ProcessUndelegationInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-    [
-      "accountSeeds",
-      getArrayDecoder(addDecoderSizePrefix(getBytesDecoder(), getU32Decoder())),
-    ],
+    ["accountSeeds", getArrayDecoder(addDecoderSizePrefix(getBytesDecoder(), getU32Decoder()))],
   ]);
 }
 
@@ -135,8 +116,7 @@ export type ProcessUndelegationAsyncInput<
   TAccountBaseAccount extends InstructionAccountInput = InstructionAccountInput,
   TAccountBuffer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   baseAccount: TAccountBaseAccount;
   buffer?: TAccountBuffer;
@@ -158,9 +138,7 @@ export async function getProcessUndelegationInstructionAsync<
     TAccountPayer,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): Promise<
   ProcessUndelegationInstruction<
     TProgramAddress,
@@ -168,14 +146,8 @@ export async function getProcessUndelegationInstructionAsync<
       TAccountBaseAccount,
       InstructionAccountInputAddress<TAccountBaseAccount>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountBuffer,
-      InstructionAccountInputAddress<TAccountBuffer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountBuffer, InstructionAccountInputAddress<TAccountBuffer>>,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
@@ -183,30 +155,19 @@ export async function getProcessUndelegationInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   // Original accounts.
   const originalAccounts = {
-    baseAccount: {
-      value: input.baseAccount ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    baseAccount: { value: input.baseAccount ?? null, isSigner: false, isWritable: true },
     buffer: { value: input.buffer ?? null, isSigner: false, isWritable: false },
     payer: { value: input.payer ?? null, isSigner: false, isWritable: true },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -224,15 +185,11 @@ export async function getProcessUndelegationInstructionAsync<
       seeds: [
         getBytesEncoder().encode(
           new Uint8Array([
-            117, 110, 100, 101, 108, 101, 103, 97, 116, 101, 45, 98, 117, 102,
-            102, 101, 114,
+            117, 110, 100, 101, 108, 101, 103, 97, 116, 101, 45, 98, 117, 102, 102, 101, 114,
           ]),
         ),
         getAddressEncoder().encode(
-          getAddressFromResolvedInstructionAccount(
-            "baseAccount",
-            accounts.baseAccount.value,
-          ),
+          getAddressFromResolvedInstructionAccount("baseAccount", accounts.baseAccount.value),
         ),
       ],
     });
@@ -259,14 +216,8 @@ export async function getProcessUndelegationInstructionAsync<
       TAccountBaseAccount,
       InstructionAccountInputAddress<TAccountBaseAccount>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountBuffer,
-      InstructionAccountInputAddress<TAccountBuffer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountBuffer, InstructionAccountInputAddress<TAccountBuffer>>,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
@@ -278,8 +229,7 @@ export type ProcessUndelegationInput<
   TAccountBaseAccount extends InstructionAccountInput = InstructionAccountInput,
   TAccountBuffer extends InstructionAccountInput = InstructionAccountInput,
   TAccountPayer extends InstructionAccountInput = InstructionAccountInput,
-  TAccountSystemProgram extends InstructionAccountInput =
-    InstructionAccountInput,
+  TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   baseAccount: TAccountBaseAccount;
   buffer: TAccountBuffer;
@@ -301,53 +251,34 @@ export function getProcessUndelegationInstruction<
     TAccountPayer,
     TAccountSystemProgram
   >,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): ProcessUndelegationInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<
     TAccountBaseAccount,
     InstructionAccountInputAddress<TAccountBaseAccount>
   >,
-  ResolvedInstructionAccountMeta<
-    TAccountBuffer,
-    InstructionAccountInputAddress<TAccountBuffer>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountPayer,
-    InstructionAccountInputAddress<TAccountPayer>
-  >,
+  ResolvedInstructionAccountMeta<TAccountBuffer, InstructionAccountInputAddress<TAccountBuffer>>,
+  ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
     InstructionAccountInputAddress<TAccountSystemProgram>
   >
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
 
   // Original accounts.
   const originalAccounts = {
-    baseAccount: {
-      value: input.baseAccount ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    baseAccount: { value: input.baseAccount ?? null, isSigner: false, isWritable: true },
     buffer: { value: input.buffer ?? null, isSigner: false, isWritable: false },
     payer: { value: input.payer ?? null, isSigner: false, isWritable: true },
-    systemProgram: {
-      value: input.systemProgram ?? null,
-      isSigner: false,
-      isWritable: false,
-    },
+    systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -380,14 +311,8 @@ export function getProcessUndelegationInstruction<
       TAccountBaseAccount,
       InstructionAccountInputAddress<TAccountBaseAccount>
     >,
-    ResolvedInstructionAccountMeta<
-      TAccountBuffer,
-      InstructionAccountInputAddress<TAccountBuffer>
-    >,
-    ResolvedInstructionAccountMeta<
-      TAccountPayer,
-      InstructionAccountInputAddress<TAccountPayer>
-    >,
+    ResolvedInstructionAccountMeta<TAccountBuffer, InstructionAccountInputAddress<TAccountBuffer>>,
+    ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
@@ -418,13 +343,10 @@ export function parseProcessUndelegationInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedProcessUndelegationInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 4) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 4,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {
@@ -440,8 +362,6 @@ export function parseProcessUndelegationInstruction<
       payer: getNextAccount(),
       systemProgram: getNextAccount(),
     },
-    data: getProcessUndelegationInstructionDataDecoder().decode(
-      instruction.data,
-    ),
+    data: getProcessUndelegationInstructionDataDecoder().decode(instruction.data),
   };
 }

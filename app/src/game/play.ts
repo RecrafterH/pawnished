@@ -204,7 +204,8 @@ export class Play extends Phaser.Scene {
     }
     const direction = this.heldDirection();
     if (direction !== undefined && session.step(direction)) {
-      this.sound.play("footstep", { volume: 0.5 });
+      // The same click on every tile grates, so each step is quiet and pitched a little differently.
+      this.sound.play("footstep", { volume: 0.25, detune: Phaser.Math.Between(-200, 200) });
     }
   }
 

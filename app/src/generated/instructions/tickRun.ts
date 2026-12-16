@@ -56,9 +56,7 @@ export type TickRunInstruction<
   InstructionWithAccounts<
     [
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
-      TAccountMonsters extends string
-        ? WritableAccount<TAccountMonsters>
-        : TAccountMonsters,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       ...TRemainingAccounts,
     ]
   >;
@@ -75,19 +73,14 @@ export function getTickRunInstructionDataEncoder(): FixedSizeEncoder<TickRunInst
 }
 
 export function getTickRunInstructionDataDecoder(): FixedSizeDecoder<TickRunInstructionData> {
-  return getStructDecoder([
-    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
-  ]);
+  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
 }
 
 export function getTickRunInstructionDataCodec(): FixedSizeCodec<
   TickRunInstructionDataArgs,
   TickRunInstructionData
 > {
-  return combineCodec(
-    getTickRunInstructionDataEncoder(),
-    getTickRunInstructionDataDecoder(),
-  );
+  return combineCodec(getTickRunInstructionDataEncoder(), getTickRunInstructionDataDecoder());
 }
 
 export type TickRunInput<
@@ -104,27 +97,16 @@ export function getTickRunInstruction<
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: TickRunInput<TAccountRun, TAccountMonsters>,
-  config?: {
-    programAddress?: TProgramAddress | { readonly address: TProgramAddress };
-  },
+  config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): TickRunInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<
-    TAccountRun,
-    InstructionAccountInputAddress<TAccountRun>
-  >,
-  ResolvedInstructionAccountMeta<
-    TAccountMonsters,
-    InstructionAccountInputAddress<TAccountMonsters>
-  >
+  ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
+  ResolvedInstructionAccountMeta<TAccountMonsters, InstructionAccountInputAddress<TAccountMonsters>>
 > {
   // Program address.
-  const programAddressInput =
-    config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
   const programAddress =
-    typeof programAddressInput === "string"
-      ? programAddressInput
-      : programAddressInput.address;
+    typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
   // Account meta helper.
   const getAccountMeta = getAccountMetaFactory(programAddress, "programId");
@@ -132,11 +114,7 @@ export function getTickRunInstruction<
   // Original accounts.
   const originalAccounts = {
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
-    monsters: {
-      value: input.monsters ?? null,
-      isSigner: false,
-      isWritable: true,
-    },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -144,18 +122,12 @@ export function getTickRunInstruction<
   >;
 
   return Object.freeze({
-    accounts: [
-      getAccountMeta("run", accounts.run),
-      getAccountMeta("monsters", accounts.monsters),
-    ],
+    accounts: [getAccountMeta("run", accounts.run), getAccountMeta("monsters", accounts.monsters)],
     data: getTickRunInstructionDataEncoder().encode({}),
     programAddress,
   } as TickRunInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<
-      TAccountRun,
-      InstructionAccountInputAddress<TAccountRun>
-    >,
+    ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
       InstructionAccountInputAddress<TAccountMonsters>
@@ -184,13 +156,10 @@ export function parseTickRunInstruction<
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedTickRunInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 2) {
-    throw new SolanaError(
-      SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
-      {
-        actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 2,
-      },
-    );
+    throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
+      actualAccountMetas: instruction.accounts.length,
+      expectedAccountMetas: 2,
+    });
   }
   let accountIndex = 0;
   const getNextAccount = () => {

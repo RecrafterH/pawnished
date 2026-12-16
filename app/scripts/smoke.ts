@@ -2,6 +2,7 @@
 // game uses. Needs the payer service: `pnpm payer`, then `pnpm smoke`.
 import { readFileSync } from "node:fs";
 import { generateKeyPairSigner, type Address } from "@solana/kit";
+import { Heller } from "../src/chain/heller";
 import { Session } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
@@ -14,6 +15,7 @@ let remembered: Address | null = null;
 const session = new Session(
   await generateKeyPairSigner(),
   await Sponsor.find(process.env.PAYER ?? "http://127.0.0.1:8787"),
+  await Heller.find(),
   { get: () => remembered, set: (run) => (remembered = run) },
   () => floor,
 );
@@ -69,5 +71,7 @@ while (stage() !== "over") {
   }
   await sleep(20);
 }
-console.log(`${clock()}: over, brought home ${session.winnings} units`);
+console.log(
+  `${clock()}: over, ${session.broughtHome} units came back, ${session.pocket} in the wallet`,
+);
 process.exit(0);
