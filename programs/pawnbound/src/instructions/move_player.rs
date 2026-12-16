@@ -1,12 +1,14 @@
 use anchor_lang::prelude::*;
 
-use crate::{error::PawnError, map::Map, state::*};
+use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
 
 /// Writes only the mover's own account, so players never wait for each other.
 #[derive(Accounts)]
 pub struct MovePlayer<'info> {
     pub wallet: Signer<'info>,
     pub run: Account<'info, Run>,
+    #[account(has_one = run)]
+    pub monsters: Account<'info, Monsters>,
     #[account(mut, has_one = run, has_one = wallet)]
     pub player: Account<'info, PlayerState>,
 }
@@ -19,7 +21,11 @@ pub fn handle_move_player(
     let run = &ctx.accounts.run;
     let slot = Clock::get()?.slot;
     require!(run.in_play(slot), PawnError::NotRunning);
-    ctx.accounts
-        .player
-        .step(Map::of(run.room), direction, number, slot)
+    ctx.accounts.player.step(
+        Map::of(run.room),
+        &ctx.accounts.monsters,
+        direction,
+        number,
+        slot,
+    )
 }

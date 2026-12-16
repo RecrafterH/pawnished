@@ -1,11 +1,13 @@
 //! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`).
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
-//! `begin_run` starts the clock and the game is played.
+//! `begin_run` starts the clock and the game is played: players send
+//! `move_player` and `attack`, and `tick_run` moves the monsters.
 
 pub mod constants;
 pub mod error;
 pub mod instructions;
 pub mod map;
+pub mod monsters;
 pub mod state;
 
 use anchor_lang::prelude::*;
@@ -13,6 +15,7 @@ use ephemeral_rollups_sdk::anchor::ephemeral;
 
 pub use constants::*;
 pub use instructions::*;
+pub use monsters::*;
 pub use state::*;
 
 declare_id!("JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN");
@@ -44,7 +47,8 @@ pub mod pawnbound {
         instructions::leave_lobby::handle_leave_lobby(ctx)
     }
 
-    /// Closes the lobby and moves the run to its rollup. Bots get the empty seats.
+    /// Closes the lobby and moves the run and its monsters to their rollup.
+    /// Bots get the empty seats.
     pub fn start_run(ctx: Context<StartRun>) -> Result<()> {
         instructions::start_run::handle_start_run(ctx)
     }
@@ -54,13 +58,29 @@ pub mod pawnbound {
         instructions::delegate_player::handle_delegate_player(ctx)
     }
 
-    /// Puts everyone on their spawn and starts the clock. Runs on the rollup.
+    /// Puts players and monsters on their spawns and starts the clock. Runs
+    /// on the rollup, like everything below.
     pub fn begin_run<'info>(ctx: Context<'info, BeginRun<'info>>) -> Result<()> {
         instructions::begin_run::handle_begin_run(ctx)
     }
 
-    /// Walks one tile. `number` goes up with every step the client sends.
+    /// Walks one tile. `number` goes up with every step or swing the client
+    /// sends, so one that arrives late can't be played out of order.
     pub fn move_player(ctx: Context<MovePlayer>, direction: Direction, number: u32) -> Result<()> {
         instructions::move_player::handle_move_player(ctx, direction, number)
+    }
+
+    /// Hits the monster on the next tile. A kill pays HELLER.
+    pub fn attack<'info>(
+        ctx: Context<'info, Attack<'info>>,
+        direction: Direction,
+        number: u32,
+    ) -> Result<()> {
+        instructions::attack::handle_attack(ctx, direction, number)
+    }
+
+    /// Lets the monsters act for the time that has passed.
+    pub fn tick_run<'info>(ctx: Context<'info, TickRun<'info>>) -> Result<()> {
+        instructions::tick_run::handle_tick_run(ctx)
     }
 }

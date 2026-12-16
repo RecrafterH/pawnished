@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError, state::*};
+use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
 
 /// Opens a lobby and seats its creator as host.
 #[derive(Accounts)]
@@ -18,6 +18,14 @@ pub struct CreateRun<'info> {
         bump
     )]
     pub run: Account<'info, Run>,
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + Monsters::INIT_SPACE,
+        seeds = [MONSTERS_SEED, run.key().as_ref()],
+        bump
+    )]
+    pub monsters: Account<'info, Monsters>,
     #[account(
         init,
         payer = payer,
@@ -58,6 +66,10 @@ pub fn handle_create_run(
         bump: ctx.bumps.run,
     });
     let seat = run.sit(wallet)?;
+
+    let monsters = &mut ctx.accounts.monsters;
+    monsters.run = run_key;
+    monsters.bump = ctx.bumps.monsters;
 
     let player = PlayerState::new(run_key, wallet, rent_payer, seat, hero, ctx.bumps.player);
     ctx.accounts.player.set_inner(player);

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError, map::Map};
+use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum RoomSize {
@@ -83,6 +83,19 @@ pub enum Direction {
     Left,
 }
 
+impl Direction {
+    /// The next tile in this direction. Only ask from a floor tile: the map's
+    /// edge is all wall, so floor always has a neighbour.
+    pub fn from(self, x: u8, y: u8) -> (u8, u8) {
+        match self {
+            Direction::Up => (x, y - 1),
+            Direction::Right => (x + 1, y),
+            Direction::Down => (x, y + 1),
+            Direction::Left => (x - 1, y),
+        }
+    }
+}
+
 /// One descent into the dungeon: first a lobby, then the run itself.
 /// Holds only shared, rarely changing facts.
 #[account]
@@ -162,6 +175,13 @@ impl Run {
     pub fn in_play(&self, slot: u64) -> bool {
         self.phase == Phase::Running && slot < self.ends_at_slot
     }
+
+    /// How many monster ticks a running run has seen by `slot`. The count
+    /// stops when time is up.
+    pub fn ticks_at(&self, slot: u64) -> u32 {
+        let began = self.ends_at_slot - self.room.run_slots();
+        ((slot.min(self.ends_at_slot) - began) / TICK_SLOTS) as u32
+    }
 }
 
 /// One player in one run.
@@ -176,10 +196,12 @@ pub struct PlayerState {
     pub hero: Hero,
     pub x: u8,
     pub y: u8,
-    /// The number of the last step that counted.
-    pub last_step: u32,
-    /// The rollup slot at which the next step is due.
-    pub next_step_slot: u64,
+    /// The number of the last step or swing that counted.
+    pub last_action: u32,
+    /// The rollup slot at which the next one is due.
+    pub next_action_slot: u64,
+    /// HELLER won in this run so far.
+    pub heller: u64,
     pub bump: u8,
 }
 
@@ -200,30 +222,63 @@ impl PlayerState {
             hero,
             x: 0,
             y: 0,
-            last_step: 0,
-            next_step_slot: 0,
+            last_action: 0,
+            next_action_slot: 0,
+            heller: 0,
             bump,
         }
     }
 
-    /// Walks one tile. Players never block each other.
-    pub fn step(&mut self, map: &Map, direction: Direction, number: u32, slot: u64) -> Result<()> {
-        require!(number > self.last_step, PawnError::OldStep);
+    /// Loads a run's players from the accounts that follow an instruction's
+    /// own. All of them must be there, in seat order, so nobody is left out.
+    pub fn load_all<'info>(
+        run: &Account<'info, Run>,
+        accounts: &'info [AccountInfo<'info>],
+    ) -> Result<Vec<Account<'info, PlayerState>>> {
+        require!(accounts.len() == run.humans(), PawnError::WrongPlayers);
+        let wallets = run.seats.iter().filter(|w| **w != Pubkey::default());
+        wallets
+            .zip(accounts)
+            .map(|(wallet, account)| {
+                let player = Account::<PlayerState>::try_from(account)?;
+                require!(
+                    player.run == run.key() && player.wallet == *wallet,
+                    PawnError::WrongPlayers
+                );
+                Ok(player)
+            })
+            .collect()
+    }
+
+    /// Checks that this player may act now and books the time it takes.
+    pub fn spend(&mut self, monsters: &Monsters, number: u32, slot: u64, cost: u64) -> Result<()> {
+        require!(!monsters.is_dead(self.seat), PawnError::Dead);
+        require!(number > self.last_action, PawnError::OldAction);
         require!(
-            slot + STEP_GRACE_SLOTS >= self.next_step_slot,
+            slot + EARLY_SLOTS >= self.next_action_slot,
             PawnError::TooSoon
         );
-        // The map's edge is all wall, so a player is never on tile 0.
-        let (x, y) = match direction {
-            Direction::Up => (self.x, self.y - 1),
-            Direction::Right => (self.x + 1, self.y),
-            Direction::Down => (self.x, self.y + 1),
-            Direction::Left => (self.x - 1, self.y),
-        };
-        require!(!map.is_wall(x, y), PawnError::Blocked);
+        self.last_action = number;
+        self.next_action_slot = self.next_action_slot.max(slot) + cost;
+        Ok(())
+    }
+
+    /// Walks one tile. Walls and monsters are in the way, other players are not.
+    pub fn step(
+        &mut self,
+        map: &Map,
+        monsters: &Monsters,
+        direction: Direction,
+        number: u32,
+        slot: u64,
+    ) -> Result<()> {
+        self.spend(monsters, number, slot, STEP_SLOTS)?;
+        let (x, y) = direction.from(self.x, self.y);
+        require!(
+            !map.is_wall(x, y) && monsters.at(x, y).is_none(),
+            PawnError::Blocked
+        );
         (self.x, self.y) = (x, y);
-        self.last_step = number;
-        self.next_step_slot = self.next_step_slot.max(slot) + STEP_SLOTS;
         Ok(())
     }
 }

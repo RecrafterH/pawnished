@@ -18,10 +18,14 @@ pub enum PawnError {
     WrongPlayers,
     #[msg("This run is not being played right now")]
     NotRunning,
-    #[msg("This step was sent before one that already counted")]
-    OldStep,
-    #[msg("Too soon after the last step")]
+    #[msg("This was sent before something that already counted")]
+    OldAction,
+    #[msg("Too soon after the last step or swing")]
     TooSoon,
-    #[msg("There is a wall in the way")]
+    #[msg("Something is in the way")]
     Blocked,
+    #[msg("This hero has fallen")]
+    Dead,
+    #[msg("The swing hit nothing")]
+    Missed,
 }

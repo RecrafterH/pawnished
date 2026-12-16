@@ -1,11 +1,11 @@
 //! A small world for the tests: Solana and the rollup in one process, with a
 //! clock we control. `team` pays every fee, as on devnet: players own no SOL.
 
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use {
     anchor_lang::{
-        prelude::{AccountMeta, Clock},
+        prelude::Clock,
         solana_program::{instruction::Instruction, system_program},
         InstructionData, ToAccountMetas,
     },
@@ -20,9 +20,12 @@ use {
 };
 
 pub use {
-    anchor_lang::{prelude::Pubkey, AccountDeserialize},
+    anchor_lang::{
+        prelude::{AccountMeta, Pubkey},
+        AccountDeserialize,
+    },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
-    pawnbound::{Direction, Hero, Phase, PlayerState, Region, RoomSize, Run},
+    pawnbound::{map::Map, Direction, Hero, Monsters, Phase, PlayerState, Region, RoomSize, Run},
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -32,6 +35,8 @@ pub const PURSE: u64 = 25 * pawnbound::HELLER;
 pub struct World {
     pub svm: MagicSVM,
     pub team: Keypair,
+    /// Compute units of the last transaction that went through.
+    pub last_cost: u64,
 }
 
 impl World {
@@ -42,7 +47,11 @@ impl World {
         let team = Keypair::new();
         svm.airdrop(&team.pubkey(), 10_000_000_000).unwrap();
         svm.warp_to_slot(1_000);
-        World { svm, team }
+        World {
+            svm,
+            team,
+            last_cost: 0,
+        }
     }
 
     /// Sends one instruction to Solana, with the team paying the fee. A
@@ -77,7 +86,7 @@ impl World {
         let tx = VersionedTransaction::try_new(VersionedMessage::Legacy(message), signers).unwrap();
         self.svm
             .send_transaction_to(target, tx)
-            .map(drop)
+            .map(|meta| self.last_cost = meta.compute_units_consumed)
             .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
     }
 
@@ -88,6 +97,7 @@ impl World {
                 payer: self.team.pubkey(),
                 wallet: host.pubkey(),
                 run,
+                monsters: monsters_address(&run),
                 player: player_address(&run, &host.pubkey()),
                 system_program: system_program::ID,
             },
@@ -122,6 +132,7 @@ impl World {
             accounts::LeaveLobby {
                 wallet: who.pubkey(),
                 run,
+                monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
                 player_rent: rent_to,
                 run_rent: rent_to,
@@ -132,7 +143,10 @@ impl World {
     }
 
     pub fn start(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        let monsters = monsters_address(&run);
         let [buffer_run, delegation_record_run, delegation_metadata_run] = handover(&run);
+        let [buffer_monsters, delegation_record_monsters, delegation_metadata_monsters] =
+            handover(&monsters);
         self.send(
             accounts::StartRun {
                 payer: self.team.pubkey(),
@@ -141,6 +155,10 @@ impl World {
                 delegation_record_run,
                 delegation_metadata_run,
                 run,
+                buffer_monsters,
+                delegation_record_monsters,
+                delegation_metadata_monsters,
+                monsters,
                 owner_program: pawnbound::id(),
                 delegation_program: DELEGATION_PROGRAM_ID,
                 system_program: system_program::ID,
@@ -174,7 +192,8 @@ impl World {
 
     /// Sent by a stranger without any SOL: the rollup charges no fees.
     pub fn begin(&mut self, run: Pubkey, players: &[Pubkey]) -> Result<(), String> {
-        let mut begin = instruction(accounts::BeginRun { run }, ix::BeginRun {});
+        let monsters = monsters_address(&run);
+        let mut begin = instruction(accounts::BeginRun { run, monsters }, ix::BeginRun {});
         begin
             .accounts
             .extend(players.iter().map(|p| AccountMeta::new(*p, false)));
@@ -210,11 +229,91 @@ impl World {
             accounts::MovePlayer {
                 wallet: who.pubkey(),
                 run,
+                monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
             },
             ix::MovePlayer { direction, number },
         );
         self.send_to(Ephemeral, step, &[who])
+    }
+
+    pub fn attack(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        direction: Direction,
+        number: u32,
+    ) -> Result<(), String> {
+        let mut attack = instruction(
+            accounts::Attack {
+                wallet: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::Attack { direction, number },
+        );
+        attack.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, attack, &[who])
+    }
+
+    /// Sent by a stranger, like `begin`.
+    pub fn tick(&mut self, run: Pubkey) -> Result<(), String> {
+        let monsters = monsters_address(&run);
+        let mut tick = instruction(accounts::TickRun { run, monsters }, ix::TickRun {});
+        tick.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, tick, &[&Keypair::new()])
+    }
+
+    /// Plays the monsters' next tick, waiting for it if it isn't due yet,
+    /// `count` times. Checks after each that the dungeon still makes sense.
+    pub fn ticks(&mut self, run: Pubkey, count: u32) {
+        for _ in 0..count {
+            let state: Run = self.read(Ephemeral, &run);
+            let began = state.ends_at_slot - state.room.run_slots();
+            let done = self.monsters(run).ticks;
+            let due = began + (done as u64 + 1) * pawnbound::TICK_SLOTS;
+            if self.slot() < due {
+                self.svm.warp_to_slot(due);
+            }
+            self.tick(run).unwrap();
+
+            let monsters = self.monsters(run);
+            assert!(monsters.ticks > done);
+            let map = Map::of(state.room);
+            let alive: Vec<_> = monsters.list.iter().filter(|m| m.health > 0).collect();
+            for (i, m) in alive.iter().enumerate() {
+                assert!(!map.is_wall(m.x, m.y), "a monster is in a wall");
+                let shared = alive[..i].iter().any(|o| (o.x, o.y) == (m.x, m.y));
+                assert!(!shared, "two monsters share a tile");
+            }
+        }
+    }
+
+    /// Plays ticks until the monsters are level with the clock.
+    pub fn catch_up(&mut self, run: Pubkey) {
+        let state: Run = self.read(Ephemeral, &run);
+        while self.monsters(run).ticks < state.ticks_at(self.slot()) {
+            self.ticks(run, 1);
+        }
+    }
+
+    pub fn monsters(&self, run: Pubkey) -> Monsters {
+        self.read(Ephemeral, &monsters_address(&run))
+    }
+
+    pub fn player(&self, run: Pubkey, who: &Keypair) -> PlayerState {
+        self.read(Ephemeral, &player_address(&run, &who.pubkey()))
+    }
+
+    /// The run's player accounts in seat order, as the instructions that
+    /// read them expect.
+    pub fn players_of(&self, run: Pubkey) -> Vec<AccountMeta> {
+        let state: Run = self.read(Ephemeral, &run);
+        let taken = state.seats.iter().filter(|w| **w != Pubkey::default());
+        taken
+            .map(|wallet| AccountMeta::new_readonly(player_address(&run, wallet), false))
+            .collect()
     }
 
     pub fn wait_seconds(&mut self, seconds: i64) {
@@ -260,6 +359,10 @@ pub fn run_address(creator: &Pubkey, run_id: u64) -> Pubkey {
         &pawnbound::id(),
     )
     .0
+}
+
+pub fn monsters_address(run: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[pawnbound::MONSTERS_SEED, run.as_ref()], &pawnbound::id()).0
 }
 
 pub fn player_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {

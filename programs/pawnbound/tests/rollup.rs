@@ -2,7 +2,7 @@ mod common;
 
 use {
     common::*,
-    pawnbound::{map::Map, SLOTS_PER_SECOND, STEP_GRACE_SLOTS, STEP_SLOTS},
+    pawnbound::{map::Map, EARLY_SLOTS, SLOTS_PER_SECOND, STEP_SLOTS},
     Direction::{Down, Left, Right, Up},
 };
 
@@ -10,12 +10,8 @@ fn humans<const N: usize>() -> [Keypair; N] {
     std::array::from_fn(|_| Keypair::new())
 }
 
-fn player(w: &World, run: Pubkey, who: &Keypair) -> PlayerState {
-    w.read(Ephemeral, &player_address(&run, &who.pubkey()))
-}
-
 fn position(w: &World, run: Pubkey, who: &Keypair) -> (u8, u8) {
-    let p = player(w, run, who);
+    let p = w.player(run, who);
     (p.x, p.y)
 }
 
@@ -141,18 +137,18 @@ fn early_steps_are_forgiven_but_never_make_anyone_faster() {
     let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
 
     w.step(run, &host, pace(1), 1).unwrap();
-    w.wait_slots(STEP_SLOTS - STEP_GRACE_SLOTS - 1);
+    w.wait_slots(STEP_SLOTS - EARLY_SLOTS - 1);
     fails_with(w.step(run, &host, pace(2), 2), "TooSoon");
     w.wait_slots(1);
     w.step(run, &host, pace(2), 2).unwrap();
     // The early step is made up for: the third is due at its usual time.
     assert_eq!(
-        player(&w, run, &host).next_step_slot,
-        w.slot() + STEP_GRACE_SLOTS + STEP_SLOTS
+        w.player(run, &host).next_action_slot,
+        w.slot() + EARLY_SLOTS + STEP_SLOTS
     );
 
     // Trying in every slot for two seconds is still 5 tiles a second.
-    let before = player(&w, run, &host).last_step;
+    let before = w.player(run, &host).last_action;
     let mut number = before;
     for _ in 0..2 * SLOTS_PER_SECOND {
         w.wait_slots(1);
@@ -170,8 +166,8 @@ fn an_old_step_never_counts_twice() {
     let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
     w.step(run, &host, Left, 5).unwrap();
     w.wait_slots(STEP_SLOTS);
-    fails_with(w.step(run, &host, Right, 5), "OldStep");
-    fails_with(w.step(run, &host, Right, 4), "OldStep");
+    fails_with(w.step(run, &host, Right, 5), "OldAction");
+    fails_with(w.step(run, &host, Right, 4), "OldAction");
     w.step(run, &host, Right, 6).unwrap();
 }
 
@@ -187,6 +183,7 @@ fn nobody_moves_another_player() {
         pawnbound::accounts::MovePlayer {
             wallet: guest.pubkey(),
             run,
+            monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
         },
         pawnbound::instruction::MovePlayer {
@@ -207,6 +204,7 @@ fn a_run_cannot_be_swapped_for_one_that_is_still_going() {
         pawnbound::accounts::MovePlayer {
             wallet: host.pubkey(),
             run: another,
+            monsters: monsters_address(&another),
             player: player_address(&run, &host.pubkey()),
         },
         pawnbound::instruction::MovePlayer {

@@ -13,6 +13,9 @@ pub struct StartRun<'info> {
     /// can't be typed here: Anchor would write to it after the handover.
     #[account(mut, del, owner = crate::ID @ PawnError::AlreadyStarted)]
     pub run: UncheckedAccount<'info>,
+    /// CHECK: the run's monsters, by their address. They go along.
+    #[account(mut, del, seeds = [MONSTERS_SEED, run.key().as_ref()], bump)]
+    pub monsters: UncheckedAccount<'info>,
 }
 
 pub fn handle_start_run(ctx: Context<StartRun>) -> Result<()> {
@@ -20,13 +23,19 @@ pub fn handle_start_run(ctx: Context<StartRun>) -> Result<()> {
     run.start(ctx.accounts.caller.key(), Clock::get()?.unix_timestamp)?;
     run.try_serialize(&mut &mut ctx.accounts.run.try_borrow_mut_data()?[..])?;
 
+    let rollup = || DelegateConfig {
+        validator: Some(run.region.validator()),
+        ..Default::default()
+    };
     ctx.accounts.delegate_run(
         &ctx.accounts.payer,
         &[RUN_SEED, run.creator.as_ref(), &run.run_id.to_le_bytes()],
-        DelegateConfig {
-            validator: Some(run.region.validator()),
-            ..Default::default()
-        },
+        rollup(),
+    )?;
+    ctx.accounts.delegate_monsters(
+        &ctx.accounts.payer,
+        &[MONSTERS_SEED, ctx.accounts.run.key().as_ref()],
+        rollup(),
     )?;
     Ok(())
 }

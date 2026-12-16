@@ -18,6 +18,8 @@ wallet = "~/.config/solana/id.json"
 # `anchor run test`. The tests get their own build, which trusts the local
 # rollup; `anchor build --arch v0` makes the one to deploy (devnet does not run
 # SBPF v3 yet). Plain `anchor test` would overwrite that one with a v3 build.
-test = "cargo build-sbf --arch v0 --features localnet --sbf-out-dir target/localnet && cargo test"
+# The tools version is the one `anchor build` uses, so both come from the same
+# compiler.
+test = "cargo build-sbf --tools-version v1.57 --arch v0 --features localnet --sbf-out-dir target/localnet && cargo test"
 
 [hooks]

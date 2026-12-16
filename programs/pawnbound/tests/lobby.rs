@@ -97,6 +97,7 @@ fn nobody_can_empty_another_players_seat() {
         accounts::LeaveLobby {
             wallet: troll.pubkey(),
             run,
+            monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
             player_rent: team,
             run_rent: team,
@@ -204,7 +205,7 @@ fn rent_returns_to_whoever_paid_it() {
     w.leave(run, &host, team).unwrap();
 
     let seat = player_address(&run, &guest.pubkey());
-    let run_rent = w.balance(&run);
+    let run_rent = w.balance(&run) + w.balance(&monsters_address(&run));
     let seat_rent = w.balance(&seat);
     let team_before = w.balance(&team);
     let sponsor_before = w.balance(&sponsor.pubkey());
@@ -213,6 +214,7 @@ fn rent_returns_to_whoever_paid_it() {
     let leave = |player_rent, run_rent| accounts::LeaveLobby {
         wallet: guest.pubkey(),
         run,
+        monsters: monsters_address(&run),
         player: seat,
         player_rent,
         run_rent,
