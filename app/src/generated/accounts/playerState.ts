@@ -74,6 +74,11 @@ export type PlayerState = {
   borrowed: bigint;
   /** The rollup slot of the loan. Its interest runs from here. */
   borrowedAtSlot: bigint;
+  /**
+   * The rollup slot at which the hero went out through the gate. Zero
+   * while they are inside.
+   */
+  leftAtSlot: bigint;
   bump: number;
 };
 
@@ -96,6 +101,11 @@ export type PlayerStateArgs = {
   borrowed: number | bigint;
   /** The rollup slot of the loan. Its interest runs from here. */
   borrowedAtSlot: number | bigint;
+  /**
+   * The rollup slot at which the hero went out through the gate. Zero
+   * while they are inside.
+   */
+  leftAtSlot: number | bigint;
   bump: number;
 };
 
@@ -116,6 +126,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["heller", getU64Encoder()],
       ["borrowed", getU64Encoder()],
       ["borrowedAtSlot", getU64Encoder()],
+      ["leftAtSlot", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -138,6 +149,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["heller", getU64Decoder()],
     ["borrowed", getU64Decoder()],
     ["borrowedAtSlot", getU64Decoder()],
+    ["leftAtSlot", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -206,5 +218,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 145;
+  return 153;
 }

@@ -5,6 +5,7 @@ use {
     pawnbound::{
         accounts, instruction as ix, DEATH_BURN_PERCENT, FAUCET_FLOOR, FAUCET_HELLER, HELLER,
         HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, SLIME_DROP_PERCENT, START_SECONDS,
+        TOLL_BURN_PERCENT,
     },
 };
 
@@ -198,22 +199,6 @@ fn a_run_does_not_start_on_a_vault_that_cannot_cover_it() {
 }
 
 #[test]
-fn a_survivor_takes_home_the_purse_and_what_they_won() {
-    let (mut w, host, run) = slime_at_their_feet();
-    hunt(&mut w, run, &host, NEAR);
-    retreat(&mut w, run, &host);
-    w.run_out(run);
-    assert!(!w.monsters(run).is_dead(0));
-    w.bring_home(run, &[host.pubkey()]);
-
-    assert_eq!(w.pocket(&host.pubkey()), POCKET + DROP);
-    // The drops that never fell are back in the vault.
-    assert_eq!(w.heller(&vault_address()), VAULT - DROP);
-    assert_eq!(w.balance(&escrow_address(&run)), 0);
-    assert_eq!(w.supply(), VAULT + FAUCET + POCKET);
-}
-
-#[test]
 fn a_fallen_hero_keeps_part_of_the_purse_and_nothing_they_won() {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
@@ -242,15 +227,21 @@ fn in_a_duel_each_is_paid_for_their_own_fate() {
     while !w.monsters(run).is_dead(0) {
         w.ticks(run, 1);
     }
+    // The guest waits until the toll is low and walks out.
+    wait_at_the_gate(&mut w, run, &guest, 90);
+    let toll = w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    w.leave_run(run, &guest, 0).unwrap();
     w.run_out(run);
-    assert!(!w.monsters(run).is_dead(1));
     w.bring_home(run, &[guest.pubkey(), host.pubkey()]);
 
     let kept = PURSE * KEPT_ON_DEATH_PERCENT / 100;
-    let burned = (PURSE - kept) * DEATH_BURN_PERCENT / 100;
-    assert_eq!(w.pocket(&guest.pubkey()), POCKET);
+    let burned = (PURSE - kept) * DEATH_BURN_PERCENT / 100 + toll * TOLL_BURN_PERCENT / 100;
+    assert_eq!(w.pocket(&guest.pubkey()), POCKET - toll);
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + kept);
-    assert_eq!(w.heller(&vault_address()), VAULT + PURSE - kept - burned);
+    assert_eq!(
+        w.heller(&vault_address()),
+        VAULT + PURSE - kept + toll - burned
+    );
     assert_eq!(w.supply(), VAULT + FAUCET + 2 * POCKET - burned);
 }
 

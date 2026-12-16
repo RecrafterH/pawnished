@@ -12,6 +12,8 @@ export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
 
+export const CALL_IN_PERCENT: bigint = 30n;
+
 export const CALM_TICKS: number = 12;
 
 export const DEATH_BURN_PERCENT: bigint = 10n;
@@ -68,10 +70,18 @@ export const SLIME_WINDUP_TICKS: number = 2;
 
 export const SLOTS_PER_SECOND: bigint = 100n;
 
+export const SOLO_TOLL_PERCENT: bigint = 50n;
+
 export const START_SECONDS: bigint = 60n;
 
 export const STEP_SLOTS: bigint = 20n;
 
 export const TICK_SLOTS: bigint = 25n;
+
+export const TOLL_BURN_PERCENT: bigint = 5n;
+
+export const TOLL_END_PERCENT: bigint = 10n;
+
+export const TOLL_START_PERCENT: bigint = 160n;
 
 export const VAULT_SEED: ReadonlyUint8Array = new Uint8Array([118, 97, 117, 108, 116]);

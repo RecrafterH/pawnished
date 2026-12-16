@@ -27,6 +27,11 @@ impl RoomSize {
         }
     }
 
+    /// How much of a run passes between two calls on the loans.
+    pub fn call_in_slots(self) -> u64 {
+        self.run_slots() * CALL_IN_PERCENT / 100
+    }
+
     /// How far into a run the gate opens. Larger rooms open sooner, so more
     /// of their players get out.
     pub fn gate_slots(self) -> u64 {
@@ -229,6 +234,12 @@ impl Run {
         Map::of(self.room).slimes().len() as u64 * self.slime_drop(self.loan_limit())
     }
 
+    /// What a player carries: the purse, what their kills paid and what is
+    /// left of a loan after its fee.
+    pub fn carried(&self, player: &PlayerState) -> u64 {
+        self.purse + player.heller + player.borrowed - player.loan_fee()
+    }
+
     /// What a player gets from the escrow once the run is over, and how much
     /// is burned. The Usurer is paid first, out of what the hero carried.
     pub fn payout(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
@@ -236,19 +247,23 @@ impl Run {
         if self.ends_at_slot == 0 {
             return (self.purse, 0);
         }
-        let fee = player.loan_fee();
-        let fee_burned = fee * LOAN_FEE_BURN_PERCENT / 100;
-        let carried = self.purse + player.heller + player.borrowed - fee;
+        let fee_burned = player.loan_fee() * LOAN_FEE_BURN_PERCENT / 100;
+        let carried = self.carried(player);
 
-        let fell_at = monsters.fell_at[player.seat as usize];
-        if fell_at == 0 {
-            // Alive when time was up.
-            let debt = self.debt(player, self.ends_at_slot);
-            return (carried.saturating_sub(debt), fee_burned);
+        // Out through the gate: debt and toll as they stood at that moment.
+        if player.left_at_slot != 0 {
+            let toll = self.toll(player.left_at_slot);
+            let owed = self.debt(player, player.left_at_slot) + toll;
+            let burned = fee_burned + toll * TOLL_BURN_PERCENT / 100;
+            return (carried.saturating_sub(owed), burned);
         }
-        // A debt stops growing when the hero falls.
-        let debt = self.debt(player, self.slot_of_tick(fell_at));
-        let left = carried.saturating_sub(debt);
+        // Fallen, or still inside when time was up, which the Usurer treats
+        // the same. A debt stops growing when the hero falls.
+        let lost_at = match monsters.fell_at[player.seat as usize] {
+            0 => self.ends_at_slot,
+            ticks => self.slot_of_tick(ticks),
+        };
+        let left = carried.saturating_sub(self.debt(player, lost_at));
         let kept = left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100);
         (kept, fee_burned + (left - kept) * DEATH_BURN_PERCENT / 100)
     }
@@ -259,9 +274,28 @@ impl Run {
         self.began_at_slot() + self.room.gate_slots()
     }
 
-    /// What a player owes at `slot`.
+    /// What a player owes at `slot`. Interest runs until the gate opens.
+    /// Then the loans are called in, and a debt doubles at every call.
     pub fn debt(&self, player: &PlayerState, slot: u64) -> u64 {
-        player.debt_at(slot.min(self.gate_opens_at_slot()))
+        let gate = self.gate_opens_at_slot();
+        let calls = slot.saturating_sub(gate) / self.room.call_in_slots();
+        player.debt_at(slot.min(gate)) << calls
+    }
+
+    /// The toll for leaving at `slot`: it falls in a straight line from the
+    /// moment the gate opens until time is up.
+    pub fn toll(&self, slot: u64) -> u64 {
+        let share = match self.room {
+            RoomSize::Solo => SOLO_TOLL_PERCENT,
+            _ => 100,
+        };
+        let (start, end) = (
+            self.purse * TOLL_START_PERCENT * share / 10_000,
+            self.purse * TOLL_END_PERCENT * share / 10_000,
+        );
+        let gate = self.gate_opens_at_slot();
+        let open_for = slot.clamp(gate, self.ends_at_slot) - gate;
+        start - (start - end) * open_for / (self.ends_at_slot - gate)
     }
 
     /// The rollup slot at which the run began.
@@ -303,6 +337,9 @@ pub struct PlayerState {
     pub borrowed: u64,
     /// The rollup slot of the loan. Its interest runs from here.
     pub borrowed_at_slot: u64,
+    /// The rollup slot at which the hero went out through the gate. Zero
+    /// while they are inside.
+    pub left_at_slot: u64,
     pub bump: u8,
 }
 
@@ -328,6 +365,7 @@ impl PlayerState {
             heller: 0,
             borrowed: 0,
             borrowed_at_slot: 0,
+            left_at_slot: 0,
             bump,
         }
     }
@@ -353,9 +391,16 @@ impl PlayerState {
             .collect()
     }
 
+    /// A hero can only do something while they are in the dungeon and alive.
+    pub fn check_present(&self, monsters: &Monsters) -> Result<()> {
+        require!(self.left_at_slot == 0, PawnError::Gone);
+        require!(!monsters.is_dead(self.seat), PawnError::Dead);
+        Ok(())
+    }
+
     /// Checks that this player may act now and books the time it takes.
     pub fn spend(&mut self, monsters: &Monsters, number: u32, slot: u64, cost: u64) -> Result<()> {
-        require!(!monsters.is_dead(self.seat), PawnError::Dead);
+        self.check_present(monsters)?;
         require!(number > self.last_action, PawnError::OldAction);
         require!(
             slot + EARLY_SLOTS >= self.next_action_slot,

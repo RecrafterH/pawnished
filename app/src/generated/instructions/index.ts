@@ -15,6 +15,7 @@ export * from "./createRun";
 export * from "./delegatePlayer";
 export * from "./joinRun";
 export * from "./leaveLobby";
+export * from "./leaveRun";
 export * from "./movePlayer";
 export * from "./openBank";
 export * from "./processUndelegation";

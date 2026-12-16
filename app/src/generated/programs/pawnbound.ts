@@ -59,6 +59,7 @@ import {
   getDelegatePlayerInstructionAsync,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
+  getLeaveRunInstruction,
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getProcessUndelegationInstructionAsync,
@@ -75,6 +76,7 @@ import {
   parseDelegatePlayerInstruction,
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
+  parseLeaveRunInstruction,
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseProcessUndelegationInstruction,
@@ -91,6 +93,7 @@ import {
   type DelegatePlayerAsyncInput,
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
+  type LeaveRunInput,
   type MovePlayerInput,
   type OpenBankAsyncInput,
   type ParsedAttackInstruction,
@@ -102,6 +105,7 @@ import {
   type ParsedDelegatePlayerInstruction,
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
+  type ParsedLeaveRunInstruction,
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedProcessUndelegationInstruction,
@@ -208,6 +212,7 @@ export enum PawnboundInstruction {
   DelegatePlayer,
   JoinRun,
   LeaveLobby,
+  LeaveRun,
   MovePlayer,
   OpenBank,
   ProcessUndelegation,
@@ -324,6 +329,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([237, 240, 23, 171, 72, 58, 82, 243]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.LeaveRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([17, 58, 68, 221, 186, 117, 140, 231]),
       ),
       0,
@@ -415,6 +431,7 @@ export type ParsedPawnboundInstruction<
     } & ParsedDelegatePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
   | ({
@@ -493,6 +510,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
       return {
         instructionType: PawnboundInstruction.LeaveLobby,
         ...parseLeaveLobbyInstruction(instruction),
+      };
+    }
+    case PawnboundInstruction.LeaveRun: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.LeaveRun,
+        ...parseLeaveRunInstruction(instruction),
       };
     }
     case PawnboundInstruction.MovePlayer: {
@@ -606,6 +630,10 @@ export type PawnboundPluginInstructions = {
     input: LeaveLobbyAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getLeaveLobbyInstructionAsync> & SelfPlanAndSendFunctions;
+  leaveRun: (
+    input: LeaveRunInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getLeaveRunInstruction> & SelfPlanAndSendFunctions;
   movePlayer: (
     input: MovePlayerInput,
     config?: { programAddress?: Address | HasAddress },
@@ -739,6 +767,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getLeaveLobbyInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          leaveRun: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getLeaveRunInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

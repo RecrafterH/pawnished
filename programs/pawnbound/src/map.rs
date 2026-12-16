@@ -1,6 +1,7 @@
 //! The dungeon floors. Each one is a text file that the compiler reads and
 //! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is
-//! where a slime waits and `u` is the floor in front of a stall of the Usurer.
+//! where a slime waits, `u` is the floor in front of a stall of the Usurer
+//! and `g` is the floor in front of the gate.
 
 use crate::{
     constants::{MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
@@ -32,11 +33,14 @@ impl Map {
         }
     }
 
+    fn tile(&self, x: u8, y: u8) -> Option<u8> {
+        (x < self.width && y < self.height)
+            .then(|| self.tiles[y as usize * (self.width as usize + 1) + x as usize])
+    }
+
     /// Everything outside the map counts as wall.
     pub fn is_wall(&self, x: u8, y: u8) -> bool {
-        x >= self.width
-            || y >= self.height
-            || self.tiles[y as usize * (self.width as usize + 1) + x as usize] == b'#'
+        self.tile(x, y).is_none_or(|tile| tile == b'#')
     }
 
     pub fn spawn(&self, seat: usize) -> (u8, u8) {
@@ -45,6 +49,11 @@ impl Map {
 
     pub fn slimes(&self) -> &[(u8, u8)] {
         &self.slimes[..self.slime_count]
+    }
+
+    /// Whether a tile is right in front of the gate.
+    pub fn at_gate(&self, x: u8, y: u8) -> bool {
+        self.tile(x, y) == Some(b'g')
     }
 
     /// The floor in front of each of the Usurer's stalls.
@@ -75,6 +84,7 @@ impl Map {
         let mut slime_count = 0;
         let mut stalls = [(0, 0); MAX_STALLS];
         let mut stall_count = 0;
+        let mut gate = false;
         let mut i = 0;
         while i < tiles.len() {
             let (x, y) = (i % (width + 1), i / (width + 1));
@@ -89,6 +99,7 @@ impl Map {
                     slimes[slime_count] = (x as u8, y as u8);
                     slime_count += 1;
                 }
+                b'g' => gate = true,
                 b'u' => {
                     assert!(stall_count < MAX_STALLS, "too many stalls");
                     stalls[stall_count] = (x as u8, y as u8);
@@ -105,6 +116,7 @@ impl Map {
             i += 1;
         }
         assert!(found == seats, "a seat has no spawn");
+        assert!(gate, "there is no way to the gate");
 
         Map {
             width: width as u8,

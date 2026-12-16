@@ -455,6 +455,19 @@ impl World {
         self.send_to(Ephemeral, borrow, &[who])
     }
 
+    pub fn leave_run(&mut self, run: Pubkey, who: &Keypair, min_home: u64) -> Result<(), String> {
+        let leave = instruction(
+            accounts::LeaveRun {
+                wallet: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::LeaveRun { min_home },
+        );
+        self.send_to(Ephemeral, leave, &[who])
+    }
+
     pub fn tick(&mut self, run: Pubkey) -> Result<(), String> {
         let monsters = monsters_address(&run);
         let mut tick = instruction(accounts::TickRun { run, monsters }, ix::TickRun {});
@@ -732,6 +745,26 @@ pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
     w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
     assert_eq!(slime(&w, run, NEAR), (8, 4));
     (w, host, run)
+}
+
+/// The floor in front of the gate.
+pub fn gate(room: RoomSize) -> (u8, u8) {
+    let map = Map::of(room);
+    (0..=u8::MAX)
+        .flat_map(|y| (0..=u8::MAX).map(move |x| (x, y)))
+        .find(|&(x, y)| map.at_gate(x, y))
+        .unwrap()
+}
+
+/// Walks to the gate and waits there until this much of the time the gate
+/// is open has passed, in percent.
+pub fn wait_at_the_gate(w: &mut World, run: Pubkey, who: &Keypair, percent: u64) {
+    let state: Run = w.read(Ephemeral, &run);
+    walk_to(w, run, who, gate(state.room));
+    let opens = state.gate_opens_at_slot();
+    w.svm
+        .warp_to_slot(opens + (state.ends_at_slot - opens) * percent / 100);
+    w.catch_up(run);
 }
 
 /// Walks to the nearest tile that no slime can see from where it is now.

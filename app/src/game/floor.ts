@@ -23,6 +23,11 @@ export class Floor {
     return this.rows[y]?.[x] === undefined || this.rows[y][x] === "#";
   }
 
+  /** Whether a tile is right in front of the gate. */
+  atGate(x: number, y: number): boolean {
+    return this.rows[y]?.[x] === "g";
+  }
+
   /** Whether a tile is in front of a stall, or right next to that tile. */
   atStall(x: number, y: number): boolean {
     return this.stalls.some((stall) => Math.abs(stall.x - x) + Math.abs(stall.y - y) <= 1);

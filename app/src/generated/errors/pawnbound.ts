@@ -59,10 +59,20 @@ export const PAWNBOUND_ERROR__VAULT_SHORT = 0x1783; // 6019
 export const PAWNBOUND_ERROR__NO_STALL = 0x1784; // 6020
 /** StallClosed: The Usurer stops lending when the gate opens */
 export const PAWNBOUND_ERROR__STALL_CLOSED = 0x1785; // 6021
+/** Gone: This hero has left the run */
+export const PAWNBOUND_ERROR__GONE = 0x1786; // 6022
+/** GateClosed: The gate is not open yet */
+export const PAWNBOUND_ERROR__GATE_CLOSED = 0x1787; // 6023
+/** NotAtGate: Stand in front of the gate to leave */
+export const PAWNBOUND_ERROR__NOT_AT_GATE = 0x1788; // 6024
+/** CannotPay: What you carry does not cover the toll and your debt */
+export const PAWNBOUND_ERROR__CANNOT_PAY = 0x1789; // 6025
+/** WorseDeal: You would take home less than you asked for */
+export const PAWNBOUND_ERROR__WORSE_DEAL = 0x178a; // 6026
 /** InDebt: One loan per run */
-export const PAWNBOUND_ERROR__IN_DEBT = 0x1786; // 6022
+export const PAWNBOUND_ERROR__IN_DEBT = 0x178b; // 6027
 /** BadLoan: A loan is more than nothing and at most twice the purse */
-export const PAWNBOUND_ERROR__BAD_LOAN = 0x1787; // 6023
+export const PAWNBOUND_ERROR__BAD_LOAN = 0x178c; // 6028
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
@@ -70,11 +80,15 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__BAD_MINT
   | typeof PAWNBOUND_ERROR__BAD_PURSE
   | typeof PAWNBOUND_ERROR__BLOCKED
+  | typeof PAWNBOUND_ERROR__CANNOT_PAY
   | typeof PAWNBOUND_ERROR__DEAD
   | typeof PAWNBOUND_ERROR__FAUCET_EMPTY
+  | typeof PAWNBOUND_ERROR__GATE_CLOSED
+  | typeof PAWNBOUND_ERROR__GONE
   | typeof PAWNBOUND_ERROR__IN_DEBT
   | typeof PAWNBOUND_ERROR__MISSED
   | typeof PAWNBOUND_ERROR__NO_STALL
+  | typeof PAWNBOUND_ERROR__NOT_AT_GATE
   | typeof PAWNBOUND_ERROR__NOT_IN_NEED
   | typeof PAWNBOUND_ERROR__NOT_OVER
   | typeof PAWNBOUND_ERROR__NOT_READY
@@ -87,6 +101,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__TICKS_BEHIND
   | typeof PAWNBOUND_ERROR__TOO_SOON
   | typeof PAWNBOUND_ERROR__VAULT_SHORT
+  | typeof PAWNBOUND_ERROR__WORSE_DEAL
   | typeof PAWNBOUND_ERROR__WRONG_PLAYERS
   | typeof PAWNBOUND_ERROR__WRONG_RENT_PAYER;
 
@@ -98,11 +113,15 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
     [PAWNBOUND_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
     [PAWNBOUND_ERROR__BLOCKED]: `Something is in the way`,
+    [PAWNBOUND_ERROR__CANNOT_PAY]: `What you carry does not cover the toll and your debt`,
     [PAWNBOUND_ERROR__DEAD]: `This hero has fallen`,
     [PAWNBOUND_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
+    [PAWNBOUND_ERROR__GATE_CLOSED]: `The gate is not open yet`,
+    [PAWNBOUND_ERROR__GONE]: `This hero has left the run`,
     [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
     [PAWNBOUND_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
+    [PAWNBOUND_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
     [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNBOUND_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,
@@ -115,6 +134,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,
     [PAWNBOUND_ERROR__TOO_SOON]: `Too soon after the last step or swing`,
     [PAWNBOUND_ERROR__VAULT_SHORT]: `The vault cannot cover what this run's monsters would pay`,
+    [PAWNBOUND_ERROR__WORSE_DEAL]: `You would take home less than you asked for`,
     [PAWNBOUND_ERROR__WRONG_PLAYERS]: `Pass every player of this run, in seat order`,
     [PAWNBOUND_ERROR__WRONG_RENT_PAYER]: `The rent goes back to whoever paid it`,
   };

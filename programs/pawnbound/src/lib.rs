@@ -5,10 +5,12 @@
 //! where every player puts the room's purse into the run's escrow.
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
 //! `begin_run` starts the clock and the game is played: players send
-//! `move_player` and `attack`, `tick_run` moves the monsters, and `borrow`
-//! takes a loan from the Usurer that makes kills pay more. When it is
-//! over, `settle_run` and `settle_player` send everything back to Solana,
-//! where `close_player` pays each player out of the escrow and cleans up.
+//! `move_player` and `attack`, `tick_run` moves the monsters, `borrow` takes
+//! a loan from the Usurer that makes kills pay more, and `leave_run` pays
+//! the toll at the gate. Whoever is still inside when time is up loses what
+//! a fallen hero loses. When it is over, `settle_run` and `settle_player`
+//! send everything back to Solana, where `close_player` pays each player out
+//! of the escrow and cleans up.
 
 pub mod constants;
 pub mod error;
@@ -101,6 +103,11 @@ pub mod pawnbound {
     /// Borrows from the Usurer at one of his stalls, once per run.
     pub fn borrow(ctx: Context<Borrow>, amount: u64) -> Result<()> {
         instructions::borrow::handle_borrow(ctx, amount)
+    }
+
+    /// Leaves through the gate once it is open, for the toll and the debt.
+    pub fn leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
+        instructions::leave_run::handle_leave_run(ctx, min_home)
     }
 
     /// Lets the monsters act for the time that has passed.

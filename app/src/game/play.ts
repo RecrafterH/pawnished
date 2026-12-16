@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import type { Session, Stage } from "../chain/session";
 import { Direction, RoomSize, SLOTS_PER_SECOND, STEP_SLOTS, TICK_SLOTS } from "../generated";
 import { animateActors, HeroActor, loadActors, SlimeActor, type SlimeEvent } from "./actors";
-import { Dungeon, TILE } from "./dungeon";
+import { Dungeon, GATE_LIT, TILE } from "./dungeon";
 import { ahead } from "./floor";
 import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 
@@ -37,6 +37,8 @@ const SOUNDS = [
   "ui_confirm",
   "usurer_whisper",
   "pact_signed",
+  "gate_open",
+  "call_in_alarm",
   MUSIC.key,
 ];
 /** One-shot effects: a row of square frames each. */
@@ -73,6 +75,9 @@ export class Play extends Phaser.Scene {
   private usurers: Usurer[] = [];
   private atStall = false;
   private borrowed = 0n;
+  private gateOpen = false;
+  private debt = 0n;
+  private left = false;
   private stepAt = 0;
   private take = 0;
   private walk: { direction: Direction; keys: Phaser.Input.Keyboard.Key[] }[] = [];
@@ -116,8 +121,6 @@ export class Play extends Phaser.Scene {
   update(time: number): void {
     const { session } = this;
     if (session.stage !== this.stage) {
-      // Out alive: the gate's fanfare.
-      if (session.stage === "over" && session.health() > 0) this.sound.play("extraction");
       // A new run: the figures of the last one go.
       if (session.stage === "entering") this.clear();
       this.stage = session.stage;
@@ -142,6 +145,7 @@ export class Play extends Phaser.Scene {
     }
     this.health = health;
     this.deal();
+    this.gate();
 
     session.monsters?.list.forEach((monster, index) => {
       const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
@@ -186,8 +190,12 @@ export class Play extends Phaser.Scene {
     const { hero } = this.session;
     this.hero = new HeroActor(this, hero.x, hero.y);
     this.health = this.session.health();
-    // A loan from before the page was reloaded is not signed again.
+    // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
+    this.debt = this.session.debt();
+    this.left = false;
+    this.gateOpen = this.session.gateOpensIn() === 0;
+    this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
     this.cameras.main.centerOn(this.hero.sprite.x, this.hero.sprite.y);
 
@@ -212,6 +220,32 @@ export class Play extends Phaser.Scene {
       this.effect("coins", session.hero.x, session.hero.y);
     }
     this.borrowed = borrowed;
+  }
+
+  /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */
+  private gate(): void {
+    const { session, dungeon } = this;
+    if (!this.gateOpen && session.gateOpensIn() === 0) {
+      this.gateOpen = true;
+      this.sound.play("gate_open");
+      this.tweens.addCounter({
+        from: 0,
+        to: GATE_LIT,
+        duration: 600,
+        onUpdate: (tween) => dungeon!.showGate(Math.floor(tween.getValue() ?? 0)),
+      });
+    }
+    const debt = session.debt();
+    if (this.debt > 0n && debt >= 2n * this.debt) {
+      this.sound.play("call_in_alarm");
+      this.cameras.main.flash(250, 154, 107, 255);
+    }
+    this.debt = debt;
+    if (!this.left && session.player?.leftAtSlot) {
+      this.left = true;
+      this.hero!.hide();
+      this.sound.play("extraction");
+    }
   }
 
   /** Takes the figures of the last run off the map. */

@@ -46,6 +46,16 @@ pub enum PawnError {
     NoStall,
     #[msg("The Usurer stops lending when the gate opens")]
     StallClosed,
+    #[msg("This hero has left the run")]
+    Gone,
+    #[msg("The gate is not open yet")]
+    GateClosed,
+    #[msg("Stand in front of the gate to leave")]
+    NotAtGate,
+    #[msg("What you carry does not cover the toll and your debt")]
+    CannotPay,
+    #[msg("You would take home less than you asked for")]
+    WorseDeal,
     #[msg("One loan per run")]
     InDebt,
     #[msg("A loan is more than nothing and at most twice the purse")]

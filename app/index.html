@@ -32,14 +32,24 @@
           <span id="owed"></span>
         </div>
       </div>
-      <div class="panel clock"><span id="time" class="figure"></span></div>
+      <div class="panel clock">
+        <span id="time" class="figure"></span>
+        <span id="way"></span>
+      </div>
       <p id="status" class="panel" hidden></p>
     </div>
-    <div id="pact" class="panel" hidden>
+    <div id="pact" class="panel counter" hidden>
       <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
       <div>
         <p id="pact-line"></p>
         <div id="loans"></div>
+      </div>
+    </div>
+    <div id="exit" class="panel counter" hidden>
+      <img src="/assets/portraits/tollkeeper_128.png" alt="The Tollkeeper" />
+      <div>
+        <p id="exit-line"></p>
+        <button id="pay">E · Pay and leave</button>
       </div>
     </div>
     <div id="gate">
@@ -48,7 +58,10 @@
       <p id="note"></p>
       <p id="pocket"></p>
       <button id="enter" hidden>Enter the Old Mint</button>
-      <p id="keys">Arrows or WASD to walk · Space or J to strike · 1 or 2 to borrow at a stall</p>
+      <p id="keys">
+        Arrows or WASD to walk · Space or J to strike · 1 or 2 to borrow at a stall · E to pay the
+        toll at the gate
+      </p>
     </div>
     <template id="heart">
       <svg viewBox="0 0 9 8" shape-rendering="crispEdges" aria-hidden="true">

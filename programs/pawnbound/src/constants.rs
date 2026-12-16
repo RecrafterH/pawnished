@@ -130,12 +130,34 @@ pub const LOAN_FEE_PERCENT: u64 = 5;
 #[constant]
 pub const LOAN_FEE_BURN_PERCENT: u64 = 50;
 
-/// A debt grows by 0.2% of the loan every second, counted in hundredths of
-/// a percent.
+/// Until the gate opens, a debt grows by 0.2% of the loan every second,
+/// counted in hundredths of a percent.
 #[constant]
 pub const INTEREST_BPS_PER_SECOND: u64 = 20;
 
-/// A hero who falls keeps at most this share of the purse and nothing they won.
+/// When the gate opens the Usurer calls his loans in: from then on a debt
+/// doubles every time this share of the run has passed.
+#[constant]
+pub const CALL_IN_PERCENT: u64 = 30;
+
+/// The toll at the gate, as a share of the purse: what it starts at when the
+/// gate opens and what it has fallen to when time is up.
+#[constant]
+pub const TOLL_START_PERCENT: u64 = 160;
+
+#[constant]
+pub const TOLL_END_PERCENT: u64 = 10;
+
+/// A hero alone down there pays this share of the toll.
+#[constant]
+pub const SOLO_TOLL_PERCENT: u64 = 50;
+
+/// Of a toll, this share is burned. The rest goes to the vault.
+#[constant]
+pub const TOLL_BURN_PERCENT: u64 = 5;
+
+/// A hero who falls, or is still inside when time is up, keeps at most this
+/// share of the purse and nothing they won.
 #[constant]
 pub const KEPT_ON_DEATH_PERCENT: u64 = 80;
 

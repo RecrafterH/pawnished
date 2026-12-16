@@ -18,6 +18,8 @@ const MAPS: Record<RoomSize, string> = {
 /** Markers that are drawn. The rest say where things happen, which the game does not have yet. */
 const STANDING = new Set(["prop", "landmark", "sign", "wall_decor"]);
 const STALL = "landmark:usurer_stall";
+/** The last frame of the gate's sheet: open, with its lamps lit. Frame 0 is shut, and it rises in between. */
+export const GATE_LIT = 4;
 const GATE = {
   key: "gate",
   file: "gates/old_mint_north.png",
@@ -87,6 +89,7 @@ export class Dungeon {
   readonly stalls: { x: number; y: number }[];
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly things: Phaser.GameObjects.GameObject[] = [];
+  private gate?: Phaser.GameObjects.Image;
   private readonly flickers: Flicker[] = [];
 
   /** Loads a room's map and everything it is drawn with, then builds it. */
@@ -183,10 +186,10 @@ export class Dungeon {
           marker.y + apron.offset.y,
           apron.key,
         );
-        const gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, GATE.key, 0);
+        this.gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, GATE.key, 0);
         this.things.push(
           decal.setOrigin(0).setDepth(FLOOR_DEPTH),
-          gate.setOrigin(0).setDepth(marker.y),
+          this.gate.setOrigin(0).setDepth(marker.y),
         );
       }
     }
@@ -211,6 +214,11 @@ export class Dungeon {
     }
     shade.render();
     return shade.setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(LIGHT_DEPTH);
+  }
+
+  /** Shows the gate at one frame of its sheet: 0 is shut, `GATE_LIT` open. */
+  showGate(frame: number): void {
+    this.gate?.setFrame(frame);
   }
 
   /** Moves the animated tiles on. */

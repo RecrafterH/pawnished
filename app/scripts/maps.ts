@@ -1,6 +1,7 @@
 // Writes the maps the program is built with from the drawn maps in
 // public/assets/maps: walls from the collision layer, hero spawns in seat
-// order, the slime spawns and the floor in front of the Usurer's stalls. Run `pnpm maps` after a map changes, then
+// order, the slime spawns and the floor in front of the Usurer's stalls and
+// of the gate. Run `pnpm maps` after a map changes, then
 // `anchor run test`.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -84,7 +85,17 @@ for (const { drawn, built, seats } of MAPS) {
   const stalls = markers.filter((m) => m.type === "usurer_stall").map(tileOf);
   stalls.forEach((tile) => put(tile, "u"));
 
-  // The edge has to be wall, and every spawn and stall has to be within reach of seat 1.
+  // The gate stands in the wall. Whoever leaves stands on the floor right below it.
+  const [door] = markers.filter((m) => m.type === "exit_gate");
+  if (!door) throw new Error(`${drawn}: no gate`);
+  const sill = tileOf({ ...door, y: door.y + door.height });
+  const gate = Array.from({ length: door.width / map.tilewidth }, (_, i) => ({
+    x: sill.x + i,
+    y: sill.y,
+  }));
+  gate.forEach((tile) => put(tile, "g"));
+
+  // The edge has to be wall, and every spawn, stall and the gate has to be within reach of seat 1.
   const reached = new Set<string>();
   const queue = [heroes[0]];
   while (queue.length > 0) {
@@ -94,7 +105,9 @@ for (const { drawn, built, seats } of MAPS) {
     reached.add(`${x},${y}`);
     queue.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
   }
-  const cutOff = [...heroes, ...slimes, ...stalls].filter((t) => !reached.has(`${t.x},${t.y}`));
+  const cutOff = [...heroes, ...slimes, ...stalls, ...gate].filter(
+    (t) => !reached.has(`${t.x},${t.y}`),
+  );
   if (cutOff.length > 0) throw new Error(`${drawn}: no way to ${JSON.stringify(cutOff)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";

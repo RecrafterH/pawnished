@@ -3,9 +3,9 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        accounts, instruction as ix, DEATH_BURN_PERCENT, INTEREST_BPS_PER_SECOND,
+        accounts, instruction as ix, CALL_IN_PERCENT, DEATH_BURN_PERCENT, INTEREST_BPS_PER_SECOND,
         KEPT_ON_DEATH_PERCENT, LOAN_FEE_BURN_PERCENT, LOAN_FEE_PERCENT, LOAN_PURSES,
-        SLIME_DROP_PERCENT, SLOTS_PER_SECOND, TICK_SLOTS,
+        SLIME_DROP_PERCENT, SLOTS_PER_SECOND, TICK_SLOTS, TOLL_BURN_PERCENT,
     },
 };
 
@@ -116,7 +116,14 @@ fn the_usurer_stops_lending_when_the_gate_opens() {
     w.borrow(run, &host, LOAN).unwrap();
     // One slot of interest, and no more after that.
     let player = w.player(run, &host);
-    assert_eq!(state.debt(&player, state.ends_at_slot), debt(LOAN, 1));
+    assert_eq!(
+        player.debt_at(state.ends_at_slot),
+        debt(LOAN, 1 + 210 * SLOTS_PER_SECOND)
+    );
+    assert_eq!(
+        state.debt(&player, state.gate_opens_at_slot() + 1),
+        debt(LOAN, 1)
+    );
 }
 
 #[test]
@@ -156,28 +163,64 @@ fn a_debtors_kills_pay_on_the_whole_stake() {
 }
 
 #[test]
-fn a_survivor_pays_the_usurer_before_going_home() {
-    let (mut w, host, run) = in_debt_among_slimes();
+fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
+    // A loan small enough to pay back with the toll after a single kill.
+    const LOAN: u64 = PURSE / 5;
+    const FEE: u64 = LOAN * LOAN_FEE_PERCENT / 100;
+    const FEE_BURNED: u64 = FEE * LOAN_FEE_BURN_PERCENT / 100;
+    let (mut w, host, run) = at_the_stall();
+    w.borrow(run, &host, LOAN).unwrap();
+    walk_to(&mut w, run, &host, (8, 3));
     hunt(&mut w, run, &host, NEAR);
-    retreat(&mut w, run, &host);
-    w.run_out(run);
-    assert!(!w.monsters(run).is_dead(0));
+    // Shortly before the loans are called in for the first time.
+    wait_at_the_gate(&mut w, run, &host, 42);
     let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
-    // Interest ran until the gate opened, not until time was up.
+    // Interest ran until the gate opened and no longer.
     let owed = debt(LOAN, state.gate_opens_at_slot() - player.borrowed_at_slot);
-    assert_eq!(state.debt(&player, state.ends_at_slot), owed);
+    assert_eq!(state.debt(&player, w.slot()), owed);
+    let toll = state.toll(w.slot());
+    w.leave_run(run, &host, 0).unwrap();
+    w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
 
     // The hero carried the purse, the drop and the loan less its fee.
-    let home = PURSE + player.heller + LOAN - FEE - owed;
+    let home = PURSE + player.heller + LOAN - FEE - owed - toll;
+    let burned = FEE_BURNED + toll * TOLL_BURN_PERCENT / 100;
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + home);
-    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - FEE_BURNED);
-    // Fee and interest are the vault's, less the burned half of the fee.
-    assert_eq!(
-        w.heller(&vault_address()),
-        VAULT + PURSE - home - FEE_BURNED
-    );
+    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
+    // Fee, interest and toll are the vault's, less what was burned.
+    assert_eq!(w.heller(&vault_address()), VAULT + PURSE - home - burned);
     assert_eq!(w.balance(&escrow_address(&run)), 0);
+}
+
+#[test]
+fn a_called_in_debt_doubles_and_doubles_again() {
+    let (mut w, host, run) = at_the_stall();
+    w.borrow(run, &host, LOAN).unwrap();
+    let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
+    let opens = state.gate_opens_at_slot();
+    let call = state.room.run_slots() * CALL_IN_PERCENT / 100;
+    let owed = debt(LOAN, opens - player.borrowed_at_slot);
+
+    assert_eq!(state.debt(&player, opens + call - 1), owed);
+    assert_eq!(state.debt(&player, opens + call), 2 * owed);
+    assert_eq!(state.debt(&player, opens + 2 * call), 4 * owed);
+    assert_eq!(state.debt(&player, state.ends_at_slot), 4 * owed);
+}
+
+#[test]
+fn a_debtor_who_cannot_pay_stays_inside() {
+    let (mut w, host, run) = at_the_stall();
+    w.borrow(run, &host, LOAN).unwrap();
+    // After the first call the debt alone is more than the hero carries.
+    wait_at_the_gate(&mut w, run, &host, 50);
+    fails_with(w.leave_run(run, &host, 0), "CannotPay");
+    w.run_out(run);
+    w.bring_home(run, &[host.pubkey()]);
+
+    // The Usurer takes all there is. Nothing is left to keep.
+    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE);
+    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - FEE_BURNED);
 }
 
 #[test]

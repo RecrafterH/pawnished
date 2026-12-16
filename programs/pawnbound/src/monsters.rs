@@ -61,6 +61,11 @@ impl Monsters {
         self.damage[seat as usize] >= PLAYER_HEALTH
     }
 
+    /// Whether a player is no longer in the dungeon: fallen, or out through the gate.
+    pub fn is_out(&self, player: &PlayerState) -> bool {
+        player.left_at_slot != 0 || self.is_dead(player.seat)
+    }
+
     /// The living monster on a tile.
     pub fn at(&self, x: u8, y: u8) -> Option<usize> {
         self.list
@@ -68,11 +73,11 @@ impl Monsters {
             .position(|m| m.health > 0 && (m.x, m.y) == (x, y))
     }
 
-    /// The seat of the living player on a tile.
+    /// The seat of the player on a tile, if they are still in the dungeon.
     fn player_at(&self, players: Players, x: u8, y: u8) -> Option<u8> {
         players
             .iter()
-            .find(|p| (p.x, p.y) == (x, y) && !self.is_dead(p.seat))
+            .find(|p| (p.x, p.y) == (x, y) && !self.is_out(p))
             .map(|p| p.seat)
     }
 
@@ -122,13 +127,13 @@ impl Monsters {
         self.list[i] = slime;
     }
 
-    /// The closest living player a slime can notice. The lower seat wins a tie.
+    /// The closest player a slime can notice. The lower seat wins a tie.
     fn nearest<'a>(&self, players: Players<'a, '_>, slime: Monster) -> Option<&'a PlayerState> {
         let mut nearest = None;
         let mut closest = SLIME_SIGHT + 1;
         for player in players {
             let gap = slime.x.abs_diff(player.x) + slime.y.abs_diff(player.y);
-            if gap < closest && !self.is_dead(player.seat) {
+            if gap < closest && !self.is_out(player) {
                 nearest = Some(&**player);
                 closest = gap;
             }

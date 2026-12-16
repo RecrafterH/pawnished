@@ -22,7 +22,7 @@ pub fn handle_borrow(ctx: Context<Borrow>, amount: u64) -> Result<()> {
     let slot = Clock::get()?.slot;
     require!(run.in_play(slot), PawnError::NotRunning);
     require!(slot < run.gate_opens_at_slot(), PawnError::StallClosed);
-    require!(!ctx.accounts.monsters.is_dead(player.seat), PawnError::Dead);
+    player.check_present(&ctx.accounts.monsters)?;
     require!(
         Map::of(run.room).at_stall(player.x, player.y),
         PawnError::NoStall

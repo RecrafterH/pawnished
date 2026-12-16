@@ -10,6 +10,7 @@ import {
 } from "@solana/kit";
 import {
   ATTACK_SLOTS,
+  CALL_IN_PERCENT,
   decodeMonsters,
   decodePlayerState,
   decodeRun,
@@ -23,6 +24,7 @@ import {
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
+  getLeaveRunInstruction,
   getMovePlayerInstruction,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
@@ -42,8 +44,11 @@ import {
   RoomSize,
   SLIME_DROP_PERCENT,
   SLOTS_PER_SECOND,
+  SOLO_TOLL_PERCENT,
   STEP_SLOTS,
   TICK_SLOTS,
+  TOLL_END_PERCENT,
+  TOLL_START_PERCENT,
   type Monster,
   type Monsters,
   type PlayerState,
@@ -74,7 +79,10 @@ const TICK_MARGIN_SLOTS = 3;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** How long a run lasts and how far into it the gate opens, as the program has them. */
+/**
+ * How long a run lasts, how far into it the gate opens and how long it is
+ * from one call on the loans to the next, as the program has them.
+ */
 function runSlots(room: RoomSize): number {
   const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;
   return seconds * Number(SLOTS_PER_SECOND);
@@ -82,6 +90,9 @@ function runSlots(room: RoomSize): number {
 function gateSlots(room: RoomSize): number {
   const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
   return (runSlots(room) * percent) / 100;
+}
+function callInSlots(room: RoomSize): number {
+  return (runSlots(room) * Number(CALL_IN_PERCENT)) / 100;
 }
 
 /** A loan and the interest it has gathered after this many slots. */
@@ -102,6 +113,14 @@ export type Offer = {
   /** What a slime pays now, and what it pays with this loan. */
   drop: bigint;
   dropWithLoan: bigint;
+};
+
+/** What walking out through the gate comes to right now, in HELLER. */
+export type WayOut = {
+  toll: bigint;
+  debt: bigint;
+  /** What the hero takes home. Below zero, it is what they are short. */
+  home: bigint;
 };
 
 /**
@@ -125,8 +144,8 @@ export class Session {
   pocket?: bigint;
   /** What the last run paid back into the wallet, once it is closed. */
   broughtHome?: bigint;
-  /** What a loan cost a hero who came back alive: its fee and its interest. */
-  loanCost?: bigint;
+  /** What the gate and the Usurer took from a hero who walked out. */
+  paid?: { toll: bigint; loan: bigint };
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
@@ -247,12 +266,89 @@ export class Session {
     return run.purse + player.heller + player.borrowed - fee;
   }
 
-  /** What the hero owes the Usurer right now. The debt stops growing when the gate opens. */
+  /** What the hero owes the Usurer right now. */
   debt(): bigint {
-    const { run, player } = this;
-    if (!run || !player || player.borrowed === 0n) return 0n;
-    const until = Math.min(this.rollup?.slot() ?? Infinity, this.gateOpensAt(run));
-    return grown(player.borrowed, until - Number(player.borrowedAtSlot));
+    const { run, player, rollup } = this;
+    return run && player && rollup ? this.debtAt(run, player, rollup.slot()) : 0n;
+  }
+
+  /** Interest until the gate opens. From then on the debt doubles at every call. */
+  private debtAt(run: Run, player: PlayerState, slot: number): bigint {
+    const gate = this.gateOpensAt(run);
+    const calls = Math.floor(Math.max(0, slot - gate) / callInSlots(run.room));
+    return (
+      grown(player.borrowed, Math.min(slot, gate) - Number(player.borrowedAtSlot)) << BigInt(calls)
+    );
+  }
+
+  /** The toll at a slot: it falls in a straight line from the gate's opening until time is up. */
+  private tollAt(run: Run, slot: number): bigint {
+    const share = run.room === RoomSize.Solo ? SOLO_TOLL_PERCENT : 100n;
+    const start = (run.purse * TOLL_START_PERCENT * share) / 10_000n;
+    const end = (run.purse * TOLL_END_PERCENT * share) / 10_000n;
+    const [gate, ends] = [this.gateOpensAt(run), Number(run.endsAtSlot)];
+    const openFor = Math.floor(Math.min(Math.max(slot, gate), ends)) - gate;
+    return start - ((start - end) * BigInt(openFor)) / BigInt(ends - gate);
+  }
+
+  /** Seconds until the gate opens. Zero once it is open. */
+  gateOpensIn(): number {
+    const { run, rollup } = this;
+    if (!run || !rollup) return 0;
+    return Math.max(0, (this.gateOpensAt(run) - rollup.slot()) / Number(SLOTS_PER_SECOND));
+  }
+
+  /** The toll right now. */
+  toll(): bigint {
+    const { run, rollup } = this;
+    return run && rollup ? this.tollAt(run, rollup.slot()) : 0n;
+  }
+
+  /** Seconds until a debt next doubles, if the Usurer calls again before time is up. */
+  nextCallIn(): number | undefined {
+    const { run, rollup } = this;
+    if (!run || !rollup || this.debt() === 0n) return undefined;
+    const every = callInSlots(run.room);
+    const since = rollup.slot() - this.gateOpensAt(run);
+    const next = this.gateOpensAt(run) + (Math.floor(Math.max(0, since) / every) + 1) * every;
+    return next < Number(run.endsAtSlot)
+      ? (next - rollup.slot()) / Number(SLOTS_PER_SECOND)
+      : undefined;
+  }
+
+  /** Whether the hero stands in front of the gate, as the chain has them. */
+  atGate(): boolean {
+    const { player, floor } = this;
+    return this.stage === "playing" && !!player && !!floor && floor.atGate(player.x, player.y);
+  }
+
+  /** What leaving would come to, for a living hero at the open gate. */
+  wayOut(): WayOut | undefined {
+    const { run, player, rollup } = this;
+    if (!run || !player || !rollup || !this.atGate() || this.health() === 0) return undefined;
+    if (this.gateOpensIn() > 0 || player.leftAtSlot > 0n) return undefined;
+    const [toll, debt] = [this.toll(), this.debt()];
+    return { toll, debt, home: this.carried() - debt - toll };
+  }
+
+  /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
+  walkOut(): void {
+    const out = this.wayOut();
+    if (this.signing || !out || out.home < 0n) return;
+    this.signing = true;
+    const { run, monsters, player } = this.at!;
+    // Our clock and the rollup's can be a moment apart, so the toll of a
+    // second ago is still a deal. A debt that has doubled meanwhile is not.
+    const slack = this.tollAt(this.run!, this.rollup!.slot() - Number(SLOTS_PER_SECOND)) - out.toll;
+    const minHome = out.home > slack ? out.home - slack : 0n;
+    // The gate wants the monsters level with the clock, so their tick goes first.
+    this.rollup!.send(
+      this.tick(),
+      getLeaveRunInstruction({ wallet: this.wallet, run, monsters, player, minHome }),
+    )
+      // If the gate stays shut, it can be tried again.
+      .catch((error) => console.warn(error))
+      .finally(() => (this.signing = false));
   }
 
   /** Whether the hero stands at one of the Usurer's stalls, as the chain has them. */
@@ -339,7 +435,8 @@ export class Session {
   }
 
   private canAct(): boolean {
-    return this.stage === "playing" && this.health() > 0 && performance.now() >= this.readyAt;
+    const inside = this.stage === "playing" && !this.player?.leftAtSlot;
+    return inside && this.health() > 0 && performance.now() >= this.readyAt;
   }
 
   /**
@@ -381,7 +478,7 @@ export class Session {
     ]);
     this.at = { run, monsters, player };
     this.run = this.monsters = this.player = undefined;
-    this.broughtHome = this.loanCost = undefined;
+    this.broughtHome = this.paid = undefined;
     this.signing = false;
     this.ticksSent = this.readyAt = this.underway = 0;
     this.astray = false;
@@ -393,7 +490,7 @@ export class Session {
     });
     const region = decodeRun(home).data.region;
     this.rollup = await Rollup.open(ROLLUPS[region], this.wallet);
-    if (home.programAddress === PAWNBOUND_PROGRAM_ADDRESS) return this.leave();
+    if (home.programAddress === PAWNBOUND_PROGRAM_ADDRESS) return this.wrapUp();
 
     this.note = "Walking down…";
     const rollup = this.rollup;
@@ -405,7 +502,7 @@ export class Session {
     });
     this.room = arrived.room;
     this.floor = this.floorOf(arrived.room);
-    if (arrived.phase === Phase.Ended) return this.leave();
+    if (arrived.phase === Phase.Ended) return this.wrapUp();
     if (arrived.phase === Phase.Starting) {
       const begin = getBeginRunInstruction({ run, monsters });
       await this.eventually(() =>
@@ -437,13 +534,14 @@ export class Session {
   private pulse(): void {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup || this.stage !== "playing") return;
-    // Alone down there, a fallen hero ends the run as well.
+    // Alone down there, a hero who has fallen or walked out ends the run as well.
     if (
       run.phase === Phase.Ended ||
       rollup.slot() >= Number(run.endsAtSlot) ||
-      this.health() === 0
+      this.health() === 0 ||
+      this.player?.leftAtSlot
     ) {
-      void this.attempt(() => this.leave());
+      void this.attempt(() => this.wrapUp());
       return;
     }
     // Until a crank does it, each player's page keeps the monsters moving.
@@ -471,9 +569,9 @@ export class Session {
   }
 
   /** Ends the run on the rollup, waits for it on Solana and closes it there. */
-  private async leave(): Promise<void> {
+  private async wrapUp(): Promise<void> {
     this.stage = "leaving";
-    this.note = "The gate closes…";
+    this.note = this.player?.leftAtSlot ? "Out through the gate…" : "The gate closes…";
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
@@ -513,9 +611,14 @@ export class Session {
       this.player = decodePlayerState(home).data;
       this.monsters = decodeMonsters(ledger).data;
       const { rentPayer: runRent } = this.run;
-      const { rentPayer: playerRent, borrowed } = this.player;
-      if (borrowed > 0n && this.health() > 0) {
-        this.loanCost = this.debt() - borrowed + (borrowed * LOAN_FEE_PERCENT) / 100n;
+      const { rentPayer: playerRent, borrowed, leftAtSlot } = this.player;
+      if (leftAtSlot > 0n) {
+        const left = Number(leftAtSlot);
+        const fee = (borrowed * LOAN_FEE_PERCENT) / 100n;
+        this.paid = {
+          toll: this.tollAt(this.run, left),
+          loan: this.debtAt(this.run, this.player, left) - borrowed + fee,
+        };
       }
       const before = await this.count();
       await this.sponsor.send(
