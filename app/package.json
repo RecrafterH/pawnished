@@ -11,7 +11,8 @@
     "payer": "tsx server/payer.ts",
     "smoke": "tsx scripts/smoke.ts",
     "generate": "node scripts/generate.mjs",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "maps": "tsx scripts/maps.ts"
   },
   "dependencies": {
     "@solana-program/compute-budget": "^0.20.0",

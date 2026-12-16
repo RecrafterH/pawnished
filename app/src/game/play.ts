@@ -1,24 +1,40 @@
-import { isSome } from "@solana/kit";
 import Phaser from "phaser";
-import type { Session } from "../chain/session";
-import { Direction, STEP_SLOTS, TICK_SLOTS, SLOTS_PER_SECOND, type Monster } from "../generated";
-import { ahead, type Floor } from "./floor";
+import type { Session, Stage } from "../chain/session";
+import { Direction, RoomSize, SLOTS_PER_SECOND, STEP_SLOTS, TICK_SLOTS } from "../generated";
+import { animateActors, HeroActor, loadActors, SlimeActor, type SlimeEvent } from "./actors";
+import { Dungeon, TILE } from "./dungeon";
+import { ahead } from "./floor";
 
-/** One tile on screen, before the camera's zoom. */
-const TILE = 32;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 
-const COLOR = {
-  wall: 0x3a2f28,
-  floor: 0x1f1a17,
-  hero: 0x6fa8dc,
-  fallen: 0x6b6b6b,
-  slime: 0xd9a441,
-  windUp: 0xe2572b,
-  dazed: 0x8c7a4f,
-  swing: 0xffffff,
-  hurt: [192, 57, 43] as const,
+/** The art is made for a screen this high and is only ever scaled in whole steps. */
+const NATIVE_HEIGHT = 270;
+const MUSIC = { key: "music_old_mint_loop", volume: 0.35, fadeMs: 1500 };
+
+const SOUNDS = [
+  "footstep",
+  "swing_sword",
+  "sword_hit",
+  "monster_hit",
+  "monster_death",
+  "death",
+  "windup_pounce",
+  "coin_pickup",
+  "extraction",
+  "ui_confirm",
+  MUSIC.key,
+];
+/** One-shot effects: a row of square frames each. */
+const EFFECTS = {
+  slash: { file: "fx/slash_48.png", size: 48, ms: 160 },
+  hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
+  coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
+};
+const SLIME_SOUNDS: Record<SlimeEvent, string> = {
+  windup: "windup_pounce",
+  hit: "sword_hit",
+  death: "monster_death",
 };
 
 const KEYS: [Direction, string[]][] = [
@@ -27,86 +43,169 @@ const KEYS: [Direction, string[]][] = [
   [Direction.Down, ["DOWN", "S"]],
   [Direction.Left, ["LEFT", "A"]],
 ];
+const TURN = {
+  [Direction.Right]: 0,
+  [Direction.Down]: 90,
+  [Direction.Left]: 180,
+  [Direction.Up]: 270,
+};
 
-const centre = (tile: number) => tile * TILE + TILE / 2;
-
-/** The dungeon as the session has it, drawn with plain shapes for now. */
+/** The run as the player sees and hears it. Everything shown comes from the session. */
 export class Play extends Phaser.Scene {
-  private floor?: Floor;
-  private ground!: Phaser.GameObjects.Graphics;
-  private hero!: Phaser.GameObjects.Rectangle;
-  private nose!: Phaser.GameObjects.Rectangle;
-  private slimes: Phaser.GameObjects.Ellipse[] = [];
+  private room?: RoomSize;
+  private dungeon?: Dungeon;
+  private hero?: HeroActor;
+  private slimes: SlimeActor[] = [];
   private walk: { direction: Direction; keys: Phaser.Input.Keyboard.Key[] }[] = [];
-  private strike!: Phaser.Input.Keyboard.Key;
+  private strike: Phaser.Input.Keyboard.Key[] = [];
+  private music?: Phaser.Sound.BaseSound;
   private health = 0;
+  private stage: Stage = "idle";
 
   constructor(private readonly session: Session) {
     super("play");
   }
 
+  preload(): void {
+    loadActors(this.load);
+    for (const [key, { file, size }] of Object.entries(EFFECTS)) {
+      this.load.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
+    }
+    for (const key of SOUNDS) this.load.audio(key, `assets/sound/${key}.ogg`);
+  }
+
   create(): void {
-    this.ground = this.add.graphics();
-    this.hero = this.add
-      .rectangle(0, 0, TILE * 0.6, TILE * 0.6, COLOR.hero)
-      .setDepth(2)
-      .setVisible(false);
-    this.nose = this.add
-      .rectangle(0, 0, TILE * 0.2, TILE * 0.2, COLOR.swing)
-      .setDepth(3)
-      .setVisible(false);
+    animateActors(this.anims);
+    for (const [key, { ms }] of Object.entries(EFFECTS)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), duration: ms });
+    }
 
     const keyboard = this.input.keyboard!;
     this.walk = KEYS.map(([direction, names]) => ({
       direction,
       keys: names.map((name) => keyboard.addKey(name)),
     }));
-    this.strike = keyboard.addKey("SPACE");
-    this.cameras.main.setZoom(2).startFollow(this.hero, true, 0.15, 0.15);
+    this.strike = ["SPACE", "J"].map((name) => keyboard.addKey(name));
+
+    this.cameras.main.setRoundPixels(true);
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
+    this.fit();
   }
 
-  update(): void {
+  update(time: number): void {
     const { session } = this;
-    if (!session.floor || session.stage === "idle" || session.stage === "entering") return;
-    if (session.floor !== this.floor) this.lay(session.floor);
+    if (session.stage !== this.stage) {
+      // Out alive: the gate's fanfare.
+      if (session.stage === "over" && session.health() > 0) this.sound.play("extraction");
+      // A new run: the figures of the last one go.
+      if (session.stage === "entering") this.clear();
+      this.stage = session.stage;
+    }
+    if (session.room !== undefined && session.room !== this.room) this.build(session.room);
+    if (!this.dungeon || session.stage === "idle" || session.stage === "entering") return;
+    if (!this.hero) {
+      if (session.stage !== "playing") return;
+      this.enter();
+    }
+    this.dungeon.update(time);
+    if (session.stage === "playing") this.command();
+    else this.quiet();
 
-    if (Phaser.Input.Keyboard.JustDown(this.strike) && session.swing()) this.flash();
-    const direction = this.heldDirection();
-    if (direction !== undefined) session.step(direction);
-
-    this.glide(this.hero, session.hero.x, session.hero.y, STEP_MS);
-    const facing = ahead(0, 0, session.facing);
-    this.nose.setPosition(this.hero.x + facing.x * TILE * 0.3, this.hero.y + facing.y * TILE * 0.3);
-
+    this.hero!.update(session.hero.x, session.hero.y, session.facing, STEP_MS);
     const health = session.health();
-    if (health < this.health) this.cameras.main.flash(120, ...COLOR.hurt);
+    if (health < this.health) {
+      this.cameras.main.shake(120, 0.004);
+      this.hero!.hurt();
+      this.sound.play(health > 0 ? "monster_hit" : "death");
+      if (health === 0) this.hero!.fall();
+    }
     this.health = health;
-    this.hero.setFillStyle(health > 0 ? COLOR.hero : COLOR.fallen);
 
-    session.monsters?.list.forEach((monster, index) => this.show(monster, index));
+    session.monsters?.list.forEach((monster, index) => {
+      const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
+      const event = slime.update(monster, TICK_MS);
+      if (!event) return;
+      this.sound.play(SLIME_SOUNDS[event]);
+      if (event === "hit") this.effect("hit", monster.x, monster.y);
+      if (event === "death") {
+        this.effect("coins", monster.x, monster.y);
+        this.sound.play("coin_pickup", { delay: 0.15 });
+      }
+    });
   }
 
-  /** Draws the walls once and puts the hero on their tile. */
-  private lay(floor: Floor): void {
-    this.floor = floor;
-    this.ground
-      .clear()
-      .fillStyle(COLOR.wall)
-      .fillRect(0, 0, floor.width * TILE, floor.height * TILE)
-      .fillStyle(COLOR.floor);
-    for (let y = 0; y < floor.height; y++) {
-      for (let x = 0; x < floor.width; x++) {
-        if (!floor.isWall(x, y))
-          this.ground.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2);
-      }
-    }
+  /** Whole steps of zoom only, or the pixels turn to mush. */
+  private fit(): void {
+    this.cameras.main.setZoom(Math.max(2, Math.round(this.scale.height / NATIVE_HEIGHT)));
+  }
+
+  /** Loads and lays out the dungeon for a room; the old one goes. */
+  private build(room: RoomSize): void {
+    this.room = room;
+    this.clear();
+    this.dungeon?.destroy();
+    this.dungeon = undefined;
+    Dungeon.load(this, room).then(
+      (dungeon) => {
+        // The room may have changed again while this one was loading.
+        if (this.room !== room) return dungeon.destroy();
+        this.dungeon = dungeon;
+        this.cameras.main.setBounds(0, 0, dungeon.width, dungeon.height);
+      },
+      (error) => console.error(error),
+    );
+  }
+
+  /** Puts the hero on the map as a run begins. The slimes follow with the first look at them. */
+  private enter(): void {
+    const { hero } = this.session;
+    this.hero = new HeroActor(this, hero.x, hero.y);
+    this.health = this.session.health();
+    this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
+    this.cameras.main.centerOn(this.hero.sprite.x, this.hero.sprite.y);
+
+    this.music ??= this.sound.add(MUSIC.key, { loop: true });
+    this.tweens.killTweensOf(this.music);
+    this.music.play({ volume: 0 });
+    this.tweens.add({ targets: this.music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
+  }
+
+  /** Takes the figures of the last run off the map. */
+  private clear(): void {
+    this.hero?.destroy();
+    this.hero = undefined;
     this.slimes.forEach((slime) => slime.destroy());
     this.slimes = [];
-    this.health = this.session.health();
-    this.hero
-      .setPosition(centre(this.session.hero.x), centre(this.session.hero.y))
-      .setVisible(true);
-    this.nose.setVisible(true);
+  }
+
+  /** Lets the music go once the run is over. */
+  private quiet(): void {
+    const { music } = this;
+    if (!music?.isPlaying || this.tweens.isTweening(music)) return;
+    this.tweens.add({
+      targets: music,
+      volume: 0,
+      duration: MUSIC.fadeMs,
+      onComplete: () => music.stop(),
+    });
+  }
+
+  /** Turns the keys held into steps and swings. */
+  private command(): void {
+    const { session } = this;
+    if (this.strike.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
+      const swing = session.swing();
+      if (swing) {
+        this.hero!.swing();
+        this.sound.play("swing_sword");
+        const { x, y } = ahead(session.hero.x, session.hero.y, session.facing);
+        if (swing === "struck") this.effect("slash", x, y).setAngle(TURN[session.facing]);
+      }
+    }
+    const direction = this.heldDirection();
+    if (direction !== undefined && session.step(direction)) {
+      this.sound.play("footstep", { volume: 0.5 });
+    }
   }
 
   /** The direction key pressed last among those held down. */
@@ -114,40 +213,18 @@ export class Play extends Phaser.Scene {
     let latest: { direction: Direction; since: number } | undefined;
     for (const { direction, keys } of this.walk) {
       for (const key of keys) {
-        if (key.isDown && key.timeDown > (latest?.since ?? 0))
+        if (key.isDown && key.timeDown > (latest?.since ?? 0)) {
           latest = { direction, since: key.timeDown };
+        }
       }
     }
     return latest?.direction;
   }
 
-  private show(monster: Monster, index: number): void {
-    const slime = (this.slimes[index] ??= this.add
-      .ellipse(centre(monster.x), centre(monster.y), TILE * 0.7, TILE * 0.5, COLOR.slime)
-      .setDepth(1));
-    slime.setVisible(monster.health > 0);
-    if (monster.health === 0) return;
-    slime.setFillStyle(
-      isSome(monster.aim) ? COLOR.windUp : monster.wait > 0 ? COLOR.dazed : COLOR.slime,
-    );
-    this.glide(slime, monster.x, monster.y, TICK_MS);
-  }
-
-  /** Slides a shape to a tile, unless it is on its way there already. */
-  private glide(shape: Phaser.GameObjects.Shape, x: number, y: number, ms: number): void {
-    const to = `${x},${y}`;
-    if (shape.getData("to") === to) return;
-    shape.setData("to", to);
-    this.tweens.killTweensOf(shape);
-    this.tweens.add({ targets: shape, x: centre(x), y: centre(y), duration: ms });
-  }
-
-  /** A blink on the tile the hero strikes. */
-  private flash(): void {
-    const { x, y } = ahead(this.session.hero.x, this.session.hero.y, this.session.facing);
-    const blink = this.add
-      .rectangle(centre(x), centre(y), TILE, TILE, COLOR.swing, 0.6)
-      .setDepth(4);
-    this.tweens.add({ targets: blink, alpha: 0, duration: 120, onComplete: () => blink.destroy() });
+  /** Plays a one-shot effect over a tile. */
+  private effect(key: keyof typeof EFFECTS, x: number, y: number): Phaser.GameObjects.Sprite {
+    const sprite = this.add.sprite(x * TILE + TILE / 2, y * TILE + TILE / 2, key);
+    sprite.setDepth((y + 2) * TILE).play(key);
+    return sprite.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sprite.destroy());
   }
 }

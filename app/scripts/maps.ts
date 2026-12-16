@@ -1,0 +1,91 @@
+// Writes the maps the program is built with from the drawn maps in
+// public/assets/maps: walls from the collision layer, hero spawns in seat
+// order and the slime spawns. Run `pnpm maps` after a map changes, then
+// `anchor run test`.
+import { readFileSync, writeFileSync } from "node:fs";
+
+type Marker = {
+  type: string;
+  x: number;
+  y: number;
+  properties?: { name: string; value: unknown }[];
+};
+type Layer = { name: string; data?: number[]; objects?: Marker[] };
+type Drawn = { width: number; height: number; tilewidth: number; layers: Layer[] };
+type Tile = { x: number; y: number };
+
+const MAPS = [
+  { drawn: "old_mint_2x2", built: "old_mint_duel", seats: 2 },
+  { drawn: "old_mint_3x3", built: "old_mint_squad", seats: 4 },
+  { drawn: "old_mint_4x4", built: "old_mint_full", seats: 8 },
+];
+const SLIMES = new Set([undefined, "slime", "gilded_slime"]);
+
+const file = (path: string) => new URL(path, import.meta.url);
+
+/**
+ * Spawns are drawn in the map's corners. Seats go to opposite corners first,
+ * so that two players start as far apart as four do.
+ */
+function seatOrder(spawns: Tile[], width: number, height: number): Tile[] {
+  const corners = [
+    [false, false],
+    [true, true],
+    [true, false],
+    [false, true],
+  ].map(([right, bottom]) =>
+    spawns.filter((s) => s.x >= width / 2 === right && s.y >= height / 2 === bottom),
+  );
+  return [...corners.map((c) => c[0]), ...corners.map((c) => c[1])].filter(Boolean);
+}
+
+for (const { drawn, built, seats } of MAPS) {
+  const map: Drawn = JSON.parse(readFileSync(file(`../public/assets/maps/${drawn}.tmj`), "utf8"));
+  const { width, height } = map;
+  const layer = (name: string) => map.layers.find((l) => l.name === name)!;
+  const tileOf = (m: Marker): Tile => ({
+    x: Math.floor(m.x / map.tilewidth),
+    y: Math.floor(m.y / map.tilewidth),
+  });
+
+  const collision = layer("collision").data!;
+  const rows: string[][] = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => (collision[y * width + x] ? "#" : ".")),
+  );
+  const put = (tile: Tile, mark: string) => {
+    if (rows[tile.y][tile.x] !== ".") {
+      throw new Error(`${drawn}: (${tile.x}, ${tile.y}) is taken, cannot put "${mark}" there`);
+    }
+    rows[tile.y][tile.x] = mark;
+  };
+
+  const markers = layer("markers").objects!;
+  const spawns = markers.filter((m) => m.type === "player_spawn").map(tileOf);
+  const heroes = seatOrder(spawns, width, height).slice(0, seats);
+  if (heroes.length < seats)
+    throw new Error(`${drawn}: ${heroes.length} spawns for ${seats} seats`);
+  heroes.forEach((tile, seat) => put(tile, String(seat + 1)));
+
+  const slimes = markers
+    .filter((m) => m.type === "monster_spawn")
+    .filter((m) => SLIMES.has(m.properties?.find((p) => p.name === "kind")?.value as string))
+    .map(tileOf);
+  slimes.forEach((tile) => put(tile, "s"));
+
+  // The edge has to be wall, and every spawn has to be within reach of seat 1.
+  const reached = new Set<string>();
+  const queue = [heroes[0]];
+  while (queue.length > 0) {
+    const { x, y } = queue.pop()!;
+    if (rows[y]?.[x] === undefined) throw new Error(`${drawn}: the edge is open at (${x}, ${y})`);
+    if (rows[y][x] === "#" || reached.has(`${x},${y}`)) continue;
+    reached.add(`${x},${y}`);
+    queue.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
+  }
+  const cutOff = [...heroes, ...slimes].filter((t) => !reached.has(`${t.x},${t.y}`));
+  if (cutOff.length > 0) throw new Error(`${drawn}: no way to ${JSON.stringify(cutOff)}`);
+
+  const text = rows.map((row) => row.join("")).join("\n") + "\n";
+  writeFileSync(file(`../../programs/pawnbound/maps/${built}.txt`), text);
+  console.log(`${built}: ${width}x${height}, ${heroes.length} seats, ${slimes.length} slimes`);
+}

@@ -86,6 +86,7 @@ export class Session {
   run?: Run;
   monsters?: Monsters;
   player?: PlayerState;
+  room?: RoomSize;
   floor?: Floor;
   hero = { x: 0, y: 0 };
   facing = Direction.Down;
@@ -206,14 +207,17 @@ export class Session {
     return true;
   }
 
-  /** Swings at the tile the hero faces. Returns whether something was there to hit. */
-  swing(): boolean {
-    if (!this.canAct()) return false;
+  /**
+   * Swings at the tile the hero faces. Says whether the swing struck a
+   * monster or missed, or nothing if the hero was not free to swing.
+   */
+  swing(): "struck" | "missed" | undefined {
+    if (!this.canAct()) return undefined;
     const to = ahead(this.hero.x, this.hero.y, this.facing);
     if (!this.monsterAt(to.x, to.y)) {
       // A swing at nothing would be turned down, so it only costs the time.
       this.readyAt = performance.now() + Number(ATTACK_SLOTS) * MS_PER_SLOT;
-      return false;
+      return "missed";
     }
     const { run, monsters, player } = this.at!;
     const direction = this.facing;
@@ -228,7 +232,7 @@ export class Session {
       });
       return { ...attack, accounts: [...attack.accounts, ...this.players(AccountRole.READONLY)] };
     });
-    return true;
+    return "struck";
   }
 
   private canAct(): boolean {
@@ -295,6 +299,7 @@ export class Session {
         ? decodeRun(account).data
         : undefined;
     });
+    this.room = arrived.room;
     this.floor = this.floorOf(arrived.room);
     if (arrived.phase === Phase.Ended) return this.leave();
     if (arrived.phase === Phase.Starting) {

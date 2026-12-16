@@ -1,0 +1,224 @@
+import Phaser from "phaser";
+import { RoomSize } from "../generated";
+
+/** One tile, in pixels of the art. */
+export const TILE = 32;
+
+/** Depths: the floor, then everything standing on it by how far down it stands, then the light. */
+const FLOOR_DEPTH = -1;
+const LIGHT_DEPTH = 1_000_000;
+
+/** The drawn map each room is played on. */
+const MAPS: Record<RoomSize, string> = {
+  [RoomSize.Solo]: "old_mint_2x2",
+  [RoomSize.Duel]: "old_mint_2x2",
+  [RoomSize.Squad]: "old_mint_3x3",
+  [RoomSize.Full]: "old_mint_4x4",
+};
+/** Markers that are drawn. The rest say where things happen, which the game does not have yet. */
+const STANDING = new Set(["prop", "landmark", "sign", "wall_decor"]);
+const GATE = {
+  key: "gate",
+  file: "gates/old_mint_north.png",
+  frame: 96,
+  offset: { x: -16, y: -32 },
+  apron: { key: "gate_apron", file: "gates/old_mint_north_apron.png", offset: { x: -16, y: 60 } },
+};
+const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128 };
+
+type Marker = { name: string; type: string; x: number; y: number; width: number; height: number };
+type Layer = { name: string; type: string; data?: number[]; objects?: Marker[] };
+type Drawn = {
+  width: number;
+  height: number;
+  tilesets: { firstgid: number; source: string }[];
+  layers: Layer[];
+};
+type Tileset = {
+  name: string;
+  image: string;
+  tiles?: { id: number; animation?: { tileid: number; duration: number }[] }[];
+};
+type Lights = {
+  ambient: number;
+  ambient_color: number[];
+  lights: { x: number; y: number; r: number; color: number[]; k: number }[];
+};
+/** A tile that changes its picture: where it is and the pictures it runs through. */
+type Flicker = {
+  tile: Phaser.Tilemaps.Tile;
+  frames: { index: number; until: number }[];
+  length: number;
+};
+
+const rgb = ([r, g, b]: number[], strength = 1) =>
+  Phaser.Display.Color.GetColor(r * strength * 255, g * strength * 255, b * strength * 255);
+
+/** Loads what `queue` asks for and resolves when it is all there. */
+function load(scene: Phaser.Scene, queue: (loader: Phaser.Loader.LoaderPlugin) => void) {
+  return new Promise<void>((resolve, reject) => {
+    queue(scene.load);
+    if (scene.load.list.size === 0) return resolve();
+    const failed = (file: Phaser.Loader.File) => reject(new Error(`could not load ${file.url}`));
+    scene.load.once(Phaser.Loader.Events.FILE_LOAD_ERROR, failed);
+    scene.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      scene.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, failed);
+      resolve();
+    });
+    scene.load.start();
+  });
+}
+
+/** The picture of a prop, landmark or sign, which is named after its marker. */
+function pictureOf({ name, width }: Marker): string {
+  const [kind, what] = name.split(":");
+  return `props/${kind === "landmark" ? "landmark_" : ""}${what}_${width}.png`;
+}
+
+/**
+ * A dungeon as it was drawn: the floor in its layers, everything that
+ * stands on it, the gate, and the light of its torches over all of it.
+ */
+export class Dungeon {
+  readonly width: number;
+  readonly height: number;
+  private readonly map: Phaser.Tilemaps.Tilemap;
+  private readonly things: Phaser.GameObjects.GameObject[] = [];
+  private readonly flickers: Flicker[] = [];
+
+  /** Loads a room's map and everything it is drawn with, then builds it. */
+  static async load(scene: Phaser.Scene, room: RoomSize): Promise<Dungeon> {
+    const name = MAPS[room];
+    await load(scene, (loader) => {
+      if (!scene.cache.json.exists(name)) loader.json(name, `assets/maps/${name}.tmj`);
+      if (!scene.cache.json.exists(`${name}.lights`)) {
+        loader.json(`${name}.lights`, `assets/maps/${name}_lights.json`);
+      }
+    });
+    const drawn: Drawn = scene.cache.json.get(name);
+    const sets = drawn.tilesets.map(({ source }) => source.slice(source.lastIndexOf("/") + 1, -4));
+    await load(scene, (loader) => {
+      for (const set of sets) {
+        if (!scene.cache.json.exists(set)) loader.json(set, `assets/tiles/${set}.tsj`);
+      }
+    });
+    const tilesets: Tileset[] = sets.map((set) => scene.cache.json.get(set));
+    const markers = drawn.layers.flatMap((layer) => layer.objects ?? []);
+    await load(scene, (loader) => {
+      const image = (key: string, file: string) => {
+        if (!scene.textures.exists(key)) loader.image(key, `assets/${file}`);
+      };
+      tilesets.forEach((set) => image(set.name, `tiles/${set.image}`));
+      markers.filter((m) => STANDING.has(m.type)).forEach((m) => image(pictureOf(m), pictureOf(m)));
+      image(GATE.apron.key, GATE.apron.file);
+      image(LIGHT.key, LIGHT.file);
+      if (!scene.textures.exists(GATE.key)) {
+        loader.spritesheet(GATE.key, `assets/${GATE.file}`, {
+          frameWidth: GATE.frame,
+          frameHeight: GATE.frame,
+        });
+      }
+    });
+    return new Dungeon(scene, drawn, tilesets, markers, scene.cache.json.get(`${name}.lights`));
+  }
+
+  private constructor(
+    scene: Phaser.Scene,
+    drawn: Drawn,
+    tilesets: Tileset[],
+    markers: Marker[],
+    lights: Lights,
+  ) {
+    this.width = drawn.width * TILE;
+    this.height = drawn.height * TILE;
+
+    const map = (this.map = scene.make.tilemap({
+      tileWidth: TILE,
+      tileHeight: TILE,
+      width: drawn.width,
+      height: drawn.height,
+    }));
+    const sheets = tilesets.map((set, i) =>
+      map.addTilesetImage(set.name, set.name, TILE, TILE, 0, 0, drawn.tilesets[i].firstgid)!,
+    );
+    const animated = new Map<number, Flicker["frames"]>();
+    tilesets.forEach((set, i) => {
+      const first = drawn.tilesets[i].firstgid;
+      for (const tile of set.tiles ?? []) {
+        if (!tile.animation) continue;
+        let until = 0;
+        const frames = tile.animation.map(({ tileid, duration }) => ({
+          index: first + tileid,
+          until: (until += duration),
+        }));
+        animated.set(first + tile.id, frames);
+      }
+    });
+
+    for (const { name, type, data } of drawn.layers) {
+      // The collision layer is for the program, not for the eye.
+      if (type !== "tilelayer" || name === "collision" || !data?.some(Boolean)) continue;
+      const layer = map.createBlankLayer(name, sheets)!.setDepth(FLOOR_DEPTH);
+      data.forEach((gid, at) => {
+        if (gid === 0) return;
+        const tile = layer.putTileAt(gid, at % drawn.width, Math.floor(at / drawn.width))!;
+        const frames = animated.get(gid);
+        if (frames) this.flickers.push({ tile, frames, length: frames[frames.length - 1].until });
+      });
+    }
+
+    for (const marker of markers) {
+      if (STANDING.has(marker.type)) {
+        // Drawn in front of whoever stands further up, behind whoever stands further down.
+        const prop = scene.add.image(marker.x, marker.y, pictureOf(marker)).setOrigin(0);
+        this.things.push(prop.setDepth(marker.y + marker.height));
+      } else if (marker.type === "exit_gate") {
+        const { offset, apron } = GATE;
+        const decal = scene.add.image(
+          marker.x + apron.offset.x,
+          marker.y + apron.offset.y,
+          apron.key,
+        );
+        const gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, GATE.key, 0);
+        this.things.push(
+          decal.setOrigin(0).setDepth(FLOOR_DEPTH),
+          gate.setOrigin(0).setDepth(marker.y),
+        );
+      }
+    }
+
+    this.things.push(this.light(scene, lights));
+  }
+
+  /**
+   * The light of the room as one picture, laid over everything: the dim of
+   * the dungeon, brightened and coloured around each torch.
+   */
+  private light(scene: Phaser.Scene, { ambient, ambient_color, lights }: Lights) {
+    const shade = scene.add.renderTexture(0, 0, this.width, this.height).setOrigin(0);
+    shade.fill(rgb(ambient_color, ambient));
+    for (const { x, y, r, color, k } of lights) {
+      shade.stamp(LIGHT.key, undefined, x * TILE, y * TILE, {
+        scale: (2 * r * TILE) / LIGHT.size,
+        tint: rgb(color),
+        alpha: Math.min(1, k),
+        blendMode: Phaser.BlendModes.ADD,
+      });
+    }
+    shade.render();
+    return shade.setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(LIGHT_DEPTH);
+  }
+
+  /** Moves the animated tiles on. */
+  update(time: number): void {
+    for (const { tile, frames, length } of this.flickers) {
+      const at = time % length;
+      tile.index = frames.find((frame) => at < frame.until)!.index;
+    }
+  }
+
+  destroy(): void {
+    this.things.forEach((thing) => thing.destroy());
+    this.map.destroy();
+  }
+}

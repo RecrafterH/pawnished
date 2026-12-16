@@ -1,0 +1,245 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "old_mint",
+ "image": "old_mint_tiles.png",
+ "imagewidth": 288,
+ "imageheight": 224,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "tilecount": 57,
+ "columns": 9,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "type": "floor_0"
+  },
+  {
+   "id": 1,
+   "type": "floor_1"
+  },
+  {
+   "id": 2,
+   "type": "floor_crack"
+  },
+  {
+   "id": 3,
+   "type": "floor_pebbles"
+  },
+  {
+   "id": 4,
+   "type": "floor_slab"
+  },
+  {
+   "id": 5,
+   "type": "floor_stain"
+  },
+  {
+   "id": 6,
+   "type": "wall_top"
+  },
+  {
+   "id": 7,
+   "type": "wall_face"
+  },
+  {
+   "id": 8,
+   "type": "wall_low"
+  },
+  {
+   "id": 9,
+   "type": "light_0"
+  },
+  {
+   "id": 10,
+   "type": "light_1"
+  },
+  {
+   "id": 11,
+   "type": "door"
+  },
+  {
+   "id": 12,
+   "type": "door_barred"
+  },
+  {
+   "id": 13,
+   "type": "breakable"
+  },
+  {
+   "id": 14,
+   "type": "hazard_a_0"
+  },
+  {
+   "id": 15,
+   "type": "hazard_a_1"
+  },
+  {
+   "id": 16,
+   "type": "hazard_b_0"
+  },
+  {
+   "id": 17,
+   "type": "hazard_b_1"
+  },
+  {
+   "id": 18,
+   "type": "fore_0"
+  },
+  {
+   "id": 19,
+   "type": "fore_1"
+  },
+  {
+   "id": 20,
+   "type": "fore_2"
+  },
+  {
+   "id": 21,
+   "type": "fore_3"
+  },
+  {
+   "id": 22,
+   "type": "fore_4"
+  },
+  {
+   "id": 23,
+   "type": "fore_5"
+  },
+  {
+   "id": 24,
+   "type": "fore_rune"
+  },
+  {
+   "id": 25,
+   "type": "landmark_floor"
+  },
+  {
+   "id": 26,
+   "type": "collision_marker"
+  },
+  {
+   "id": 27,
+   "type": "hazard_edge_1"
+  },
+  {
+   "id": 28,
+   "type": "hazard_edge_2"
+  },
+  {
+   "id": 29,
+   "type": "hazard_edge_3"
+  },
+  {
+   "id": 30,
+   "type": "hazard_edge_4"
+  },
+  {
+   "id": 31,
+   "type": "hazard_edge_5"
+  },
+  {
+   "id": 32,
+   "type": "hazard_edge_6"
+  },
+  {
+   "id": 33,
+   "type": "hazard_edge_7"
+  },
+  {
+   "id": 34,
+   "type": "hazard_edge_8"
+  },
+  {
+   "id": 35,
+   "type": "hazard_edge_9"
+  },
+  {
+   "id": 36,
+   "type": "hazard_edge_10"
+  },
+  {
+   "id": 37,
+   "type": "hazard_edge_11"
+  },
+  {
+   "id": 38,
+   "type": "hazard_edge_12"
+  },
+  {
+   "id": 39,
+   "type": "hazard_edge_13"
+  },
+  {
+   "id": 40,
+   "type": "hazard_edge_14"
+  },
+  {
+   "id": 41,
+   "type": "hazard_edge_15"
+  },
+  {
+   "id": 42,
+   "type": "platform_edge_1"
+  },
+  {
+   "id": 43,
+   "type": "platform_edge_2"
+  },
+  {
+   "id": 44,
+   "type": "platform_edge_3"
+  },
+  {
+   "id": 45,
+   "type": "platform_edge_4"
+  },
+  {
+   "id": 46,
+   "type": "platform_edge_5"
+  },
+  {
+   "id": 47,
+   "type": "platform_edge_6"
+  },
+  {
+   "id": 48,
+   "type": "platform_edge_7"
+  },
+  {
+   "id": 49,
+   "type": "platform_edge_8"
+  },
+  {
+   "id": 50,
+   "type": "platform_edge_9"
+  },
+  {
+   "id": 51,
+   "type": "platform_edge_10"
+  },
+  {
+   "id": 52,
+   "type": "platform_edge_11"
+  },
+  {
+   "id": 53,
+   "type": "platform_edge_12"
+  },
+  {
+   "id": 54,
+   "type": "platform_edge_13"
+  },
+  {
+   "id": 55,
+   "type": "platform_edge_14"
+  },
+  {
+   "id": 56,
+   "type": "platform_edge_15"
+  }
+ ]
+}

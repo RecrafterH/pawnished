@@ -19,15 +19,17 @@ const memory: Memory = {
 try {
   const [wallet, sponsor] = await Promise.all([playerWallet(), Sponsor.find("/payer")]);
   const session = new Session(wallet, sponsor, memory, floorOf);
-  new Phaser.Game({
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
-    backgroundColor: "#14110f",
+    backgroundColor: "#0e1a1f",
     scale: { mode: Phaser.Scale.RESIZE },
     render: { pixelArt: true },
     scene: new Play(session),
   });
-  showHud(session);
+  showHud(session, () => {
+    if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
+  });
   void session.resume();
 } catch (error) {
   console.error(error);

@@ -1,15 +1,29 @@
+:root {
+  --night: #0e1a1f;
+  --ink: #0b1418;
+  --slate: #2b4046;
+  --bone: #e8e0cf;
+  --mist: #a9baba;
+  --verdigris: #4fa79a;
+  --amber: #ffb020;
+  --ember: #ff5c5c;
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #14110f;
-  color: #e9dcc3;
+  background: var(--night);
+  color: var(--bone);
   font:
-    16px/1.4 ui-monospace,
-    "Cascadia Mono",
-    Menlo,
+    14px/1.35 "JetBrains Mono",
     monospace;
+}
+
+img,
+svg {
+  image-rendering: pixelated;
 }
 
 #game {
@@ -19,14 +33,87 @@ body {
 
 #hud {
   position: fixed;
-  top: 12px;
-  left: 16px;
-  right: 16px;
+  inset: 16px 16px auto;
   display: flex;
   justify-content: space-between;
-  font-size: 18px;
-  text-shadow: 0 1px 0 #000;
+  align-items: flex-start;
   pointer-events: none;
+}
+
+#gate[hidden],
+#hud[hidden],
+#status[hidden] {
+  display: none;
+}
+
+/* What is going on once the run has ended, under the middle of the screen. */
+#status {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: 16px;
+}
+
+/* A dark plate with a verdigris stud in each corner. */
+.panel {
+  --stud: linear-gradient(var(--verdigris), var(--verdigris));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background:
+    var(--stud) 4px 4px / 6px 6px no-repeat,
+    var(--stud) calc(100% - 4px) 4px / 6px 6px no-repeat,
+    var(--stud) 4px calc(100% - 4px) / 6px 6px no-repeat,
+    var(--stud) calc(100% - 4px) calc(100% - 4px) / 6px 6px no-repeat,
+    rgb(17 31 37 / 96%);
+  border: 3px solid var(--ink);
+  box-shadow:
+    0 0 0 3px #3a565c,
+    0 0 0 6px var(--ink),
+    0 12px 0 rgb(0 0 0 / 40%);
+}
+
+.figure {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.purse {
+  min-width: 262px;
+}
+
+.coin {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+#hearts {
+  display: flex;
+  gap: 3px;
+  margin-left: auto;
+}
+
+#hearts svg {
+  width: 27px;
+  height: 24px;
+}
+
+#hearts .fill {
+  fill: var(--ember);
+}
+
+#hearts .shine {
+  fill: #ffc2c2;
+}
+
+#hearts .lost .fill,
+#hearts .lost .shine {
+  fill: var(--slate);
 }
 
 #gate {
@@ -36,46 +123,58 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  background: rgb(20 17 15 / 85%);
+  gap: 14px;
+  background: rgb(14 26 31 / 88%);
   text-align: center;
 }
 
-#gate[hidden],
-#hud[hidden] {
-  display: none;
+.crest {
+  width: 168px;
 }
 
-h1 {
-  margin: 0;
-  font-size: 40px;
-  letter-spacing: 0.12em;
-  color: #d9a441;
+.wordmark {
+  width: 320px;
+  margin-bottom: 10px;
 }
 
 #note {
-  min-height: 1.4em;
+  min-height: 1.35em;
   margin: 0;
+  font-size: 16px;
 }
 
 #keys {
-  margin: 0;
-  opacity: 0.6;
-  font-size: 14px;
+  margin: 6px 0 0;
+  color: var(--mist);
+  font-size: 12px;
 }
 
 button {
-  padding: 10px 22px;
-  border: 2px solid #d9a441;
-  background: #2a2019;
-  color: inherit;
-  font: inherit;
+  height: 52px;
+  padding: 0 22px;
+  border: 3px solid var(--ink);
+  background: var(--verdigris);
+  color: var(--ink);
+  font:
+    700 18px "JetBrains Mono",
+    monospace;
+  box-shadow:
+    inset 0 3px 0 #7cc7bb,
+    inset 0 -4px 0 #357c72,
+    0 5px 0 var(--ink);
   cursor: pointer;
 }
 
 button:hover,
 button:focus-visible {
-  background: #d9a441;
-  color: #14110f;
+  background: #7cc7bb;
   outline: none;
+}
+
+button:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 3px 0 #7cc7bb,
+    inset 0 -4px 0 #357c72,
+    0 2px 0 var(--ink);
 }

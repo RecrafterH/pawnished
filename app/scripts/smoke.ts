@@ -58,7 +58,7 @@ while (stage() !== "over") {
   });
   if (direction !== undefined && stage() === "playing") {
     session.step(direction);
-    if (session.swing()) {
+    if (session.swing() === "struck") {
       swings += 1;
       await sleep(300);
       const alive = session.monsters?.list.filter((m) => m.health > 0).length;
