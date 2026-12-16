@@ -7,6 +7,7 @@
   --verdigris: #4fa79a;
   --amber: #ffb020;
   --ember: #ff5c5c;
+  --violet: #9a6bff;
 }
 
 html,
@@ -42,7 +43,9 @@ svg {
 
 #gate[hidden],
 #hud[hidden],
-#status[hidden] {
+#status[hidden],
+#debt[hidden],
+#pact[hidden] {
   display: none;
 }
 
@@ -84,6 +87,76 @@ svg {
 
 .purse {
   min-width: 262px;
+}
+
+.carried {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Violet is the colour of debt: the bar is the share of the coins carried that is owed. */
+#debt {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.bar {
+  flex: 1;
+  height: 10px;
+  background: var(--ink);
+  border: 2px solid var(--slate);
+}
+
+#debt-bar {
+  height: 100%;
+  background: var(--violet);
+}
+
+/* The Usurer and his terms, over the lower middle of the screen. */
+#pact {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  align-items: flex-start;
+  gap: 14px;
+  max-width: calc(100vw - 48px);
+}
+
+#pact img {
+  width: 128px;
+  flex-shrink: 0;
+}
+
+#pact-line {
+  margin: 4px 0 10px;
+  color: var(--violet);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+#loans {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#loans:empty {
+  display: none;
+}
+
+#loans button {
+  height: auto;
+  padding: 8px 14px 10px;
+  text-align: left;
+}
+
+#loans small {
+  display: block;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .coin {

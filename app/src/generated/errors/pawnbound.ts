@@ -55,15 +55,26 @@ export const PAWNBOUND_ERROR__NOT_IN_NEED = 0x1781; // 6017
 export const PAWNBOUND_ERROR__FAUCET_EMPTY = 0x1782; // 6018
 /** VaultShort: The vault cannot cover what this run's monsters would pay */
 export const PAWNBOUND_ERROR__VAULT_SHORT = 0x1783; // 6019
+/** NoStall: The Usurer only deals at his stall */
+export const PAWNBOUND_ERROR__NO_STALL = 0x1784; // 6020
+/** StallClosed: The Usurer stops lending when the gate opens */
+export const PAWNBOUND_ERROR__STALL_CLOSED = 0x1785; // 6021
+/** InDebt: One loan per run */
+export const PAWNBOUND_ERROR__IN_DEBT = 0x1786; // 6022
+/** BadLoan: A loan is more than nothing and at most twice the purse */
+export const PAWNBOUND_ERROR__BAD_LOAN = 0x1787; // 6023
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
+  | typeof PAWNBOUND_ERROR__BAD_LOAN
   | typeof PAWNBOUND_ERROR__BAD_MINT
   | typeof PAWNBOUND_ERROR__BAD_PURSE
   | typeof PAWNBOUND_ERROR__BLOCKED
   | typeof PAWNBOUND_ERROR__DEAD
   | typeof PAWNBOUND_ERROR__FAUCET_EMPTY
+  | typeof PAWNBOUND_ERROR__IN_DEBT
   | typeof PAWNBOUND_ERROR__MISSED
+  | typeof PAWNBOUND_ERROR__NO_STALL
   | typeof PAWNBOUND_ERROR__NOT_IN_NEED
   | typeof PAWNBOUND_ERROR__NOT_OVER
   | typeof PAWNBOUND_ERROR__NOT_READY
@@ -72,6 +83,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__NOT_THE_TEAM
   | typeof PAWNBOUND_ERROR__OLD_ACTION
   | typeof PAWNBOUND_ERROR__ROOM_FULL
+  | typeof PAWNBOUND_ERROR__STALL_CLOSED
   | typeof PAWNBOUND_ERROR__TICKS_BEHIND
   | typeof PAWNBOUND_ERROR__TOO_SOON
   | typeof PAWNBOUND_ERROR__VAULT_SHORT
@@ -82,12 +94,15 @@ let pawnboundErrorMessages: Record<PawnboundError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   pawnboundErrorMessages = {
     [PAWNBOUND_ERROR__ALREADY_STARTED]: `This run has already started`,
+    [PAWNBOUND_ERROR__BAD_LOAN]: `A loan is more than nothing and at most twice the purse`,
     [PAWNBOUND_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
     [PAWNBOUND_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
     [PAWNBOUND_ERROR__BLOCKED]: `Something is in the way`,
     [PAWNBOUND_ERROR__DEAD]: `This hero has fallen`,
     [PAWNBOUND_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
+    [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNBOUND_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNBOUND_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,
@@ -96,6 +111,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
     [PAWNBOUND_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
     [PAWNBOUND_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
+    [PAWNBOUND_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNBOUND_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,
     [PAWNBOUND_ERROR__TOO_SOON]: `Too soon after the last step or swing`,
     [PAWNBOUND_ERROR__VAULT_SHORT]: `The vault cannot cover what this run's monsters would pay`,

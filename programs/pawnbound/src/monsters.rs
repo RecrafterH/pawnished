@@ -35,6 +35,9 @@ pub struct Monsters {
     /// The hit ledger: damage each seat has taken, in tenths of a heart. It
     /// lives here because a tick may not write to a player's own account.
     pub damage: [u16; MAX_SEATS],
+    /// How many ticks had been played when each seat's hero fell. Zero for
+    /// the living: nothing attacks in the first ticks.
+    pub fell_at: [u32; MAX_SEATS],
     pub bump: u8,
 }
 
@@ -147,6 +150,9 @@ impl Monsters {
             let (x, y) = direction.from(at.0, at.1);
             if let Some(seat) = self.player_at(players, x, y) {
                 self.damage[seat as usize] += SLIME_HIT;
+                if self.is_dead(seat) {
+                    self.fell_at[seat as usize] = self.ticks + 1;
+                }
                 break;
             }
             if map.is_wall(x, y) || self.at(x, y).is_some() {

@@ -67,6 +67,11 @@ export type Monsters = {
    * lives here because a tick may not write to a player's own account.
    */
   damage: Array<number>;
+  /**
+   * How many ticks had been played when each seat's hero fell. Zero for
+   * the living: nothing attacks in the first ticks.
+   */
+  fellAt: Array<number>;
   bump: number;
 };
 
@@ -80,6 +85,11 @@ export type MonstersArgs = {
    * lives here because a tick may not write to a player's own account.
    */
   damage: Array<number>;
+  /**
+   * How many ticks had been played when each seat's hero fell. Zero for
+   * the living: nothing attacks in the first ticks.
+   */
+  fellAt: Array<number>;
   bump: number;
 };
 
@@ -92,6 +102,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["ticks", getU32Encoder()],
       ["list", getArrayEncoder(getMonsterEncoder(), { size: 32 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
+      ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MONSTERS_DISCRIMINATOR }),
@@ -106,6 +117,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["ticks", getU32Decoder()],
     ["list", getArrayDecoder(getMonsterDecoder(), { size: 32 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
+    ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["bump", getU8Decoder()],
   ]);
 }

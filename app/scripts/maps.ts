@@ -1,6 +1,6 @@
 // Writes the maps the program is built with from the drawn maps in
 // public/assets/maps: walls from the collision layer, hero spawns in seat
-// order and the slime spawns. Run `pnpm maps` after a map changes, then
+// order, the slime spawns and the floor in front of the Usurer's stalls. Run `pnpm maps` after a map changes, then
 // `anchor run test`.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -8,6 +8,8 @@ type Marker = {
   type: string;
   x: number;
   y: number;
+  width: number;
+  height: number;
   properties?: { name: string; value: unknown }[];
 };
 type Layer = { name: string; data?: number[]; objects?: Marker[] };
@@ -52,6 +54,14 @@ for (const { drawn, built, seats } of MAPS) {
   const rows: string[][] = Array.from({ length: height }, (_, y) =>
     Array.from({ length: width }, (_, x) => (collision[y * width + x] ? "#" : ".")),
   );
+  const markers = layer("markers").objects!;
+  // Where the gate could have stood instead is drawn as open floor, so it is open floor.
+  for (const spot of markers.filter((m) => m.type === "exit_gate_candidate")) {
+    const from = tileOf(spot);
+    for (let y = from.y; y < from.y + spot.height / map.tilewidth; y++) {
+      for (let x = from.x; x < from.x + spot.width / map.tilewidth; x++) rows[y][x] = ".";
+    }
+  }
   const put = (tile: Tile, mark: string) => {
     if (rows[tile.y][tile.x] !== ".") {
       throw new Error(`${drawn}: (${tile.x}, ${tile.y}) is taken, cannot put "${mark}" there`);
@@ -59,7 +69,6 @@ for (const { drawn, built, seats } of MAPS) {
     rows[tile.y][tile.x] = mark;
   };
 
-  const markers = layer("markers").objects!;
   const spawns = markers.filter((m) => m.type === "player_spawn").map(tileOf);
   const heroes = seatOrder(spawns, width, height).slice(0, seats);
   if (heroes.length < seats)
@@ -72,7 +81,10 @@ for (const { drawn, built, seats } of MAPS) {
     .map(tileOf);
   slimes.forEach((tile) => put(tile, "s"));
 
-  // The edge has to be wall, and every spawn has to be within reach of seat 1.
+  const stalls = markers.filter((m) => m.type === "usurer_stall").map(tileOf);
+  stalls.forEach((tile) => put(tile, "u"));
+
+  // The edge has to be wall, and every spawn and stall has to be within reach of seat 1.
   const reached = new Set<string>();
   const queue = [heroes[0]];
   while (queue.length > 0) {
@@ -82,10 +94,12 @@ for (const { drawn, built, seats } of MAPS) {
     reached.add(`${x},${y}`);
     queue.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
   }
-  const cutOff = [...heroes, ...slimes].filter((t) => !reached.has(`${t.x},${t.y}`));
+  const cutOff = [...heroes, ...slimes, ...stalls].filter((t) => !reached.has(`${t.x},${t.y}`));
   if (cutOff.length > 0) throw new Error(`${drawn}: no way to ${JSON.stringify(cutOff)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";
   writeFileSync(file(`../../programs/pawnbound/maps/${built}.txt`), text);
-  console.log(`${built}: ${width}x${height}, ${heroes.length} seats, ${slimes.length} slimes`);
+  console.log(
+    `${built}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}`,
+  );
 }

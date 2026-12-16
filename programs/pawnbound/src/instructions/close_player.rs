@@ -53,8 +53,7 @@ pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         &run.run_id.to_le_bytes(),
         &[run.bump],
     ]];
-    let dead = ctx.accounts.monsters.is_dead(player.seat);
-    let (paid, burned) = run.payout(player.heller, dead);
+    let (paid, burned) = run.payout(player, &ctx.accounts.monsters);
     heller::send(
         token_program,
         escrow,

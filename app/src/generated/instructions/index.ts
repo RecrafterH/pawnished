@@ -8,6 +8,7 @@
 
 export * from "./attack";
 export * from "./beginRun";
+export * from "./borrow";
 export * from "./claimHeller";
 export * from "./closePlayer";
 export * from "./createRun";

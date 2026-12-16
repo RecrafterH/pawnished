@@ -5,16 +5,27 @@ export class Floor {
   readonly rows: string[];
   readonly width: number;
   readonly height: number;
+  /** The floor in front of each of the Usurer's stalls. */
+  private readonly stalls: { x: number; y: number }[] = [];
 
   constructor(text: string) {
     this.rows = text.trimEnd().split("\n");
     this.width = this.rows[0].length;
     this.height = this.rows.length;
+    this.rows.forEach((row, y) => {
+      for (let x = row.indexOf("u"); x >= 0; x = row.indexOf("u", x + 1))
+        this.stalls.push({ x, y });
+    });
   }
 
   /** Everything outside the map counts as wall, as it does on chain. */
   isWall(x: number, y: number): boolean {
     return this.rows[y]?.[x] === undefined || this.rows[y][x] === "#";
+  }
+
+  /** Whether a tile is in front of a stall, or right next to that tile. */
+  atStall(x: number, y: number): boolean {
+    return this.stalls.some((stall) => Math.abs(stall.x - x) + Math.abs(stall.y - y) <= 1);
   }
 }
 

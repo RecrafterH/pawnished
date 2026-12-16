@@ -12,17 +12,35 @@
   <body>
     <div id="game"></div>
     <div id="hud" hidden>
-      <div class="panel purse">
-        <svg class="coin" viewBox="0 0 14 14" aria-hidden="true">
-          <circle cx="7" cy="7" r="6.5" fill="#B87A10" />
-          <circle cx="7" cy="6.5" r="6" fill="#FFB020" />
-          <path d="M5 3.5V9.5M9 3.5V9.5M5 6.5H9" stroke="#0B1418" stroke-width="1.6" fill="none" />
-        </svg>
-        <span id="heller" class="figure"></span>
-        <div id="hearts" role="img"></div>
+      <div class="carried">
+        <div class="panel purse">
+          <svg class="coin" viewBox="0 0 14 14" aria-hidden="true">
+            <circle cx="7" cy="7" r="6.5" fill="#B87A10" />
+            <circle cx="7" cy="6.5" r="6" fill="#FFB020" />
+            <path
+              d="M5 3.5V9.5M9 3.5V9.5M5 6.5H9"
+              stroke="#0B1418"
+              stroke-width="1.6"
+              fill="none"
+            />
+          </svg>
+          <span id="heller" class="figure"></span>
+          <div id="hearts" role="img"></div>
+        </div>
+        <div id="debt" class="panel" hidden>
+          <div class="bar"><div id="debt-bar"></div></div>
+          <span id="owed"></span>
+        </div>
       </div>
       <div class="panel clock"><span id="time" class="figure"></span></div>
       <p id="status" class="panel" hidden></p>
+    </div>
+    <div id="pact" class="panel" hidden>
+      <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
+      <div>
+        <p id="pact-line"></p>
+        <div id="loans"></div>
+      </div>
     </div>
     <div id="gate">
       <img class="crest" src="/assets/logo/pawnbound_crest_x4.png" alt="" />
@@ -30,7 +48,7 @@
       <p id="note"></p>
       <p id="pocket"></p>
       <button id="enter" hidden>Enter the Old Mint</button>
-      <p id="keys">Arrows or WASD to walk · Space or J to strike</p>
+      <p id="keys">Arrows or WASD to walk · Space or J to strike · 1 or 2 to borrow at a stall</p>
     </div>
     <template id="heart">
       <svg viewBox="0 0 9 8" shape-rendering="crispEdges" aria-hidden="true">

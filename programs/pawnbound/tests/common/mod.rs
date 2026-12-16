@@ -442,6 +442,19 @@ impl World {
     }
 
     /// Sent by a stranger, like `begin`.
+    pub fn borrow(&mut self, run: Pubkey, who: &Keypair, amount: u64) -> Result<(), String> {
+        let borrow = instruction(
+            accounts::Borrow {
+                wallet: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::Borrow { amount },
+        );
+        self.send_to(Ephemeral, borrow, &[who])
+    }
+
     pub fn tick(&mut self, run: Pubkey) -> Result<(), String> {
         let monsters = monsters_address(&run);
         let mut tick = instruction(accounts::TickRun { run, monsters }, ix::TickRun {});

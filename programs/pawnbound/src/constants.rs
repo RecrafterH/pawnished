@@ -86,6 +86,9 @@ pub const CALM_TICKS: u32 = 12;
 /// The most monsters a map can hold.
 pub const MAX_MONSTERS: usize = 32;
 
+/// The most stalls the Usurer can have on a map.
+pub const MAX_STALLS: usize = 4;
+
 /// Health is counted in tenths of a heart. Every hero has five hearts.
 #[constant]
 pub const PLAYER_HEALTH: u16 = 50;
@@ -110,11 +113,29 @@ pub const SLIME_REACH: u8 = 2;
 #[constant]
 pub const SLIME_WINDUP_TICKS: u8 = 2;
 
-/// A dead slime pays this share of the purse.
+/// A dead slime pays this share of its killer's stake: their purse and
+/// whatever they have borrowed.
 #[constant]
 pub const SLIME_DROP_PERCENT: u64 = 8;
 
-/// A hero who falls keeps this share of the purse and nothing they won.
+/// The Usurer lends up to this many purses, once per run.
+#[constant]
+pub const LOAN_PURSES: u64 = 2;
+
+/// His fee, kept back from the loan as he hands it over.
+#[constant]
+pub const LOAN_FEE_PERCENT: u64 = 5;
+
+/// Of that fee, this share is burned. The rest goes to the vault.
+#[constant]
+pub const LOAN_FEE_BURN_PERCENT: u64 = 50;
+
+/// A debt grows by 0.2% of the loan every second, counted in hundredths of
+/// a percent.
+#[constant]
+pub const INTEREST_BPS_PER_SECOND: u64 = 20;
+
+/// A hero who falls keeps at most this share of the purse and nothing they won.
 #[constant]
 pub const KEPT_ON_DEATH_PERCENT: u64 = 80;
 

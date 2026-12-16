@@ -1,4 +1,4 @@
-import type { Session } from "./chain/session";
+import type { Offer, Session } from "./chain/session";
 import { H_E_L_L_E_R as HELLER, PLAYER_HEALTH } from "./generated";
 
 /** Health comes in tenths of a heart. */
@@ -11,13 +11,32 @@ const coins = (units: bigint) => String(Math.round((Number(units) / Number(HELLE
 
 /** How the last run ended, in coins. */
 function verdict(session: Session): string {
-  const home = session.broughtHome;
-  const purse = session.run?.purse;
-  if (home === undefined || purse === undefined) return "";
-  // Only a hero who fell comes back with less than they staked.
-  return home >= purse
-    ? `You brought home ${coins(home)} HELLER.`
-    : `You fell. ${coins(home)} of your ${coins(purse)} HELLER came back.`;
+  const { broughtHome: home, loanCost, run, player } = session;
+  if (home === undefined || !run) return "";
+  if (session.health() > 0) {
+    const loan = loanCost === undefined ? "" : ` The loan cost you ${coins(loanCost)}.`;
+    return `You brought home ${coins(home)} HELLER.${loan}`;
+  }
+  const usurer = player && player.borrowed > 0n ? " The Usurer was paid first." : "";
+  return `You fell. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}`;
+}
+
+/** What the Usurer says to a hero at his stall who is not offered a loan. */
+function noLoan(session: Session): string {
+  const debt = session.debt();
+  if (debt > 0n) return `You owe me ${coins(debt)} HELLER. I collect when you leave.`;
+  return session.health() > 0 ? "My book is closed for this run." : "";
+}
+
+/** One loan as a button: what it is, and under it what it means in coins. */
+function offerButton(offer: Offer, key: number): HTMLButtonElement {
+  const button = document.createElement("button");
+  const terms = document.createElement("small");
+  terms.textContent =
+    `${coins(offer.paid)} in hand · owe about ${coins(offer.owedAtGate)} at the gate · ` +
+    `slimes pay ${coins(offer.dropWithLoan)}, not ${coins(offer.drop)}`;
+  button.append(`${key} · Borrow ${coins(offer.amount)}`, terms);
+  return button;
 }
 
 /** Sets text only when it changed, so the page is not laid out every frame. */
@@ -39,6 +58,9 @@ export function showHud(session: Session, onEnter: () => void): void {
     element("pocket"),
     element("status"),
   ];
+  const [debt, owed, bar] = [element("debt"), element("owed"), element("debt-bar")];
+  const [pact, line, loans] = [element("pact"), element("pact-line"), element("loans")];
+  let offered = "";
   const heart = element<HTMLTemplateElement>("heart").content;
   for (let i = 0; i < HEARTS; i++) hearts.append(heart.cloneNode(true));
   let shown = -1;
@@ -47,6 +69,32 @@ export function showHud(session: Session, onEnter: () => void): void {
     onEnter();
     void session.enter();
   });
+  // A loan is signed with its number key or a click.
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    const offer = repeat ? undefined : session.offers()[Number(key) - 1];
+    if (offer) session.borrow(offer.amount);
+  });
+
+  /** The Usurer's panel, while the hero stands at his stall. */
+  const deal = () => {
+    const offers = session.offers();
+    const words = offers.length > 0 ? "Short of coin? Sign here." : noLoan(session);
+    pact.hidden = !session.atStall() || words === "";
+    if (pact.hidden) return;
+    write(line, words);
+    // The buttons are only made anew when the loans on offer change, not as their interest ticks.
+    const now = offers.map((offer) => offer.amount).join();
+    if (now !== offered) {
+      offered = now;
+      loans.replaceChildren(
+        ...offers.map((offer, i) => {
+          const button = offerButton(offer, i + 1);
+          button.addEventListener("click", () => session.borrow(offer.amount));
+          return button;
+        }),
+      );
+    }
+  };
 
   const draw = () => {
     // The run stays on screen while it is brought home, so the last blow can be seen.
@@ -67,9 +115,17 @@ export function showHud(session: Session, onEnter: () => void): void {
         const seconds = Math.ceil(session.secondsLeft());
         write(time, `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
       }
-      // What the hero carries: the purse they staked and what they have won.
-      write(purse, coins((session.run?.purse ?? 0n) + (session.player?.heller ?? 0n)));
+      write(purse, coins(session.carried()));
+      const owes = session.debt();
+      debt.hidden = owes === 0n;
+      if (owes > 0n) {
+        write(owed, `owes ${coins(owes)}`);
+        const share = Math.min(1, Number(owes) / Number(session.carried()));
+        bar.style.width = `${Math.round(share * 100)}%`;
+      }
+      deal();
     } else {
+      pact.hidden = true;
       const over = session.stage === "over";
       enter.hidden = session.stage !== "idle" && !over;
       write(enter, over ? "Go down again" : "Enter the Old Mint");

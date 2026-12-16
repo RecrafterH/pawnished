@@ -1,9 +1,9 @@
 //! The dungeon floors. Each one is a text file that the compiler reads and
-//! checks: `#` is wall, `.` is floor, a digit is that seat's spawn and `s` is
-//! where a slime waits.
+//! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is
+//! where a slime waits and `u` is the floor in front of a stall of the Usurer.
 
 use crate::{
-    constants::{MAX_MONSTERS, MAX_SEATS},
+    constants::{MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
     state::RoomSize,
 };
 
@@ -15,6 +15,8 @@ pub struct Map {
     spawns: [(u8, u8); MAX_SEATS],
     slimes: [(u8, u8); MAX_MONSTERS],
     slime_count: usize,
+    stalls: [(u8, u8); MAX_STALLS],
+    stall_count: usize,
 }
 
 static DUEL: Map = Map::parse(include_bytes!("../maps/old_mint_duel.txt"), 2);
@@ -45,6 +47,18 @@ impl Map {
         &self.slimes[..self.slime_count]
     }
 
+    /// The floor in front of each of the Usurer's stalls.
+    pub fn stalls(&self) -> &[(u8, u8)] {
+        &self.stalls[..self.stall_count]
+    }
+
+    /// Whether a tile is in front of a stall, or right next to that tile.
+    pub fn at_stall(&self, x: u8, y: u8) -> bool {
+        self.stalls()
+            .iter()
+            .any(|&(sx, sy)| x.abs_diff(sx) + y.abs_diff(sy) <= 1)
+    }
+
     /// Runs in the compiler only, so a broken map file fails the build.
     const fn parse(tiles: &'static [u8], seats: usize) -> Map {
         let mut width = 0;
@@ -59,6 +73,8 @@ impl Map {
         let mut found = 0;
         let mut slimes = [(0, 0); MAX_MONSTERS];
         let mut slime_count = 0;
+        let mut stalls = [(0, 0); MAX_STALLS];
+        let mut stall_count = 0;
         let mut i = 0;
         while i < tiles.len() {
             let (x, y) = (i % (width + 1), i / (width + 1));
@@ -72,6 +88,11 @@ impl Map {
                     assert!(slime_count < MAX_MONSTERS, "too many monsters");
                     slimes[slime_count] = (x as u8, y as u8);
                     slime_count += 1;
+                }
+                b'u' => {
+                    assert!(stall_count < MAX_STALLS, "too many stalls");
+                    stalls[stall_count] = (x as u8, y as u8);
+                    stall_count += 1;
                 }
                 digit @ b'1'..=b'8' => {
                     let seat = (digit - b'1') as usize;
@@ -92,6 +113,8 @@ impl Map {
             spawns,
             slimes,
             slime_count,
+            stalls,
+            stall_count,
         }
     }
 }

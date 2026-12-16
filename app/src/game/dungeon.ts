@@ -17,6 +17,7 @@ const MAPS: Record<RoomSize, string> = {
 };
 /** Markers that are drawn. The rest say where things happen, which the game does not have yet. */
 const STANDING = new Set(["prop", "landmark", "sign", "wall_decor"]);
+const STALL = "landmark:usurer_stall";
 const GATE = {
   key: "gate",
   file: "gates/old_mint_north.png",
@@ -82,6 +83,8 @@ function pictureOf({ name, width }: Marker): string {
 export class Dungeon {
   readonly width: number;
   readonly height: number;
+  /** The top left corner of each of the Usurer's stalls, in pixels. */
+  readonly stalls: { x: number; y: number }[];
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly things: Phaser.GameObjects.GameObject[] = [];
   private readonly flickers: Flicker[] = [];
@@ -131,6 +134,7 @@ export class Dungeon {
   ) {
     this.width = drawn.width * TILE;
     this.height = drawn.height * TILE;
+    this.stalls = markers.filter((m) => m.name === STALL).map(({ x, y }) => ({ x, y }));
 
     const map = (this.map = scene.make.tilemap({
       tileWidth: TILE,

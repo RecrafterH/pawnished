@@ -52,6 +52,7 @@ import {
 import {
   getAttackInstruction,
   getBeginRunInstruction,
+  getBorrowInstruction,
   getClaimHellerInstructionAsync,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
@@ -67,6 +68,7 @@ import {
   getTickRunInstruction,
   parseAttackInstruction,
   parseBeginRunInstruction,
+  parseBorrowInstruction,
   parseClaimHellerInstruction,
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
@@ -82,6 +84,7 @@ import {
   parseTickRunInstruction,
   type AttackInput,
   type BeginRunInput,
+  type BorrowInput,
   type ClaimHellerAsyncInput,
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
@@ -92,6 +95,7 @@ import {
   type OpenBankAsyncInput,
   type ParsedAttackInstruction,
   type ParsedBeginRunInstruction,
+  type ParsedBorrowInstruction,
   type ParsedClaimHellerInstruction,
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
@@ -197,6 +201,7 @@ export function identifyPawnboundAccount(
 export enum PawnboundInstruction {
   Attack,
   BeginRun,
+  Borrow,
   ClaimHeller,
   ClosePlayer,
   CreateRun,
@@ -237,6 +242,17 @@ export function identifyPawnboundInstruction(
     )
   ) {
     return PawnboundInstruction.BeginRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([228, 253, 131, 202, 207, 116, 89, 18]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.Borrow;
   }
   if (
     containsBytes(
@@ -390,6 +406,7 @@ export type ParsedPawnboundInstruction<
 > =
   | ({ instructionType: PawnboundInstruction.Attack } & ParsedAttackInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.BeginRun } & ParsedBeginRunInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.Borrow } & ParsedBorrowInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ClaimHeller } & ParsedClaimHellerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ClosePlayer } & ParsedClosePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.CreateRun } & ParsedCreateRunInstruction<TProgram>)
@@ -427,6 +444,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
       return {
         instructionType: PawnboundInstruction.BeginRun,
         ...parseBeginRunInstruction(instruction),
+      };
+    }
+    case PawnboundInstruction.Borrow: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.Borrow,
+        ...parseBorrowInstruction(instruction),
       };
     }
     case PawnboundInstruction.ClaimHeller: {
@@ -554,6 +578,10 @@ export type PawnboundPluginInstructions = {
     input: BeginRunInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getBeginRunInstruction> & SelfPlanAndSendFunctions;
+  borrow: (
+    input: BorrowInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getBorrowInstruction> & SelfPlanAndSendFunctions;
   claimHeller: (
     input: MakeOptional<ClaimHellerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -658,6 +686,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getBeginRunInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          borrow: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getBorrowInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

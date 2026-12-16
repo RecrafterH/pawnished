@@ -70,6 +70,10 @@ export type PlayerState = {
   nextActionSlot: bigint;
   /** HELLER won in this run so far. */
   heller: bigint;
+  /** What the Usurer lent, fee included. Zero means no loan. */
+  borrowed: bigint;
+  /** The rollup slot of the loan. Its interest runs from here. */
+  borrowedAtSlot: bigint;
   bump: number;
 };
 
@@ -88,6 +92,10 @@ export type PlayerStateArgs = {
   nextActionSlot: number | bigint;
   /** HELLER won in this run so far. */
   heller: number | bigint;
+  /** What the Usurer lent, fee included. Zero means no loan. */
+  borrowed: number | bigint;
+  /** The rollup slot of the loan. Its interest runs from here. */
+  borrowedAtSlot: number | bigint;
   bump: number;
 };
 
@@ -106,6 +114,8 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["lastAction", getU32Encoder()],
       ["nextActionSlot", getU64Encoder()],
       ["heller", getU64Encoder()],
+      ["borrowed", getU64Encoder()],
+      ["borrowedAtSlot", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -126,6 +136,8 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["lastAction", getU32Decoder()],
     ["nextActionSlot", getU64Decoder()],
     ["heller", getU64Decoder()],
+    ["borrowed", getU64Decoder()],
+    ["borrowedAtSlot", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -194,5 +206,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 129;
+  return 145;
 }

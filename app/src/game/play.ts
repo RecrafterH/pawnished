@@ -4,6 +4,7 @@ import { Direction, RoomSize, SLOTS_PER_SECOND, STEP_SLOTS, TICK_SLOTS } from ".
 import { animateActors, HeroActor, loadActors, SlimeActor, type SlimeEvent } from "./actors";
 import { Dungeon, TILE } from "./dungeon";
 import { ahead } from "./floor";
+import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -12,17 +13,30 @@ const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const NATIVE_HEIGHT = 270;
 const MUSIC = { key: "music_old_mint_loop", volume: 0.35, fadeMs: 1500 };
 
+/**
+ * Four takes of a boot on stone. A step on every tile would be a drum roll,
+ * so they are spaced out, and no two in a row sound the same.
+ */
+const STEPS = {
+  takes: ["footstep_1", "footstep_2", "footstep_3", "footstep_4"],
+  everyMs: 240,
+  detune: 68,
+  volume: { from: 0.84, to: 1.19 },
+};
+
 const SOUNDS = [
-  "footstep",
+  ...STEPS.takes,
   "swing_sword",
   "sword_hit",
-  "monster_hit",
+  "hero_hit",
   "monster_death",
   "death",
   "windup_pounce",
   "coin_pickup",
   "extraction",
   "ui_confirm",
+  "usurer_whisper",
+  "pact_signed",
   MUSIC.key,
 ];
 /** One-shot effects: a row of square frames each. */
@@ -56,6 +70,11 @@ export class Play extends Phaser.Scene {
   private dungeon?: Dungeon;
   private hero?: HeroActor;
   private slimes: SlimeActor[] = [];
+  private usurers: Usurer[] = [];
+  private atStall = false;
+  private borrowed = 0n;
+  private stepAt = 0;
+  private take = 0;
   private walk: { direction: Direction; keys: Phaser.Input.Keyboard.Key[] }[] = [];
   private strike: Phaser.Input.Keyboard.Key[] = [];
   private music?: Phaser.Sound.BaseSound;
@@ -68,6 +87,7 @@ export class Play extends Phaser.Scene {
 
   preload(): void {
     loadActors(this.load);
+    loadUsurer(this.load);
     for (const [key, { file, size }] of Object.entries(EFFECTS)) {
       this.load.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
     }
@@ -76,6 +96,7 @@ export class Play extends Phaser.Scene {
 
   create(): void {
     animateActors(this.anims);
+    animateUsurer(this.anims);
     for (const [key, { ms }] of Object.entries(EFFECTS)) {
       this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), duration: ms });
     }
@@ -116,10 +137,11 @@ export class Play extends Phaser.Scene {
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
       this.hero!.hurt();
-      this.sound.play(health > 0 ? "monster_hit" : "death");
+      this.sound.play(health > 0 ? "hero_hit" : "death");
       if (health === 0) this.hero!.fall();
     }
     this.health = health;
+    this.deal();
 
     session.monsters?.list.forEach((monster, index) => {
       const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
@@ -145,11 +167,14 @@ export class Play extends Phaser.Scene {
     this.clear();
     this.dungeon?.destroy();
     this.dungeon = undefined;
+    this.usurers.forEach((usurer) => usurer.destroy());
+    this.usurers = [];
     Dungeon.load(this, room).then(
       (dungeon) => {
         // The room may have changed again while this one was loading.
         if (this.room !== room) return dungeon.destroy();
         this.dungeon = dungeon;
+        this.usurers = dungeon.stalls.map((stall) => new Usurer(this, stall));
         this.cameras.main.setBounds(0, 0, dungeon.width, dungeon.height);
       },
       (error) => console.error(error),
@@ -161,6 +186,8 @@ export class Play extends Phaser.Scene {
     const { hero } = this.session;
     this.hero = new HeroActor(this, hero.x, hero.y);
     this.health = this.session.health();
+    // A loan from before the page was reloaded is not signed again.
+    this.borrowed = this.session.player?.borrowed ?? 0n;
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
     this.cameras.main.centerOn(this.hero.sprite.x, this.hero.sprite.y);
 
@@ -168,6 +195,23 @@ export class Play extends Phaser.Scene {
     this.tweens.killTweensOf(this.music);
     this.music.play({ volume: 0 });
     this.tweens.add({ targets: this.music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
+  }
+
+  /** The Usurer leans in when the hero comes to a stall, and a signed loan is heard and seen. */
+  private deal(): void {
+    const { session } = this;
+    const atStall = session.atStall();
+    if (atStall !== this.atStall) {
+      this.atStall = atStall;
+      this.usurers.forEach((usurer) => usurer.offer(atStall));
+      if (atStall && session.offers().length > 0) this.sound.play("usurer_whisper");
+    }
+    const borrowed = session.player?.borrowed ?? 0n;
+    if (borrowed > this.borrowed) {
+      this.sound.play("pact_signed");
+      this.effect("coins", session.hero.x, session.hero.y);
+    }
+    this.borrowed = borrowed;
   }
 
   /** Takes the figures of the last run off the map. */
@@ -203,10 +247,18 @@ export class Play extends Phaser.Scene {
       }
     }
     const direction = this.heldDirection();
-    if (direction !== undefined && session.step(direction)) {
-      // The same click on every tile grates, so each step is quiet and pitched a little differently.
-      this.sound.play("footstep", { volume: 0.25, detune: Phaser.Math.Between(-200, 200) });
-    }
+    if (direction !== undefined && session.step(direction)) this.footstep();
+  }
+
+  private footstep(): void {
+    if (this.time.now < this.stepAt) return;
+    this.stepAt = this.time.now + STEPS.everyMs;
+    // Any take but the last one.
+    this.take = (this.take + Phaser.Math.Between(1, STEPS.takes.length - 1)) % STEPS.takes.length;
+    this.sound.play(STEPS.takes[this.take], {
+      detune: Phaser.Math.Between(-STEPS.detune, STEPS.detune),
+      volume: Phaser.Math.FloatBetween(STEPS.volume.from, STEPS.volume.to),
+    });
   }
 
   /** The direction key pressed last among those held down. */

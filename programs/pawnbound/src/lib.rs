@@ -5,7 +5,8 @@
 //! where every player puts the room's purse into the run's escrow.
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
 //! `begin_run` starts the clock and the game is played: players send
-//! `move_player` and `attack`, and `tick_run` moves the monsters. When it is
+//! `move_player` and `attack`, `tick_run` moves the monsters, and `borrow`
+//! takes a loan from the Usurer that makes kills pay more. When it is
 //! over, `settle_run` and `settle_player` send everything back to Solana,
 //! where `close_player` pays each player out of the escrow and cleans up.
 
@@ -87,13 +88,19 @@ pub mod pawnbound {
         instructions::move_player::handle_move_player(ctx, direction, number)
     }
 
-    /// Hits the monster on the next tile. A kill pays HELLER.
+    /// Hits the monster on the next tile. A kill pays a share of the
+    /// player's stake: the purse and what they borrowed.
     pub fn attack<'info>(
         ctx: Context<'info, Attack<'info>>,
         direction: Direction,
         number: u32,
     ) -> Result<()> {
         instructions::attack::handle_attack(ctx, direction, number)
+    }
+
+    /// Borrows from the Usurer at one of his stalls, once per run.
+    pub fn borrow(ctx: Context<Borrow>, amount: u64) -> Result<()> {
+        instructions::borrow::handle_borrow(ctx, amount)
     }
 
     /// Lets the monsters act for the time that has passed.
@@ -111,8 +118,9 @@ pub mod pawnbound {
         instructions::settle_player::handle_settle_player(ctx)
     }
 
-    /// Back on Solana: pays a player out and closes their account, and with
-    /// the last one the run itself. The rent returns to whoever paid it.
+    /// Back on Solana: pays a player out, less what they owe the Usurer, and
+    /// closes their account, and with the last one the run itself. The rent
+    /// returns to whoever paid it.
     pub fn close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         instructions::close_player::handle_close_player(ctx)
     }

@@ -26,6 +26,15 @@ impl RoomSize {
             RoomSize::Squad | RoomSize::Full => 300 * SLOTS_PER_SECOND,
         }
     }
+
+    /// How far into a run the gate opens. Larger rooms open sooner, so more
+    /// of their players get out.
+    pub fn gate_slots(self) -> u64 {
+        match self {
+            RoomSize::Solo | RoomSize::Duel => self.run_slots() * 40 / 100,
+            RoomSize::Squad | RoomSize::Full => self.run_slots() * 30 / 100,
+        }
+    }
 }
 
 /// Where a run is played. Whoever runs the rollup signs the final state, so
@@ -201,38 +210,74 @@ impl Run {
         self.phase == Phase::Running && slot < self.ends_at_slot
     }
 
-    /// What one dead slime pays.
-    pub fn slime_drop(&self) -> u64 {
-        self.purse * SLIME_DROP_PERCENT / 100
+    /// The most the Usurer lends a player of this run.
+    pub fn loan_limit(&self) -> u64 {
+        LOAN_PURSES * self.purse
     }
 
-    /// The most this run's monsters can pay. The vault puts it into the
-    /// run's escrow when the lobby closes, so a run never promises HELLER
-    /// that another one has already paid out.
+    /// What one dead slime pays a killer who has borrowed this much.
+    pub fn slime_drop(&self, borrowed: u64) -> u64 {
+        (self.purse + borrowed) * SLIME_DROP_PERCENT / 100
+    }
+
+    /// The most this run's monsters can pay: every kill made by a player
+    /// with the largest loan. The vault puts it into the run's escrow when
+    /// the lobby closes, so a run never promises HELLER that another one has
+    /// already paid out. A loan itself needs no HELLER: what a player takes
+    /// home never exceeds their purse and what their kills paid.
     pub fn drop_budget(&self) -> u64 {
-        Map::of(self.room).slimes().len() as u64 * self.slime_drop()
+        Map::of(self.room).slimes().len() as u64 * self.slime_drop(self.loan_limit())
     }
 
     /// What a player gets from the escrow once the run is over, and how much
-    /// of what they lost is burned. `won` is what their kills paid.
-    pub fn payout(&self, won: u64, dead: bool) -> (u64, u64) {
+    /// is burned. The Usurer is paid first, out of what the hero carried.
+    pub fn payout(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
         // Called off before it began: everyone gets their purse back.
         if self.ends_at_slot == 0 {
             return (self.purse, 0);
         }
-        if !dead {
-            return (self.purse + won, 0);
+        let fee = player.loan_fee();
+        let fee_burned = fee * LOAN_FEE_BURN_PERCENT / 100;
+        let carried = self.purse + player.heller + player.borrowed - fee;
+
+        let fell_at = monsters.fell_at[player.seat as usize];
+        if fell_at == 0 {
+            // Alive when time was up.
+            let debt = self.debt(player, self.ends_at_slot);
+            return (carried.saturating_sub(debt), fee_burned);
         }
-        let kept = self.purse * KEPT_ON_DEATH_PERCENT / 100;
-        let lost = self.purse - kept + won;
-        (kept, lost * DEATH_BURN_PERCENT / 100)
+        // A debt stops growing when the hero falls.
+        let debt = self.debt(player, self.slot_of_tick(fell_at));
+        let left = carried.saturating_sub(debt);
+        let kept = left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100);
+        (kept, fee_burned + (left - kept) * DEATH_BURN_PERCENT / 100)
+    }
+
+    /// The rollup slot at which the gate opens. The Usurer lends until
+    /// then, and until then a debt gathers interest.
+    pub fn gate_opens_at_slot(&self) -> u64 {
+        self.began_at_slot() + self.room.gate_slots()
+    }
+
+    /// What a player owes at `slot`.
+    pub fn debt(&self, player: &PlayerState, slot: u64) -> u64 {
+        player.debt_at(slot.min(self.gate_opens_at_slot()))
+    }
+
+    /// The rollup slot at which the run began.
+    fn began_at_slot(&self) -> u64 {
+        self.ends_at_slot - self.room.run_slots()
+    }
+
+    /// The rollup slot by which this many ticks were due.
+    fn slot_of_tick(&self, ticks: u32) -> u64 {
+        self.began_at_slot() + ticks as u64 * TICK_SLOTS
     }
 
     /// How many monster ticks a running run has seen by `slot`. The count
     /// stops when time is up.
     pub fn ticks_at(&self, slot: u64) -> u32 {
-        let began = self.ends_at_slot - self.room.run_slots();
-        ((slot.min(self.ends_at_slot) - began) / TICK_SLOTS) as u32
+        ((slot.min(self.ends_at_slot) - self.began_at_slot()) / TICK_SLOTS) as u32
     }
 }
 
@@ -254,6 +299,10 @@ pub struct PlayerState {
     pub next_action_slot: u64,
     /// HELLER won in this run so far.
     pub heller: u64,
+    /// What the Usurer lent, fee included. Zero means no loan.
+    pub borrowed: u64,
+    /// The rollup slot of the loan. Its interest runs from here.
+    pub borrowed_at_slot: u64,
     pub bump: u8,
 }
 
@@ -277,6 +326,8 @@ impl PlayerState {
             last_action: 0,
             next_action_slot: 0,
             heller: 0,
+            borrowed: 0,
+            borrowed_at_slot: 0,
             bump,
         }
     }
@@ -313,6 +364,29 @@ impl PlayerState {
         self.last_action = number;
         self.next_action_slot = self.next_action_slot.max(slot) + cost;
         Ok(())
+    }
+
+    /// Takes the one loan of a run. From now on the hero's kills pay as if
+    /// the loan were part of the purse, and the debt grows.
+    pub fn borrow(&mut self, limit: u64, amount: u64, slot: u64) -> Result<()> {
+        require!(self.borrowed == 0, PawnError::InDebt);
+        require!(amount > 0 && amount <= limit, PawnError::BadLoan);
+        self.borrowed = amount;
+        self.borrowed_at_slot = slot;
+        Ok(())
+    }
+
+    /// What the Usurer kept back from the loan.
+    pub fn loan_fee(&self) -> u64 {
+        self.borrowed * LOAN_FEE_PERCENT / 100
+    }
+
+    /// The loan and the interest it has gathered by `slot`.
+    pub fn debt_at(&self, slot: u64) -> u64 {
+        let slots = slot.saturating_sub(self.borrowed_at_slot);
+        let interest =
+            self.borrowed * slots * INTEREST_BPS_PER_SECOND / (10_000 * SLOTS_PER_SECOND);
+        self.borrowed + interest
     }
 
     /// Walks one tile. Walls and monsters are in the way, other players are not.

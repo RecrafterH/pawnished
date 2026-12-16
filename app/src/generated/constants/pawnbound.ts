@@ -30,7 +30,15 @@ export const H_E_L_L_E_R: bigint = 1000000n;
 
 export const HELLER_DECIMALS: number = 6;
 
+export const INTEREST_BPS_PER_SECOND: bigint = 20n;
+
 export const KEPT_ON_DEATH_PERCENT: bigint = 80n;
+
+export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
+
+export const LOAN_FEE_PERCENT: bigint = 5n;
+
+export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 

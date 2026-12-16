@@ -4,15 +4,16 @@ use {
     common::*,
     pawnbound::{
         accounts, instruction as ix, DEATH_BURN_PERCENT, FAUCET_FLOOR, FAUCET_HELLER, HELLER,
-        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, SLIME_DROP_PERCENT, START_SECONDS,
+        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, SLIME_DROP_PERCENT, START_SECONDS,
     },
 };
 
 const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 
-/// What the vault lends a run on a map: every slime's drop.
+/// What the vault lends a run on a map: every slime's drop, as large as
+/// the biggest loan can make it.
 fn budget(room: RoomSize) -> u64 {
-    Map::of(room).slimes().len() as u64 * DROP
+    Map::of(room).slimes().len() as u64 * DROP * (1 + LOAN_PURSES)
 }
 
 #[test]

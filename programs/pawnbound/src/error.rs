@@ -42,4 +42,12 @@ pub enum PawnError {
     FaucetEmpty,
     #[msg("The vault cannot cover what this run's monsters would pay")]
     VaultShort,
+    #[msg("The Usurer only deals at his stall")]
+    NoStall,
+    #[msg("The Usurer stops lending when the gate opens")]
+    StallClosed,
+    #[msg("One loan per run")]
+    InDebt,
+    #[msg("A loan is more than nothing and at most twice the purse")]
+    BadLoan,
 }
