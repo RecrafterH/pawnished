@@ -15,7 +15,7 @@ use {
         pda::{DELEGATE_BUFFER_TAG, DELEGATION_METADATA_TAG, DELEGATION_RECORD_TAG},
     },
     magicsvm::MagicSVM,
-    pawnbound::{accounts, instruction as ix, CALM_TICKS},
+    pawnbound::{accounts, instruction as ix, CALM_TICKS, SLIME_SIGHT},
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
     std::collections::{HashMap, VecDeque},
@@ -437,12 +437,15 @@ pub fn humans<const N: usize>() -> [Keypair; N] {
     std::array::from_fn(|_| Keypair::new())
 }
 
-/// One hero alone on the duel map. They spawn on (11, 4); the nearest slime,
-/// the first in the list, waits on (5, 5).
+/// The slime that waits beside the first spawn of the squad map, on (6, 5).
+pub const NEAR: usize = 2;
+
+/// One hero alone on the squad map. They spawn on (8, 4) with `NEAR` three
+/// steps away; every other slime is too far off to notice them there.
 pub fn alone() -> (World, Keypair, Pubkey) {
     let mut w = World::new();
     let host = Keypair::new();
-    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+    let run = w.play(RoomSize::Squad, &[host.insecure_clone()]);
     (w, host, run)
 }
 
@@ -514,15 +517,35 @@ pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
     assert_eq!(position(w, run, who), target);
 }
 
-/// The hero stands on (8, 4) and the calm is over: the slime has hopped from
-/// (5, 5) to (8, 5), right below them, and is about to wind up.
+/// The hero stands on (9, 4) and the calm is over: the slime has hopped from
+/// (6, 5) to (9, 5), right below them, and is about to wind up.
 pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (8, 4));
+    walk_to(&mut w, run, &host, (9, 4));
     w.catch_up(run);
     w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
-    assert_eq!(slime(&w, run, 0), (8, 5));
+    assert_eq!(slime(&w, run, NEAR), (9, 5));
     (w, host, run)
+}
+
+/// Walks to the nearest tile that no slime can see from where it is now.
+pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
+    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let monsters = w.monsters(run);
+    let (x, y) = position(w, run, who);
+    let unseen = |&(tx, ty): &(u8, u8)| {
+        let alive = monsters.list.iter().filter(|m| m.health > 0);
+        !map.is_wall(tx, ty)
+            && alive
+                .map(|m| m.x.abs_diff(tx) + m.y.abs_diff(ty))
+                .all(|gap| gap > SLIME_SIGHT)
+    };
+    let target = (0..=u8::MAX)
+        .flat_map(|ty| (0..=u8::MAX).map(move |tx| (tx, ty)))
+        .filter(unseen)
+        .min_by_key(|&(tx, ty)| x.abs_diff(tx) as u16 + y.abs_diff(ty) as u16)
+        .unwrap();
+    walk_to(w, run, who, target);
 }
 
 /// Goes after one slime, swinging whenever it is in reach, until it is dead.

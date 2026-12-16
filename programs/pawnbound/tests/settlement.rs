@@ -3,7 +3,9 @@ mod common;
 use {
     common::*,
     ephemeral_rollups_sdk::consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
-    pawnbound::{accounts, instruction as ix, SLIME_DROP_PERCENT, START_SECONDS},
+    pawnbound::{
+        accounts, instruction as ix, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, START_SECONDS,
+    },
     Direction::{Down, Right},
 };
 
@@ -32,6 +34,9 @@ fn a_run_goes_back_to_solana_when_time_is_up() {
     let monsters = monsters_address(&run);
     let players = [&host, &guest].map(|p| player_address(&run, &p.pubkey()));
     w.step(run, &host, Right, 1).unwrap();
+    // A slime waits beside every spawn. The run only lasts if someone gets
+    // out of its sight.
+    retreat(&mut w, run, &guest);
 
     let ends = w.read::<Run>(Ephemeral, &run).ends_at_slot;
     w.catch_up(run);
@@ -53,7 +58,7 @@ fn a_run_goes_back_to_solana_when_time_is_up() {
     }
     assert!(players.iter().all(|p| is_ours(&w, p)));
     let home: PlayerState = w.read(Base, &players[0]);
-    assert_eq!((home.x, home.y, home.last_action), (12, 4, 1));
+    assert_eq!((home.x, home.y, home.last_action), (7, 4, 1));
 }
 
 #[test]
@@ -66,11 +71,13 @@ fn the_last_ticks_are_played_before_a_run_ends() {
     // needs tick_run first, and nothing is written until it is level.
     fails_with(w.settle(run), "TicksBehind");
     assert_eq!(w.monsters(run).ticks, 0);
-    while w.monsters(run).ticks < 720 - 8 {
+    let total = w.read::<Run>(Ephemeral, &run).ticks_at(ends);
+    while w.monsters(run).ticks < total - MAX_TICKS_PER_CALL {
         w.tick(run).unwrap();
     }
     w.settle(run).unwrap();
-    assert_eq!(w.read::<Monsters>(Base, &monsters_address(&run)).ticks, 720);
+    let home: Monsters = w.read(Base, &monsters_address(&run));
+    assert_eq!(home.ticks, total);
 }
 
 #[test]
@@ -94,7 +101,9 @@ fn one_survivor_keeps_a_run_going() {
         RoomSize::Duel,
         &[host.insecure_clone(), guest.insecure_clone()],
     );
-    walk_to(&mut w, run, &host, (8, 4));
+    // The guest gets out of sight; the host stays beside the slimes at
+    // their spawn.
+    retreat(&mut w, run, &guest);
     while !w.monsters(run).is_dead(0) {
         w.ticks(run, 1);
     }
@@ -231,7 +240,7 @@ fn nothing_closes_before_a_run_has_ended() {
 #[test]
 fn what_a_hero_earned_comes_home_with_them() {
     let (mut w, host, run) = slime_at_their_feet();
-    hunt(&mut w, run, &host, 0);
+    hunt(&mut w, run, &host, NEAR);
     let earned = w.player(run, &host).heller;
     assert_eq!(earned, PURSE * SLIME_DROP_PERCENT / 100);
 
