@@ -1,9 +1,15 @@
+//! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`).
+//! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
+//! `begin_run` starts the clock and the game is played.
+
 pub mod constants;
 pub mod error;
 pub mod instructions;
+pub mod map;
 pub mod state;
 
 use anchor_lang::prelude::*;
+use ephemeral_rollups_sdk::anchor::ephemeral;
 
 pub use constants::*;
 pub use instructions::*;
@@ -11,6 +17,7 @@ pub use state::*;
 
 declare_id!("JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN");
 
+#[ephemeral]
 #[program]
 pub mod pawnbound {
     use super::*;
@@ -20,10 +27,11 @@ pub mod pawnbound {
         ctx: Context<CreateRun>,
         run_id: u64,
         room: RoomSize,
+        region: Region,
         purse: u64,
         hero: Hero,
     ) -> Result<()> {
-        instructions::create_run::handle_create_run(ctx, run_id, room, purse, hero)
+        instructions::create_run::handle_create_run(ctx, run_id, room, region, purse, hero)
     }
 
     /// Takes the first free seat in a lobby.
@@ -36,8 +44,23 @@ pub mod pawnbound {
         instructions::leave_lobby::handle_leave_lobby(ctx)
     }
 
-    /// Closes the lobby and starts the clock. Bots play the empty seats.
+    /// Closes the lobby and moves the run to its rollup. Bots get the empty seats.
     pub fn start_run(ctx: Context<StartRun>) -> Result<()> {
         instructions::start_run::handle_start_run(ctx)
+    }
+
+    /// Moves one player of a closed lobby to the run's rollup.
+    pub fn delegate_player(ctx: Context<DelegatePlayer>) -> Result<()> {
+        instructions::delegate_player::handle_delegate_player(ctx)
+    }
+
+    /// Puts everyone on their spawn and starts the clock. Runs on the rollup.
+    pub fn begin_run<'info>(ctx: Context<'info, BeginRun<'info>>) -> Result<()> {
+        instructions::begin_run::handle_begin_run(ctx)
+    }
+
+    /// Walks one tile. `number` goes up with every step the client sends.
+    pub fn move_player(ctx: Context<MovePlayer>, direction: Direction, number: u32) -> Result<()> {
+        instructions::move_player::handle_move_player(ctx, direction, number)
     }
 }

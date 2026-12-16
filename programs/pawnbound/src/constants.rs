@@ -20,3 +20,17 @@ pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
 /// keep the others waiting.
 #[constant]
 pub const LOBBY_SECONDS: i64 = 30;
+
+/// MagicBlock's rollups make a block every 10 ms. Everything that happens
+/// during a run is timed in rollup slots.
+#[constant]
+pub const SLOTS_PER_SECOND: u64 = 100;
+
+/// Players walk 5 tiles a second.
+#[constant]
+pub const STEP_SLOTS: u64 = SLOTS_PER_SECOND / 5;
+
+/// How much too early a step may arrive, so network jitter doesn't make
+/// walking stutter. It counts against the next step, so nobody gets faster.
+#[constant]
+pub const STEP_GRACE_SLOTS: u64 = STEP_SLOTS / 2;

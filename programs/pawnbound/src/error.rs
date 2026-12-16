@@ -12,4 +12,16 @@ pub enum PawnError {
     NotReady,
     #[msg("The rent goes back to whoever paid it")]
     WrongRentPayer,
+    #[msg("This run is not waiting to begin")]
+    NotStarting,
+    #[msg("Pass every player of this run, in seat order")]
+    WrongPlayers,
+    #[msg("This run is not being played right now")]
+    NotRunning,
+    #[msg("This step was sent before one that already counted")]
+    OldStep,
+    #[msg("Too soon after the last step")]
+    TooSoon,
+    #[msg("There is a wall in the way")]
+    Blocked,
 }

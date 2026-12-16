@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError};
+use crate::{constants::*, error::PawnError, map::Map};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum RoomSize {
@@ -20,11 +20,38 @@ impl RoomSize {
         }
     }
 
-    pub fn run_seconds(self) -> i64 {
+    pub fn run_slots(self) -> u64 {
         match self {
-            RoomSize::Solo | RoomSize::Duel => 180,
-            RoomSize::Squad | RoomSize::Full => 300,
+            RoomSize::Solo | RoomSize::Duel => 180 * SLOTS_PER_SECOND,
+            RoomSize::Squad | RoomSize::Full => 300 * SLOTS_PER_SECOND,
         }
+    }
+}
+
+/// Where a run is played. Whoever runs the rollup signs the final state, so
+/// only MagicBlock's own validators are allowed, never one named by a client.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Region {
+    Asia,
+    Europe,
+    America,
+}
+
+impl Region {
+    #[cfg(not(feature = "localnet"))]
+    pub fn validator(self) -> Pubkey {
+        match self {
+            Region::Asia => pubkey!("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57"),
+            Region::Europe => pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e"),
+            Region::America => pubkey!("MUS3hc9TCw4cGC12vHNoYcCGzJG1txjgQLZWVoeNHNd"),
+        }
+    }
+
+    /// The key of the local validator is public, so it must never be allowed
+    /// in a build that gets deployed.
+    #[cfg(feature = "localnet")]
+    pub fn validator(self) -> Pubkey {
+        pubkey!("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev")
     }
 }
 
@@ -43,7 +70,17 @@ pub enum Hero {
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum Phase {
     Lobby,
+    /// The lobby is closed and the players are moving to the rollup.
+    Starting,
     Running,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Direction {
+    Up,
+    Right,
+    Down,
+    Left,
 }
 
 /// One descent into the dungeon: first a lobby, then the run itself.
@@ -59,14 +96,15 @@ pub struct Run {
     /// Gets the rent back.
     pub rent_payer: Pubkey,
     pub room: RoomSize,
+    pub region: Region,
     pub purse: u64,
     pub phase: Phase,
-    /// The wallet in each seat. The default key means empty, and once the run
-    /// has started, an empty seat belongs to a bot.
+    /// The wallet in each seat. The default key means empty, and once the
+    /// lobby is closed, an empty seat belongs to a bot.
     pub seats: [Pubkey; MAX_SEATS],
     pub opened_at: i64,
-    /// Zero until the run starts.
-    pub ends_at: i64,
+    /// The rollup slot at which time is up. Zero until the run begins.
+    pub ends_at_slot: u64,
     pub bump: u8,
 }
 
@@ -102,16 +140,27 @@ impl Run {
         Ok(())
     }
 
-    /// The host may start at any time. Anyone else has to wait until the
+    /// Closes the lobby. The host may do it at any time, anyone else once the
     /// room is full or the countdown is over.
     pub fn start(&mut self, caller: Pubkey, now: i64) -> Result<()> {
         require!(self.phase == Phase::Lobby, PawnError::AlreadyStarted);
         let full = self.humans() == self.room.seats();
         let waited = now >= self.opened_at.saturating_add(LOBBY_SECONDS);
         require!(caller == self.host || full || waited, PawnError::NotReady);
-        self.phase = Phase::Running;
-        self.ends_at = now.saturating_add(self.room.run_seconds());
+        self.phase = Phase::Starting;
         Ok(())
+    }
+
+    /// Starts the clock.
+    pub fn begin(&mut self, slot: u64) -> Result<()> {
+        require!(self.phase == Phase::Starting, PawnError::NotStarting);
+        self.phase = Phase::Running;
+        self.ends_at_slot = slot + self.room.run_slots();
+        Ok(())
+    }
+
+    pub fn in_play(&self, slot: u64) -> bool {
+        self.phase == Phase::Running && slot < self.ends_at_slot
     }
 }
 
@@ -125,5 +174,56 @@ pub struct PlayerState {
     pub rent_payer: Pubkey,
     pub seat: u8,
     pub hero: Hero,
+    pub x: u8,
+    pub y: u8,
+    /// The number of the last step that counted.
+    pub last_step: u32,
+    /// The rollup slot at which the next step is due.
+    pub next_step_slot: u64,
     pub bump: u8,
+}
+
+impl PlayerState {
+    pub fn new(
+        run: Pubkey,
+        wallet: Pubkey,
+        rent_payer: Pubkey,
+        seat: u8,
+        hero: Hero,
+        bump: u8,
+    ) -> Self {
+        PlayerState {
+            run,
+            wallet,
+            rent_payer,
+            seat,
+            hero,
+            x: 0,
+            y: 0,
+            last_step: 0,
+            next_step_slot: 0,
+            bump,
+        }
+    }
+
+    /// Walks one tile. Players never block each other.
+    pub fn step(&mut self, map: &Map, direction: Direction, number: u32, slot: u64) -> Result<()> {
+        require!(number > self.last_step, PawnError::OldStep);
+        require!(
+            slot + STEP_GRACE_SLOTS >= self.next_step_slot,
+            PawnError::TooSoon
+        );
+        // The map's edge is all wall, so a player is never on tile 0.
+        let (x, y) = match direction {
+            Direction::Up => (self.x, self.y - 1),
+            Direction::Right => (self.x + 1, self.y),
+            Direction::Down => (self.x, self.y + 1),
+            Direction::Left => (self.x - 1, self.y),
+        };
+        require!(!map.is_wall(x, y), PawnError::Blocked);
+        (self.x, self.y) = (x, y);
+        self.last_step = number;
+        self.next_step_slot = self.next_step_slot.max(slot) + STEP_SLOTS;
+        Ok(())
+    }
 }

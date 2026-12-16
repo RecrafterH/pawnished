@@ -16,16 +16,19 @@ no-entrypoint = []
 no-log-ix-name = []
 idl-build = ["anchor-lang/idl-build"]
 anchor-debug = []
+# Trusts the local validator instead of MagicBlock's. For tests only.
+localnet = []
 custom-heap = []
 custom-panic = []
 
 [dependencies]
 anchor-lang = "1.2.2"
+ephemeral-rollups-sdk = { version = "0.20.1", features = ["anchor"] }
 
 [dev-dependencies]
-litesvm = "0.18.4"
-solana-message = "4.6"
-solana-transaction = { version = "4.3", features = ["wincode"] }
+magicsvm = "0.3.1"
+solana-message = "4.2"
+solana-transaction = { version = "4.1", features = ["wincode"] }
 solana-signer = "3.0.0"
 solana-keypair = "3.0.1"
 

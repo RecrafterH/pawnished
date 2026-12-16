@@ -29,13 +29,14 @@ pub struct JoinRun<'info> {
 pub fn handle_join_run(ctx: Context<JoinRun>, hero: Hero) -> Result<()> {
     let wallet = ctx.accounts.wallet.key();
     let seat = ctx.accounts.run.sit(wallet)?;
-    ctx.accounts.player.set_inner(PlayerState {
-        run: ctx.accounts.run.key(),
+    let player = PlayerState::new(
+        ctx.accounts.run.key(),
         wallet,
-        rent_payer: ctx.accounts.payer.key(),
+        ctx.accounts.payer.key(),
         seat,
         hero,
-        bump: ctx.bumps.player,
-    });
+        ctx.bumps.player,
+    );
+    ctx.accounts.player.set_inner(player);
     Ok(())
 }

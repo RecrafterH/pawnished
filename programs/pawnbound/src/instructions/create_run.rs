@@ -33,6 +33,7 @@ pub fn handle_create_run(
     ctx: Context<CreateRun>,
     run_id: u64,
     room: RoomSize,
+    region: Region,
     purse: u64,
     hero: Hero,
 ) -> Result<()> {
@@ -48,22 +49,17 @@ pub fn handle_create_run(
         host: wallet,
         rent_payer,
         room,
+        region,
         purse,
         phase: Phase::Lobby,
         seats: [Pubkey::default(); MAX_SEATS],
         opened_at: Clock::get()?.unix_timestamp,
-        ends_at: 0,
+        ends_at_slot: 0,
         bump: ctx.bumps.run,
     });
     let seat = run.sit(wallet)?;
 
-    ctx.accounts.player.set_inner(PlayerState {
-        run: run_key,
-        wallet,
-        rent_payer,
-        seat,
-        hero,
-        bump: ctx.bumps.player,
-    });
+    let player = PlayerState::new(run_key, wallet, rent_payer, seat, hero, ctx.bumps.player);
+    ctx.accounts.player.set_inner(player);
     Ok(())
 }
