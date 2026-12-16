@@ -1,0 +1,33 @@
+import { Direction } from "../generated";
+
+/** A dungeon floor, read from the same text file the program is built with. */
+export class Floor {
+  readonly rows: string[];
+  readonly width: number;
+  readonly height: number;
+
+  constructor(text: string) {
+    this.rows = text.trimEnd().split("\n");
+    this.width = this.rows[0].length;
+    this.height = this.rows.length;
+  }
+
+  /** Everything outside the map counts as wall, as it does on chain. */
+  isWall(x: number, y: number): boolean {
+    return this.rows[y]?.[x] === undefined || this.rows[y][x] === "#";
+  }
+}
+
+/** The next tile in a direction. */
+export function ahead(x: number, y: number, direction: Direction): { x: number; y: number } {
+  switch (direction) {
+    case Direction.Up:
+      return { x, y: y - 1 };
+    case Direction.Right:
+      return { x: x + 1, y };
+    case Direction.Down:
+      return { x, y: y + 1 };
+    case Direction.Left:
+      return { x: x - 1, y };
+  }
+}

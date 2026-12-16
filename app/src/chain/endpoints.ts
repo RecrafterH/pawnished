@@ -1,0 +1,37 @@
+import { Region } from "../generated";
+
+/** Solana itself: lobbies open and runs close here. */
+export const SOLANA = "https://rpc.magicblock.app/devnet";
+
+/** MagicBlock's rollups, where a run is played. */
+export const ROLLUPS: Record<Region, string> = {
+  [Region.Asia]: "https://devnet-as.magicblock.app",
+  [Region.Europe]: "https://devnet-eu.magicblock.app",
+  [Region.America]: "https://devnet-us.magicblock.app",
+};
+
+/** How long one request to a rollup takes, in milliseconds. */
+async function ping(url: string): Promise<number> {
+  const ask = () =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot" }),
+    }).then((reply) => reply.arrayBuffer());
+  try {
+    // The first request also opens the connection, so the second is timed.
+    await ask();
+    const sent = performance.now();
+    await ask();
+    return performance.now() - sent;
+  } catch {
+    return Infinity;
+  }
+}
+
+/** The region whose rollup answers fastest from here. */
+export async function nearestRegion(): Promise<Region> {
+  const regions = [Region.Asia, Region.Europe, Region.America];
+  const times = await Promise.all(regions.map((region) => ping(ROLLUPS[region])));
+  return regions[times.indexOf(Math.min(...times))];
+}

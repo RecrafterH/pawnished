@@ -1,0 +1,81 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #14110f;
+  color: #e9dcc3;
+  font:
+    16px/1.4 ui-monospace,
+    "Cascadia Mono",
+    Menlo,
+    monospace;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  text-shadow: 0 1px 0 #000;
+  pointer-events: none;
+}
+
+#gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgb(20 17 15 / 85%);
+  text-align: center;
+}
+
+#gate[hidden],
+#hud[hidden] {
+  display: none;
+}
+
+h1 {
+  margin: 0;
+  font-size: 40px;
+  letter-spacing: 0.12em;
+  color: #d9a441;
+}
+
+#note {
+  min-height: 1.4em;
+  margin: 0;
+}
+
+#keys {
+  margin: 0;
+  opacity: 0.6;
+  font-size: 14px;
+}
+
+button {
+  padding: 10px 22px;
+  border: 2px solid #d9a441;
+  background: #2a2019;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover,
+button:focus-visible {
+  background: #d9a441;
+  color: #14110f;
+  outline: none;
+}
