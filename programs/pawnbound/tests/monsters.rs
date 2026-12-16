@@ -15,7 +15,7 @@ fn slimes_wait_on_their_spawns() {
     let spawns = Map::of(RoomSize::Squad).slimes();
     let monsters = w.monsters(run);
     assert_eq!(spawns.len(), 17);
-    assert_eq!(spawns[NEAR], (6, 5));
+    assert_eq!(spawns[NEAR], (5, 4));
     for (i, monster) in monsters.list.iter().enumerate() {
         match spawns.get(i) {
             Some(spawn) => assert_eq!(
@@ -30,30 +30,30 @@ fn slimes_wait_on_their_spawns() {
 #[test]
 fn nothing_stirs_in_the_first_seconds() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (9, 4));
+    walk_to(&mut w, run, &host, (8, 3));
     w.catch_up(run);
     w.ticks(run, CALM_TICKS - w.monsters(run).ticks);
-    assert_eq!(slime(&w, run, NEAR), (6, 5));
+    assert_eq!(slime(&w, run, NEAR), (5, 4));
 
     // Then it comes hopping, one tile a tick.
-    for x in 7..=9 {
+    for x in 6..=8 {
         w.ticks(run, 1);
-        assert_eq!(slime(&w, run, NEAR), (x, 5));
+        assert_eq!(slime(&w, run, NEAR), (x, 4));
     }
 }
 
 #[test]
 fn a_slime_only_notices_a_hero_who_comes_close() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (10, 4));
+    walk_to(&mut w, run, &host, (9, 3));
     w.catch_up(run);
     w.ticks(run, CALM_TICKS + 2 - w.monsters(run).ticks);
     assert_eq!(SLIME_SIGHT, 4);
-    assert_eq!(slime(&w, run, NEAR), (6, 5));
+    assert_eq!(slime(&w, run, NEAR), (5, 4));
 
     step(&mut w, run, &host, Left);
     w.ticks(run, 1);
-    assert_eq!(slime(&w, run, NEAR), (7, 5));
+    assert_eq!(slime(&w, run, NEAR), (6, 4));
 }
 
 /// Two heroes on the duel map. A slime waits on (21, 21), out of sight of
@@ -101,7 +101,7 @@ fn a_slime_winds_up_and_pounces() {
     let monsters = w.monsters(run);
     assert_eq!(monsters.damage[0], SLIME_HIT);
     assert_eq!(monsters.list[NEAR].aim, None);
-    assert_eq!(slime(&w, run, NEAR), (9, 5));
+    assert_eq!(slime(&w, run, NEAR), (8, 4));
 
     // A hero who stands still is hit again and again, until they fall.
     w.ticks(run, 3);
@@ -120,7 +120,7 @@ fn a_slime_winds_up_and_pounces() {
         let monsters = w.monsters(run);
         assert_eq!(monsters.damage[0], PLAYER_HEALTH);
         assert_eq!(monsters.list[NEAR].aim, None);
-        assert_eq!(slime(&w, run, NEAR), (9, 5));
+        assert_eq!(slime(&w, run, NEAR), (8, 4));
     }
 }
 
@@ -128,10 +128,10 @@ fn a_slime_winds_up_and_pounces() {
 fn a_slime_hops_closer_before_it_winds_up() {
     let (mut w, host, run) = alone();
     // Three tiles above the slime, in a straight line: one too far to pounce.
-    walk_to(&mut w, run, &host, (6, 2));
+    walk_to(&mut w, run, &host, (5, 1));
     w.catch_up(run);
     w.ticks(run, CALM_TICKS + 1 - w.monsters(run).ticks);
-    assert_eq!(slime(&w, run, NEAR), (6, 4));
+    assert_eq!(slime(&w, run, NEAR), (5, 3));
     assert_eq!(w.monsters(run).list[NEAR].aim, None);
     w.ticks(run, 1);
     assert_eq!(w.monsters(run).list[NEAR].aim, Some(Up));
@@ -147,18 +147,18 @@ fn a_fallen_hero_is_in_nobodys_way() {
     );
     // The guest waits where the slime can't see them, even from the host's feet.
     walk_to(&mut w, run, &guest, (11, 1));
-    walk_to(&mut w, run, &host, (9, 4));
+    walk_to(&mut w, run, &host, (8, 3));
     while !w.monsters(run).is_dead(0) {
         w.ticks(run, 1);
     }
-    assert_eq!(slime(&w, run, NEAR), (9, 5));
+    assert_eq!(slime(&w, run, NEAR), (8, 4));
 
     // Then they come to stand beyond the body. The slime hops straight over
     // it, which is the only way to pounce twice within one full catch-up.
-    walk_to(&mut w, run, &guest, (9, 1));
+    walk_to(&mut w, run, &guest, (8, 1));
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
-    assert_eq!(slime(&w, run, NEAR), (9, 2));
+    assert_eq!(slime(&w, run, NEAR), (8, 2));
     assert_eq!(w.monsters(run).damage[1], 2 * SLIME_HIT);
 }
 
@@ -170,7 +170,7 @@ fn stepping_aside_makes_the_pounce_miss() {
 
     // The slime leaps its two tiles past where the hero stood.
     w.ticks(run, SLIME_WINDUP_TICKS as u32);
-    assert_eq!(slime(&w, run, NEAR), (9, 3));
+    assert_eq!(slime(&w, run, NEAR), (8, 2));
     assert_eq!(w.monsters(run).damage[0], 0);
 }
 
@@ -179,10 +179,10 @@ fn a_slime_only_pounces_as_far_as_it_can_reach() {
     let (mut w, host, run) = slime_at_their_feet();
     w.ticks(run, 1);
     // Two tiles away is still in its way, three is not.
-    walk_to(&mut w, run, &host, (9, 3));
+    walk_to(&mut w, run, &host, (8, 2));
     w.ticks(run, SLIME_WINDUP_TICKS as u32);
     assert_eq!(w.monsters(run).damage[0], SLIME_HIT);
-    assert_eq!(slime(&w, run, NEAR), (9, 4));
+    assert_eq!(slime(&w, run, NEAR), (8, 3));
 }
 
 /// A slime waits on (5, 37) with a wall above it, on (5, 36).
@@ -221,7 +221,7 @@ fn a_hit_throws_a_slime_back_and_breaks_its_wind_up() {
 
     swing(&mut w, run, &host, Down).unwrap();
     let hit = w.monsters(run).list[NEAR];
-    assert_eq!((hit.x, hit.y), (9, 6));
+    assert_eq!((hit.x, hit.y), (8, 5));
     assert_eq!(hit.health, SLIME_HEALTH - 1);
     assert_eq!((hit.aim, hit.wait), (None, SLIME_WINDUP_TICKS));
     assert_eq!(w.player(run, &host).heller, 0);

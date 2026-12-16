@@ -437,11 +437,11 @@ pub fn humans<const N: usize>() -> [Keypair; N] {
     std::array::from_fn(|_| Keypair::new())
 }
 
-/// The slime that waits beside the first spawn of the squad map, on (6, 5).
-pub const NEAR: usize = 2;
+/// The slime that waits beside the first spawn of the squad map, on (5, 4).
+pub const NEAR: usize = 1;
 
-/// One hero alone on the squad map. They spawn on (8, 4) with `NEAR` three
-/// steps away; every other slime is too far off to notice them there.
+/// One hero alone on the squad map. They spawn on (8, 4), three steps from
+/// `NEAR`; every other slime is too far off to notice them there.
 pub fn alone() -> (World, Keypair, Pubkey) {
     let mut w = World::new();
     let host = Keypair::new();
@@ -517,14 +517,14 @@ pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
     assert_eq!(position(w, run, who), target);
 }
 
-/// The hero stands on (9, 4) and the calm is over: the slime has hopped from
-/// (6, 5) to (9, 5), right below them, and is about to wind up.
+/// The hero stands on (8, 3) and the calm is over: the slime has hopped from
+/// (5, 4) to (8, 4), right below them, and is about to wind up.
 pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (9, 4));
+    walk_to(&mut w, run, &host, (8, 3));
     w.catch_up(run);
     w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
-    assert_eq!(slime(&w, run, NEAR), (9, 5));
+    assert_eq!(slime(&w, run, NEAR), (8, 4));
     (w, host, run)
 }
 
