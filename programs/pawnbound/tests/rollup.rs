@@ -6,15 +6,6 @@ use {
     Direction::{Down, Left, Right, Up},
 };
 
-fn humans<const N: usize>() -> [Keypair; N] {
-    std::array::from_fn(|_| Keypair::new())
-}
-
-fn position(w: &World, run: Pubkey, who: &Keypair) -> (u8, u8) {
-    let p = w.player(run, who);
-    (p.x, p.y)
-}
-
 #[test]
 fn a_run_begins_with_everyone_on_their_spawn() {
     for (room, seconds) in [

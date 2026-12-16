@@ -28,4 +28,8 @@ pub enum PawnError {
     Dead,
     #[msg("The swing hit nothing")]
     Missed,
+    #[msg("This run is not over yet")]
+    NotOver,
+    #[msg("The monsters are behind the clock, send tick_run first")]
+    TicksBehind,
 }

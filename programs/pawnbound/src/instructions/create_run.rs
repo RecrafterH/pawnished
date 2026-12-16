@@ -62,6 +62,7 @@ pub fn handle_create_run(
         phase: Phase::Lobby,
         seats: [Pubkey::default(); MAX_SEATS],
         opened_at: Clock::get()?.unix_timestamp,
+        started_at: 0,
         ends_at_slot: 0,
         bump: ctx.bumps.run,
     });

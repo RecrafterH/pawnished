@@ -73,6 +73,8 @@ pub enum Phase {
     /// The lobby is closed and the players are moving to the rollup.
     Starting,
     Running,
+    /// Over, or called off before it began. The accounts go back to Solana.
+    Ended,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
@@ -116,6 +118,8 @@ pub struct Run {
     /// lobby is closed, an empty seat belongs to a bot.
     pub seats: [Pubkey; MAX_SEATS],
     pub opened_at: i64,
+    /// When the lobby closed.
+    pub started_at: i64,
     /// The rollup slot at which time is up. Zero until the run begins.
     pub ends_at_slot: u64,
     pub bump: u8,
@@ -141,7 +145,8 @@ impl Run {
         Ok(seat as u8)
     }
 
-    /// Empties a seat. If it was the host's, the next player becomes host.
+    /// Empties a seat in the lobby. If it was the host's, the next player
+    /// becomes host.
     pub fn stand(&mut self, seat: u8) -> Result<()> {
         require!(self.phase == Phase::Lobby, PawnError::AlreadyStarted);
         let left = std::mem::take(&mut self.seats[seat as usize]);
@@ -153,6 +158,13 @@ impl Run {
         Ok(())
     }
 
+    /// Empties a seat once the run is over.
+    pub fn dismiss(&mut self, seat: u8) -> Result<()> {
+        require!(self.phase == Phase::Ended, PawnError::NotOver);
+        self.seats[seat as usize] = Pubkey::default();
+        Ok(())
+    }
+
     /// Closes the lobby. The host may do it at any time, anyone else once the
     /// room is full or the countdown is over.
     pub fn start(&mut self, caller: Pubkey, now: i64) -> Result<()> {
@@ -161,6 +173,7 @@ impl Run {
         let waited = now >= self.opened_at.saturating_add(LOBBY_SECONDS);
         require!(caller == self.host || full || waited, PawnError::NotReady);
         self.phase = Phase::Starting;
+        self.started_at = now;
         Ok(())
     }
 

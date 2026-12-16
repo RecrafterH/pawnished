@@ -10,13 +10,15 @@ use {
         InstructionData, ToAccountMetas,
     },
     ephemeral_rollups_sdk::{
+        consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
         cpi::DELEGATION_PROGRAM_ID,
         pda::{DELEGATE_BUFFER_TAG, DELEGATION_METADATA_TAG, DELEGATION_RECORD_TAG},
     },
     magicsvm::MagicSVM,
-    pawnbound::{accounts, instruction as ix},
+    pawnbound::{accounts, instruction as ix, CALM_TICKS},
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
+    std::collections::{HashMap, VecDeque},
 };
 
 pub use {
@@ -88,6 +90,15 @@ impl World {
             .send_transaction_to(target, tx)
             .map(|meta| self.last_cost = meta.compute_units_consumed)
             .map_err(|e| format!("{:?}\n{}", e.err, e.meta.logs.join("\n")))
+    }
+
+    /// A solo run that has ended, with everything back on Solana.
+    pub fn played_out(&mut self, host: &Keypair) -> Pubkey {
+        let run = self.play(RoomSize::Solo, &[host.insecure_clone()]);
+        self.run_out(run);
+        self.settle(run).unwrap();
+        self.settle_player(run, &host.pubkey()).unwrap();
+        run
     }
 
     pub fn create(&mut self, host: &Keypair, room: RoomSize, purse: u64) -> Result<Pubkey, String> {
@@ -298,6 +309,83 @@ impl World {
         }
     }
 
+    /// Ends the run on the rollup. Sent by a stranger, like `begin`.
+    pub fn settle(&mut self, run: Pubkey) -> Result<(), String> {
+        let stranger = Keypair::new();
+        let mut settle = instruction(
+            accounts::SettleRun {
+                payer: stranger.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                magic_program: MAGIC_PROGRAM_ID,
+                magic_context: MAGIC_CONTEXT_ID,
+            },
+            ix::SettleRun {},
+        );
+        let state: Run = self.read(Ephemeral, &run);
+        if state.phase == Phase::Running {
+            settle.accounts.extend(self.players_of(run));
+        }
+        self.send_to(Ephemeral, settle, &[&stranger])?;
+        self.forget_handover(&run);
+        self.forget_handover(&monsters_address(&run));
+        Ok(())
+    }
+
+    pub fn settle_player(&mut self, run: Pubkey, wallet: &Pubkey) -> Result<(), String> {
+        let stranger = Keypair::new();
+        let settle = instruction(
+            accounts::SettlePlayer {
+                payer: stranger.pubkey(),
+                run,
+                player: player_address(&run, wallet),
+                magic_program: MAGIC_PROGRAM_ID,
+                magic_context: MAGIC_CONTEXT_ID,
+            },
+            ix::SettlePlayer {},
+        );
+        self.send_to(Ephemeral, settle, &[&stranger])?;
+        self.forget_handover(&player_address(&run, wallet));
+        Ok(())
+    }
+
+    /// On Solana the delegation program closes an account's record when the
+    /// account comes back. The test engine leaves it, and would take the
+    /// account for a delegated one again.
+    fn forget_handover(&mut self, account: &Pubkey) {
+        for address in &handover(account)[1..] {
+            self.svm
+                .base_mut()
+                .set_account(*address, Default::default())
+                .unwrap();
+        }
+    }
+
+    /// Back on Solana, sent by the team: the player signs nothing.
+    pub fn close(&mut self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> Result<(), String> {
+        self.close_with(accounts::ClosePlayer {
+            run,
+            monsters: monsters_address(&run),
+            player: player_address(&run, wallet),
+            player_rent: rent_to,
+            run_rent: rent_to,
+        })
+    }
+
+    pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        self.send(accounts, ix::ClosePlayer {}, &team)
+    }
+
+    /// Waits until time is up and plays the ticks that are left.
+    pub fn run_out(&mut self, run: Pubkey) {
+        let state: Run = self.read(Ephemeral, &run);
+        self.svm.warp_to_slot(state.ends_at_slot);
+        while self.monsters(run).ticks < state.ticks_at(self.slot()) {
+            self.tick(run).unwrap();
+        }
+    }
+
     pub fn monsters(&self, run: Pubkey) -> Monsters {
         self.read(Ephemeral, &monsters_address(&run))
     }
@@ -343,6 +431,124 @@ impl World {
             .get_account_for(Base, address)
             .map_or(0, |a| a.lamports)
     }
+}
+
+pub fn humans<const N: usize>() -> [Keypair; N] {
+    std::array::from_fn(|_| Keypair::new())
+}
+
+/// One hero alone on the duel map. They spawn on (11, 4); the nearest slime,
+/// the first in the list, waits on (5, 5).
+pub fn alone() -> (World, Keypair, Pubkey) {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+    (w, host, run)
+}
+
+pub fn position(w: &World, run: Pubkey, who: &Keypair) -> (u8, u8) {
+    let p = w.player(run, who);
+    (p.x, p.y)
+}
+
+pub fn slime(w: &World, run: Pubkey, i: usize) -> (u8, u8) {
+    let m = w.monsters(run).list[i];
+    (m.x, m.y)
+}
+
+/// Waits until the hero may act again and returns the number to send.
+pub fn ready(w: &mut World, run: Pubkey, who: &Keypair) -> u32 {
+    let p = w.player(run, who);
+    if w.slot() < p.next_action_slot {
+        w.svm.warp_to_slot(p.next_action_slot);
+    }
+    p.last_action + 1
+}
+
+pub fn step(w: &mut World, run: Pubkey, who: &Keypair, direction: Direction) {
+    let number = ready(w, run, who);
+    w.step(run, who, direction, number).unwrap();
+}
+
+pub fn swing(
+    w: &mut World,
+    run: Pubkey,
+    who: &Keypair,
+    direction: Direction,
+) -> Result<(), String> {
+    let number = ready(w, run, who);
+    w.attack(run, who, direction, number)
+}
+
+/// Walks the shortest way to a tile, around walls and monsters.
+pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
+    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let monsters = w.monsters(run);
+    let start = position(w, run, who);
+    let mut came_by = HashMap::from([(start, None)]);
+    let mut queue = VecDeque::from([start]);
+    while let Some((x, y)) = queue.pop_front() {
+        for direction in [
+            Direction::Up,
+            Direction::Right,
+            Direction::Down,
+            Direction::Left,
+        ] {
+            let next = direction.from(x, y);
+            let open = !map.is_wall(next.0, next.1) && monsters.at(next.0, next.1).is_none();
+            if open && !came_by.contains_key(&next) {
+                came_by.insert(next, Some(((x, y), direction)));
+                queue.push_back(next);
+            }
+        }
+    }
+    let mut path = Vec::new();
+    let mut at = target;
+    while let Some((before, direction)) = came_by[&at] {
+        path.push(direction);
+        at = before;
+    }
+    for direction in path.into_iter().rev() {
+        step(w, run, who, direction);
+    }
+    assert_eq!(position(w, run, who), target);
+}
+
+/// The hero stands on (8, 4) and the calm is over: the slime has hopped from
+/// (5, 5) to (8, 5), right below them, and is about to wind up.
+pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
+    let (mut w, host, run) = alone();
+    walk_to(&mut w, run, &host, (8, 4));
+    w.catch_up(run);
+    w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
+    assert_eq!(slime(&w, run, 0), (8, 5));
+    (w, host, run)
+}
+
+/// Goes after one slime, swinging whenever it is in reach, until it is dead.
+pub fn hunt(w: &mut World, run: Pubkey, who: &Keypair, slime: usize) {
+    use {std::cmp::Ordering::*, Direction::*};
+    for _ in 0..60 {
+        let target = w.monsters(run).list[slime];
+        if target.health == 0 {
+            return;
+        }
+        let (x, y) = position(w, run, who);
+        let toward = match (target.x.cmp(&x), target.y.cmp(&y)) {
+            (Less, _) => Left,
+            (Greater, _) => Right,
+            (_, Less) => Up,
+            _ => Down,
+        };
+        if toward.from(x, y) == (target.x, target.y) {
+            swing(w, run, who, toward).unwrap();
+        } else {
+            let number = ready(w, run, who);
+            // A step can fail when the slime has just hopped into the way.
+            let _ = w.step(run, who, toward, number);
+        }
+    }
+    panic!("the slime got away");
 }
 
 pub fn instruction(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {

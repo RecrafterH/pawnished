@@ -6,87 +6,8 @@ use {
         ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, PLAYER_HEALTH, SLIME_DROP_PERCENT,
         SLIME_HEALTH, SLIME_HIT, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
     },
-    std::collections::{HashMap, VecDeque},
     Direction::{Down, Left, Right, Up},
 };
-
-/// One hero alone on the duel map. They spawn on (11, 4); the nearest slime,
-/// the first in the list, waits on (5, 5).
-fn alone() -> (World, Keypair, Pubkey) {
-    let mut w = World::new();
-    let host = Keypair::new();
-    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
-    (w, host, run)
-}
-
-fn position(w: &World, run: Pubkey, who: &Keypair) -> (u8, u8) {
-    let p = w.player(run, who);
-    (p.x, p.y)
-}
-
-fn slime(w: &World, run: Pubkey, i: usize) -> (u8, u8) {
-    let m = w.monsters(run).list[i];
-    (m.x, m.y)
-}
-
-/// Waits until the hero may act again and returns the number to send.
-fn ready(w: &mut World, run: Pubkey, who: &Keypair) -> u32 {
-    let p = w.player(run, who);
-    if w.slot() < p.next_action_slot {
-        w.svm.warp_to_slot(p.next_action_slot);
-    }
-    p.last_action + 1
-}
-
-fn step(w: &mut World, run: Pubkey, who: &Keypair, direction: Direction) {
-    let number = ready(w, run, who);
-    w.step(run, who, direction, number).unwrap();
-}
-
-fn swing(w: &mut World, run: Pubkey, who: &Keypair, direction: Direction) -> Result<(), String> {
-    let number = ready(w, run, who);
-    w.attack(run, who, direction, number)
-}
-
-/// Walks the shortest way to a tile, around walls and monsters.
-fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
-    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
-    let monsters = w.monsters(run);
-    let start = position(w, run, who);
-    let mut came_by = HashMap::from([(start, None)]);
-    let mut queue = VecDeque::from([start]);
-    while let Some((x, y)) = queue.pop_front() {
-        for direction in [Up, Right, Down, Left] {
-            let next = direction.from(x, y);
-            let open = !map.is_wall(next.0, next.1) && monsters.at(next.0, next.1).is_none();
-            if open && !came_by.contains_key(&next) {
-                came_by.insert(next, Some(((x, y), direction)));
-                queue.push_back(next);
-            }
-        }
-    }
-    let mut path = Vec::new();
-    let mut at = target;
-    while let Some((before, direction)) = came_by[&at] {
-        path.push(direction);
-        at = before;
-    }
-    for direction in path.into_iter().rev() {
-        step(w, run, who, direction);
-    }
-    assert_eq!(position(w, run, who), target);
-}
-
-/// The hero stands on (8, 4) and the calm is over: the slime has hopped from
-/// (5, 5) to (8, 5), right below them, and is about to wind up.
-fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
-    let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (8, 4));
-    w.catch_up(run);
-    w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
-    assert_eq!(slime(&w, run, 0), (8, 5));
-    (w, host, run)
-}
 
 #[test]
 fn slimes_wait_on_their_spawns() {
@@ -425,26 +346,7 @@ fn a_slime_against_a_wall_takes_the_hit_where_it_stands() {
 #[test]
 fn killing_a_slime_pays_a_share_of_the_purse() {
     let (mut w, host, run) = slime_at_their_feet();
-    for _ in 0..60 {
-        let target = w.monsters(run).list[0];
-        if target.health == 0 {
-            break;
-        }
-        let (x, y) = position(&w, run, &host);
-        let toward = match (target.x.cmp(&x), target.y.cmp(&y)) {
-            (std::cmp::Ordering::Less, _) => Left,
-            (std::cmp::Ordering::Greater, _) => Right,
-            (_, std::cmp::Ordering::Less) => Up,
-            _ => Down,
-        };
-        if toward.from(x, y) == (target.x, target.y) {
-            swing(&mut w, run, &host, toward).unwrap();
-        } else {
-            let number = ready(&mut w, run, &host);
-            // A step can fail when the slime has just hopped into the way.
-            let _ = w.step(run, &host, toward, number);
-        }
-    }
+    hunt(&mut w, run, &host, 0);
     assert_eq!(w.monsters(run).list[0].health, 0);
     assert_eq!(
         w.player(run, &host).heller,

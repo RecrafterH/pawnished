@@ -24,6 +24,11 @@ pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
 #[constant]
 pub const LOBBY_SECONDS: i64 = 30;
 
+/// A closed lobby has this long to get everyone to the rollup and begin.
+/// After that anyone may call the run off, so nobody's seat is stuck there.
+#[constant]
+pub const START_SECONDS: i64 = 60;
+
 /// MagicBlock's rollups make a block every 10 ms. Everything that happens
 /// during a run is timed in rollup slots.
 #[constant]

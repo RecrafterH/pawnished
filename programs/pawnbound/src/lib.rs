@@ -1,7 +1,9 @@
 //! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`).
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
 //! `begin_run` starts the clock and the game is played: players send
-//! `move_player` and `attack`, and `tick_run` moves the monsters.
+//! `move_player` and `attack`, and `tick_run` moves the monsters. When it is
+//! over, `settle_run` and `settle_player` send everything back to Solana,
+//! where `close_player` cleans up.
 
 pub mod constants;
 pub mod error;
@@ -82,5 +84,21 @@ pub mod pawnbound {
     /// Lets the monsters act for the time that has passed.
     pub fn tick_run<'info>(ctx: Context<'info, TickRun<'info>>) -> Result<()> {
         instructions::tick_run::handle_tick_run(ctx)
+    }
+
+    /// Ends the run and sends it back to Solana with its monsters.
+    pub fn settle_run<'info>(ctx: Context<'info, SettleRun<'info>>) -> Result<()> {
+        instructions::settle_run::handle_settle_run(ctx)
+    }
+
+    /// Sends one player of an ended run back to Solana.
+    pub fn settle_player(ctx: Context<SettlePlayer>) -> Result<()> {
+        instructions::settle_player::handle_settle_player(ctx)
+    }
+
+    /// Back on Solana: closes a player's account, and with the last one the
+    /// run itself. The rent returns to whoever paid it.
+    pub fn close_player(ctx: Context<ClosePlayer>) -> Result<()> {
+        instructions::close_player::handle_close_player(ctx)
     }
 }
