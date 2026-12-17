@@ -32,6 +32,9 @@ const coins = (units: bigint) => String(Math.round((Number(units) / Number(HELLE
  */
 const running = (units: bigint) => (Number(units) / Number(HELLER)).toFixed(1);
 
+/** A price in hundredths of a percent, as a whole percentage. */
+const percent = (bps: bigint) => `${Math.round(Number(bps) / 100)}%`;
+
 /** Minutes and seconds, as on the clock. */
 const clock = (seconds: number) => {
   const whole = Math.ceil(seconds);
@@ -97,11 +100,20 @@ function tollkeeper(session: Session): string {
   const out = session.wayOut();
   if (!out) return "";
   const usurer = out.debt > 0n ? ` The Usurer takes his ${running(out.debt)}.` : "";
+  const dust = out.dust > 0n ? ` I give you ${running(out.dust)} for your dust.` : "";
   const rest =
     out.home < 0n
       ? ` You are ${running(-out.home)} short.`
       : ` You walk out with ${running(out.home)}.`;
-  return `The toll is ${running(out.toll)} HELLER.${usurer}${rest}`;
+  return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${rest}`;
+}
+
+/** What the Merchant says to a hero at his stall. */
+function merchant(session: Session): string {
+  const paid = session.bid();
+  if (paid === 0n) return "Bring me gilded dust and I will pay you for it.";
+  const trend = session.rising() ? "It is going up." : "It is going down.";
+  return `Dust is at ${percent(session.price())}. ${trend} I pay ${running(paid)} HELLER for yours.`;
 }
 
 /** One loan as a button: what it is, and under it what it means in coins. */
@@ -110,7 +122,7 @@ function offerButton(offer: Offer, key: number): HTMLButtonElement {
   const terms = document.createElement("small");
   terms.textContent =
     `${coins(offer.paid)} in hand · owe about ${coins(offer.owedAtGate)} at the gate · ` +
-    `slimes pay ${coins(offer.dropWithLoan)}, not ${coins(offer.drop)}`;
+    `a slime's dust is worth ${coins(offer.dropWithLoan)}, not ${coins(offer.drop)}`;
   button.append(`${key} · Borrow ${coins(offer.amount)}`, terms);
   return button;
 }
@@ -151,6 +163,12 @@ export function showHud(session: Session, onEnter: () => void): void {
     element("exit-line"),
     element<HTMLButtonElement>("pay"),
   ];
+  const [trade, bid, sell] = [
+    element("trade"),
+    element("trade-line"),
+    element<HTMLButtonElement>("sell"),
+  ];
+  const [dust, price] = [element("dust"), element("price")];
   const way = element("way");
   let offered = "";
   const heart = element<HTMLTemplateElement>("heart").content;
@@ -184,14 +202,19 @@ export function showHud(session: Session, onEnter: () => void): void {
     invite.textContent = "Copied";
     setTimeout(() => (invite.textContent = "Copy invitation"), 1500);
   });
-  // A loan is signed with its number key or a click, and the toll is paid with E.
+  // A loan is signed with its number key or a click. E pays the toll at the
+  // gate and sells the dust at the Merchant's. Q throws coins at the Usurer.
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (repeat) return;
     const offer = session.offers()[Number(key) - 1];
     if (offer) session.borrow(offer.amount);
-    if (key.toLowerCase() === "e") session.walkOut();
+    if (key.toLowerCase() === "q") session.throwCoins();
+    if (key.toLowerCase() !== "e") return;
+    session.walkOut();
+    session.sell();
   });
   pay.addEventListener("click", () => session.walkOut());
+  sell.addEventListener("click", () => session.sell());
 
   /** The Usurer's panel, while the hero stands at his stall. */
   const deal = () => {
@@ -212,6 +235,14 @@ export function showHud(session: Session, onEnter: () => void): void {
         }),
       );
     }
+  };
+
+  /** The Merchant's panel, while the hero stands at his stall. */
+  const haggle = () => {
+    trade.hidden = !session.atMerchant() || session.health() === 0;
+    if (trade.hidden) return;
+    write(bid, merchant(session));
+    sell.hidden = session.bid() === 0n;
   };
 
   /** The Tollkeeper's panel, while the hero stands in front of the gate. */
@@ -265,13 +296,19 @@ export function showHud(session: Session, onEnter: () => void): void {
         write(way, opensIn > 0 ? `gate in ${clock(opensIn)}` : `toll ${running(session.toll())}`);
       }
       write(purse, coins(session.carried()));
+      const fetches = session.bid();
+      write(dust, fetches > 0n ? `dust ${running(fetches)}` : "no dust");
+      const rising = session.rising();
+      write(price, `${percent(session.price())} ${rising ? "▲" : "▼"}`);
+      price.className = rising ? "rising" : "falling";
       const owes = session.debt();
       debt.hidden = owes === 0n;
       if (owes > 0n) {
         const hunted = session.hunted();
         const call = session.nextCallIn();
+        const throws = session.throwsLeft();
         const next = hunted
-          ? " · he is coming"
+          ? ` · he is coming${throws > 0 ? ` · Q throws coins (${throws})` : ""}`
           : call === undefined || session.gateOpensIn() > 0
             ? ""
             : ` · doubles in ${clock(call)}`;
@@ -285,13 +322,14 @@ export function showHud(session: Session, onEnter: () => void): void {
         afterCall.style.width = share(call === undefined ? owes : 2n * owes);
       }
       // Nobody deals with a hero who is out.
-      if (out) pact.hidden = exit.hidden = true;
+      if (out) pact.hidden = trade.hidden = exit.hidden = true;
       else {
         deal();
+        haggle();
         leave();
       }
     } else {
-      pact.hidden = exit.hidden = true;
+      pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
       rooms.hidden = session.stage !== "idle" && !over;
       door.hidden = !waiting;

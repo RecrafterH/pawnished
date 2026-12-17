@@ -55,6 +55,7 @@ const SOUNDS = [
   "ui_confirm",
   "usurer_whisper",
   "pact_signed",
+  "merchant_sale",
   "gate_open",
   "call_in_alarm",
   "usurer_laugh",
@@ -99,6 +100,8 @@ export class Play extends Phaser.Scene {
   private usurers: Usurer[] = [];
   private atStall = false;
   private borrowed = 0n;
+  private dust = 0n;
+  private thrown = 0n;
   private collector?: Collector;
   private hunted = false;
   private gateOpen = false;
@@ -237,6 +240,8 @@ export class Play extends Phaser.Scene {
     this.health = this.session.health();
     // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
+    this.dust = this.session.player?.dust ?? 0n;
+    this.thrown = this.session.player?.thrown ?? 0n;
     this.debt = this.session.debt();
     this.left = !!this.session.player?.leftAtSlot;
     if (this.left) this.hero.hide();
@@ -254,7 +259,10 @@ export class Play extends Phaser.Scene {
     this.tweens.add({ targets: this.music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
   }
 
-  /** The Usurer leans in when the hero comes to a stall, and a signed loan is heard and seen. */
+  /**
+   * The Usurer leans in when the hero comes to a stall, and a signed loan
+   * and a sale to the Merchant are heard and seen.
+   */
   private deal(): void {
     const { session } = this;
     const atStall = session.atStall();
@@ -269,6 +277,13 @@ export class Play extends Phaser.Scene {
       this.effect("coins", session.hero.x, session.hero.y);
     }
     this.borrowed = borrowed;
+    // A pouch emptied while the hero is still inside was sold to the Merchant.
+    const dust = session.player?.dust ?? 0n;
+    if (dust < this.dust && !session.player?.leftAtSlot) {
+      this.sound.play("merchant_sale");
+      this.effect("coins", session.hero.x, session.hero.y);
+    }
+    this.dust = dust;
   }
 
   /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */
@@ -303,6 +318,17 @@ export class Play extends Phaser.Scene {
     const usurer = session.monsters?.usurer;
     if (usurer && isSome(usurer.prey)) this.collector!.follow(usurer, USURER_STEP_TICKS * TICK_MS);
     else this.collector!.leave(session.seized());
+
+    // Coins thrown in his way land a tile from the hero, on the side he comes from.
+    const thrown = session.player?.thrown ?? 0n;
+    if (thrown > this.thrown && usurer) {
+      const { x, y } = session.hero;
+      const [dx, dy] = [usurer.x - x, usurer.y - y];
+      const wide = Math.abs(dx) >= Math.abs(dy);
+      this.effect("coins", x + (wide ? Math.sign(dx) : 0), y + (wide ? 0 : Math.sign(dy)));
+      this.sound.play("coin_pickup");
+    }
+    this.thrown = thrown;
 
     const hunted = session.hunted();
     if (hunted === this.hunted) return;

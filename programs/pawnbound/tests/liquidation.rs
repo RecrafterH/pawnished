@@ -3,8 +3,9 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        LIQUIDATION_PERCENT, LOAN_FEE_BURN_PERCENT, LOAN_FEE_PERCENT, LOAN_PURSES,
-        USURER_STEP_TICKS, USURER_WARNING_TICKS,
+        accounts, instruction as ix, LIQUIDATION_PERCENT, LOAN_FEE_BURN_PERCENT, LOAN_FEE_PERCENT,
+        LOAN_PURSES, MAX_THROWS, THROW_HOLD_TICKS, THROW_PERCENT, USURER_STEP_TICKS,
+        USURER_WARNING_TICKS,
     },
 };
 
@@ -83,14 +84,21 @@ fn whoever_he_catches_keeps_nothing() {
 
 #[test]
 fn he_gives_up_on_a_debtor_who_wins_enough() {
-    // A loan small enough that one kill brings the called-in debt back under the line.
-    // They wait a few steps from the nearest slime, out of its sight.
-    let (mut w, host, run) = before_the_call(PURSE * 3 / 5, (12, 4));
+    // A loan small enough that the dust of one slime, sold at any price,
+    // brings the called-in debt back under the line. They wait a few steps
+    // from the nearest slime, out of its sight.
+    let (mut w, host, run) = before_the_call(PURSE * 14 / 25, (12, 4));
     w.ticks(run, 1);
     assert_eq!(w.monsters(run).usurer.prey, Some(0));
 
     walk_to(&mut w, run, &host, (8, 3));
     hunt(&mut w, run, &host, NEAR);
+    // Dust in the pouch does not count: he is still coming.
+    w.catch_up(run);
+    w.ticks(run, 1);
+    assert_eq!(w.monsters(run).usurer.prey, Some(0));
+    w.place(run, &host, merchant(RoomSize::Squad));
+    w.sell(run, &host, 0).unwrap();
     w.catch_up(run);
     w.ticks(run, 1);
     let monsters = w.monsters(run);
@@ -106,4 +114,80 @@ fn he_gives_up_on_a_debtor_who_has_left() {
     w.spirit_away(run, &host);
     w.ticks(run, 1);
     assert_eq!(w.monsters(run).usurer.prey, None);
+}
+
+#[test]
+fn coins_thrown_in_his_way_hold_him_for_a_moment_and_are_gone() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    // Nobody throws coins at a Usurer who is not coming.
+    fails_with(w.throw(run, &host), "NotHunted");
+    w.ticks(run, WARNING + 1);
+    let far = gap(&w, run, &host);
+    let state: Run = w.read(Ephemeral, &run);
+    let carried = state.carried(&w.player(run, &host));
+
+    w.throw(run, &host).unwrap();
+    let thrown = carried * THROW_PERCENT / 100;
+    let player = w.player(run, &host);
+    assert_eq!(player.thrown, thrown);
+    assert_eq!(state.carried(&player), carried - thrown);
+    // He stands still for as long as it takes him to pick them up.
+    w.ticks(run, STEP - 1 + THROW_HOLD_TICKS as u32);
+    assert_eq!(gap(&w, run, &host), far);
+    w.ticks(run, 1);
+    assert_eq!(gap(&w, run, &host), far - 1);
+}
+
+#[test]
+fn he_only_stops_for_coins_so_many_times() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    w.ticks(run, 1);
+    for _ in 0..MAX_THROWS {
+        w.throw(run, &host).unwrap();
+        w.wait_slots(1);
+    }
+    assert_eq!(w.monsters(run).usurer.throws, MAX_THROWS);
+    fails_with(w.throw(run, &host), "NoMoreThrows");
+}
+
+#[test]
+fn what_was_thrown_goes_to_the_vault_whether_he_catches_them_or_not() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    w.ticks(run, 1);
+    w.throw(run, &host).unwrap();
+    w.run_out(run);
+    assert!(w.monsters(run).seized[0]);
+    w.bring_home(run, &[host.pubkey()]);
+
+    // Caught all the same: everything is the vault's, less the burned fee.
+    let fee_burned = LOAN * LOAN_FEE_PERCENT / 100 * LOAN_FEE_BURN_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE);
+    assert_eq!(w.heller(&vault_address()), VAULT + PURSE - fee_burned);
+}
+
+#[test]
+fn nobody_throws_another_heros_coins() {
+    let mut w = World::new();
+    let [a, b] = humans();
+    let run = w.play(RoomSize::Duel, &[a.insecure_clone(), b.insecure_clone()]);
+    w.place(run, &a, Map::of(RoomSize::Duel).stalls()[0]);
+    w.borrow(run, &a, LOAN).unwrap();
+    let state: Run = w.read(Ephemeral, &run);
+    w.svm
+        .warp_to_slot(state.gate_opens_at_slot() + state.room.call_in_slots());
+    w.catch_up(run);
+    w.ticks(run, 1);
+    assert_eq!(w.monsters(run).usurer.prey, Some(0));
+
+    // He is after the first hero. The second cannot spend their coins for them.
+    let throw = instruction(
+        accounts::ThrowCoins {
+            wallet: b.pubkey(),
+            run,
+            monsters: monsters_address(&run),
+            player: player_address(&run, &a.pubkey()),
+        },
+        ix::ThrowCoins {},
+    );
+    fails_with(w.send_to(Ephemeral, throw, &[&b]), "ConstraintHasOne");
 }

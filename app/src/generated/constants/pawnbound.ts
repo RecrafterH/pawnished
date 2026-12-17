@@ -28,6 +28,8 @@ export const FAUCET_HELLER: bigint = 50000000n;
 
 export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99, 101, 116]);
 
+export const GATE_SALE_PERCENT: bigint = 80n;
+
 export const H_E_L_L_E_R: bigint = 1000000n;
 
 export const HELLER_DECIMALS: number = 6;
@@ -50,7 +52,13 @@ export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
+export const MAX_PRESSURE_BPS: bigint = 4000n;
+
+export const MAX_THROWS: number = 3;
+
 export const MAX_TICKS_PER_CALL: number = 8;
+
+export const MERCHANT_FEE_PERCENT: bigint = 5n;
 
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,
@@ -62,7 +70,15 @@ export const PLAYER_HIT: number = 7;
 
 export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([112, 108, 97, 121, 101, 114]);
 
+export const PRESSURE_EASE_BPS: bigint = 12n;
+
+export const PRICE_CEILING_BPS: bigint = 12500n;
+
+export const PRICE_FLOOR_BPS: bigint = 6000n;
+
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
+
+export const SALE_PRESSURE_BPS: bigint = 2500n;
 
 export const SLIME_DROP_PERCENT: bigint = 8n;
 
@@ -88,7 +104,13 @@ export const START_SECONDS: bigint = 60n;
 
 export const STEP_SLOTS: bigint = 20n;
 
+export const THROW_HOLD_TICKS: number = 4;
+
+export const THROW_PERCENT: bigint = 5n;
+
 export const TICK_SLOTS: bigint = 25n;
+
+export const TIDE_TICKS: number = 40;
 
 export const TOLL_BURN_PERCENT: bigint = 5n;
 

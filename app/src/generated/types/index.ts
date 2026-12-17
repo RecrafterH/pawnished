@@ -9,6 +9,7 @@
 export * from "./collector";
 export * from "./direction";
 export * from "./hero";
+export * from "./market";
 export * from "./monster";
 export * from "./phase";
 export * from "./region";

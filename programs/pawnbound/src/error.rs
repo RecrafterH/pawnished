@@ -62,4 +62,12 @@ pub enum PawnError {
     BadLoan,
     #[msg("The room's purse is not the one you agreed to")]
     PurseChanged,
+    #[msg("The Merchant only buys at his stall")]
+    NoMerchant,
+    #[msg("There is no dust in the pouch")]
+    NoDust,
+    #[msg("The Usurer is not after you")]
+    NotHunted,
+    #[msg("He does not stop for coins any more")]
+    NoMoreThrows,
 }

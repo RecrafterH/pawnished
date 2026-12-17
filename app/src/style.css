@@ -134,6 +134,24 @@ svg {
 }
 
 /* Violet is the colour of debt: the bar is the share of the coins carried that is owed. */
+/* The dust in the pouch and the Merchant's price for it. */
+#pouch {
+  justify-content: space-between;
+  font-weight: 700;
+}
+
+#dust {
+  color: var(--amber);
+}
+
+#price.falling {
+  color: var(--ember);
+}
+
+#price.rising {
+  color: var(--verdigris);
+}
+
 #debt {
   flex-direction: column;
   align-items: stretch;

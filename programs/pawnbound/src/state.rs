@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters};
+use crate::{constants::*, error::PawnError, map::Map, market::Market, monsters::Monsters};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum RoomSize {
@@ -220,24 +220,52 @@ impl Run {
         LOAN_PURSES * self.purse
     }
 
-    /// What one dead slime pays a killer who has borrowed this much.
+    /// The dust one dead slime leaves a killer who has borrowed this much,
+    /// counted by what it fetches at par.
     pub fn slime_drop(&self, borrowed: u64) -> u64 {
         (self.purse + borrowed) * SLIME_DROP_PERCENT / 100
     }
 
     /// The most this run's monsters can pay: every kill made by a player
-    /// with the largest loan. The vault puts it into the run's escrow when
-    /// the lobby closes, so a run never promises HELLER that another one has
-    /// already paid out. A loan itself needs no HELLER: what a player takes
-    /// home never exceeds their purse and what their kills paid.
+    /// with the largest loan, and all of that dust sold at the ceiling. The
+    /// vault puts it into the run's escrow when the lobby closes, so a run
+    /// never promises HELLER that another one has already paid out. A loan
+    /// itself needs no HELLER: what a player takes home never exceeds their
+    /// purse and what their dust fetched.
     pub fn drop_budget(&self) -> u64 {
-        Map::of(self.room).slimes().len() as u64 * self.slime_drop(self.loan_limit())
+        let dust = Map::of(self.room).slimes().len() as u64 * self.slime_drop(self.loan_limit());
+        dust * PRICE_CEILING_BPS / 10_000
     }
 
-    /// What a player carries: the purse, what their kills paid and what is
-    /// left of a loan after its fee.
+    /// The Merchant's price for dust at `slot`, in hundredths of a percent
+    /// of par.
+    pub fn dust_price(&self, market: &Market, slot: u64) -> u64 {
+        market.price(self.tide_seed(), self.ticks_at(slot))
+    }
+
+    /// What the tide of this run grows from. The slot it began at is in it,
+    /// so whoever opens a room cannot pick its prices along with its number.
+    pub fn tide_seed(&self) -> u64 {
+        let creator = u64::from_le_bytes(self.creator.to_bytes()[..8].try_into().unwrap());
+        creator ^ self.run_id ^ self.ends_at_slot
+    }
+
+    /// What the Tollkeeper pays for the dust a hero still has at the gate.
+    pub fn gate_sale(&self, dust: u64, market: &Market, slot: u64) -> u64 {
+        dust * self.dust_price(market, slot) / 10_000 * GATE_SALE_PERCENT / 100
+    }
+
+    /// The HELLER a player carries: the purse, what they have won and what
+    /// is left of a loan after its fee, less what they threw at the Usurer.
+    /// Dust is not HELLER until it is sold.
     pub fn carried(&self, player: &PlayerState) -> u64 {
-        self.purse + player.heller + player.borrowed - player.loan_fee()
+        self.purse + player.heller + player.borrowed - player.loan_fee() - player.thrown
+    }
+
+    /// What one throw of coins in the Usurer's way costs a player now.
+    pub fn throw_cost(&self, player: &PlayerState) -> u64 {
+        let carried = self.carried(player);
+        (carried * THROW_PERCENT / 100).max(HELLER).min(carried)
     }
 
     /// What a player gets from the escrow once the run is over, and how much
@@ -370,8 +398,14 @@ pub struct PlayerState {
     pub last_action: u32,
     /// The rollup slot at which the next one is due.
     pub next_action_slot: u64,
-    /// HELLER won in this run so far, from monsters and from other heroes.
+    /// HELLER won in this run so far, from selling dust and from other heroes.
     pub heller: u64,
+    /// Gilded dust in the pouch, counted by what it fetches at par. Whoever
+    /// falls with it loses it.
+    pub dust: u64,
+    /// HELLER thrown in the Usurer's way. It stays in the run's escrow and
+    /// goes back to the vault with the rest.
+    pub thrown: u64,
     /// What the Usurer lent, fee included. Zero means no loan.
     pub borrowed: u64,
     /// The rollup slot of the loan. Its interest runs from here.
@@ -402,6 +436,8 @@ impl PlayerState {
             last_action: 0,
             next_action_slot: 0,
             heller: 0,
+            dust: 0,
+            thrown: 0,
             borrowed: 0,
             borrowed_at_slot: 0,
             left_at_slot: 0,

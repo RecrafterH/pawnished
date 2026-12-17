@@ -6,8 +6,10 @@
 //! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
 //! `begin_run` starts the clock and the game is played: players send
 //! `move_player` and `attack`, `tick_run` moves the monsters, `borrow` takes
-//! a loan from the Usurer that makes kills pay more, and `leave_run` pays
-//! the toll at the gate. Whoever is still inside when time is up loses what
+//! a loan from the Usurer that makes kills pay more, `sell_dust` turns what
+//! the monsters left into HELLER at the Merchant's price of the moment,
+//! `throw_coins` holds the Usurer off for a moment when he comes for a debt,
+//! and `leave_run` pays the toll at the gate. Whoever is still inside when time is up loses what
 //! a fallen hero loses. When it is over, `settle_run` and `settle_player`
 //! send everything back to Solana, where `close_player` pays each player out
 //! of the escrow and cleans up.
@@ -17,6 +19,7 @@ pub mod error;
 pub mod heller;
 pub mod instructions;
 pub mod map;
+pub mod market;
 pub mod monsters;
 pub mod state;
 
@@ -25,6 +28,7 @@ use ephemeral_rollups_sdk::anchor::ephemeral;
 
 pub use constants::*;
 pub use instructions::*;
+pub use market::*;
 pub use monsters::*;
 pub use state::*;
 
@@ -103,6 +107,16 @@ pub mod pawnbound {
     /// Borrows from the Usurer at one of his stalls, once per run.
     pub fn borrow(ctx: Context<Borrow>, amount: u64) -> Result<()> {
         instructions::borrow::handle_borrow(ctx, amount)
+    }
+
+    /// Sells all the dust in the pouch at the Merchant's stall.
+    pub fn sell_dust(ctx: Context<SellDust>, min_heller: u64) -> Result<()> {
+        instructions::sell_dust::handle_sell_dust(ctx, min_heller)
+    }
+
+    /// Throws coins in the way of the Usurer, who is after this hero.
+    pub fn throw_coins(ctx: Context<ThrowCoins>) -> Result<()> {
+        instructions::throw_coins::handle_throw_coins(ctx)
     }
 
     /// Leaves through the gate once it is open, for the toll and the debt.

@@ -1,7 +1,8 @@
 //! The dungeon floors. Each one is a text file that the compiler reads and
 //! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is
-//! where a slime waits, `u` is the floor in front of a stall of the Usurer
-//! and `g` is the floor in front of the gate.
+//! where a slime waits, `u` is the floor in front of a stall of the Usurer,
+//! `m` the floor in front of the Merchant's and `g` the floor in front of
+//! the gate.
 
 use crate::{
     constants::{MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
@@ -18,6 +19,7 @@ pub struct Map {
     slime_count: usize,
     stalls: [(u8, u8); MAX_STALLS],
     stall_count: usize,
+    merchant: (u8, u8),
 }
 
 static DUEL: Map = Map::parse(include_bytes!("../maps/old_mint_duel.txt"), 2);
@@ -68,6 +70,12 @@ impl Map {
             .any(|&(sx, sy)| x.abs_diff(sx) + y.abs_diff(sy) <= 1)
     }
 
+    /// Whether a tile is in front of the Merchant's stall, or right next to
+    /// that tile.
+    pub fn at_merchant(&self, x: u8, y: u8) -> bool {
+        x.abs_diff(self.merchant.0) + y.abs_diff(self.merchant.1) <= 1
+    }
+
     /// Runs in the compiler only, so a broken map file fails the build.
     const fn parse(tiles: &'static [u8], seats: usize) -> Map {
         let mut width = 0;
@@ -84,6 +92,7 @@ impl Map {
         let mut slime_count = 0;
         let mut stalls = [(0, 0); MAX_STALLS];
         let mut stall_count = 0;
+        let mut merchant = (0, 0);
         let mut gate = false;
         let mut i = 0;
         while i < tiles.len() {
@@ -100,6 +109,10 @@ impl Map {
                     slime_count += 1;
                 }
                 b'g' => gate = true,
+                b'm' => {
+                    assert!(merchant.0 == 0, "one merchant per map");
+                    merchant = (x as u8, y as u8);
+                }
                 b'u' => {
                     assert!(stall_count < MAX_STALLS, "too many stalls");
                     stalls[stall_count] = (x as u8, y as u8);
@@ -117,6 +130,7 @@ impl Map {
         }
         assert!(found == seats, "a seat has no spawn");
         assert!(gate, "there is no way to the gate");
+        assert!(merchant.0 != 0, "there is no merchant");
 
         Map {
             width: width as u8,
@@ -127,6 +141,7 @@ impl Map {
             slime_count,
             stalls,
             stall_count,
+            merchant,
         }
     }
 }

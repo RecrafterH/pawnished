@@ -233,7 +233,7 @@ fn a_hit_throws_a_slime_back_and_breaks_its_wind_up() {
     assert_eq!((hit.x, hit.y), (8, 5));
     assert_eq!(hit.health, SLIME_HEALTH - 1);
     assert_eq!((hit.aim, hit.wait), (None, SLIME_WINDUP_TICKS));
-    assert_eq!(w.player(run, &host).heller, 0);
+    assert_eq!(w.player(run, &host).dust, 0);
 
     // A swing takes its time.
     let number = w.player(run, &host).last_action + 1;
@@ -358,14 +358,14 @@ fn a_slime_against_a_wall_takes_the_hit_where_it_stands() {
 }
 
 #[test]
-fn killing_a_slime_pays_a_share_of_the_purse() {
+fn a_dead_slime_leaves_dust_worth_a_share_of_the_purse() {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
     assert_eq!(w.monsters(run).list[NEAR].health, 0);
-    assert_eq!(
-        w.player(run, &host).heller,
-        PURSE * SLIME_DROP_PERCENT / 100
-    );
+    let pouch = w.player(run, &host);
+    assert_eq!(pouch.dust, PURSE * SLIME_DROP_PERCENT / 100);
+    // It is not HELLER until it is sold.
+    assert_eq!(pouch.heller, 0);
     assert!(!w.monsters(run).is_dead(0));
 
     // A dead slime is in nobody's way.

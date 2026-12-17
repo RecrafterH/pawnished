@@ -3,20 +3,26 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        DEATH_BURN_PERCENT, KEPT_ON_DEATH_PERCENT, SLIME_DROP_PERCENT, SOLO_TOLL_PERCENT,
-        TOLL_BURN_PERCENT, TOLL_END_PERCENT, TOLL_START_PERCENT,
+        DEATH_BURN_PERCENT, GATE_SALE_PERCENT, KEPT_ON_DEATH_PERCENT, SLIME_DROP_PERCENT,
+        SOLO_TOLL_PERCENT, TOLL_BURN_PERCENT, TOLL_END_PERCENT, TOLL_START_PERCENT,
     },
 };
 
 const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 
-/// One hero alone on the squad map who has killed a slime and stands at the
-/// gate, late enough to afford the toll.
+/// One hero alone who has killed a slime and stands at the gate with its
+/// dust, late enough to afford the toll.
 fn at_the_gate_with_a_drop() -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
     wait_at_the_gate(&mut w, run, &host, 60);
     (w, host, run)
+}
+
+/// What the Tollkeeper pays right now for the dust of that one slime.
+fn for_the_dust(w: &World, run: Pubkey) -> u64 {
+    let state: Run = w.read(Ephemeral, &run);
+    state.gate_sale(DROP, &w.monsters(run).market, w.slot())
 }
 
 #[test]
@@ -86,7 +92,7 @@ fn the_toll_has_to_be_covered() {
 #[test]
 fn a_hero_names_the_least_they_will_take_home() {
     let (mut w, host, run) = at_the_gate_with_a_drop();
-    let home = PURSE + DROP - w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    let home = PURSE + for_the_dust(&w, run) - w.read::<Run>(Ephemeral, &run).toll(w.slot());
     fails_with(w.leave_run(run, &host, home + 1), "WorseDeal");
     w.leave_run(run, &host, home).unwrap();
 }
@@ -95,15 +101,22 @@ fn a_hero_names_the_least_they_will_take_home() {
 fn whoever_leaves_takes_home_what_they_carry_less_the_toll() {
     let (mut w, host, run) = at_the_gate_with_a_drop();
     let toll = w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    // The Tollkeeper buys the dust, for less than the Merchant would pay.
+    let sold = for_the_dust(&w, run);
+    let state: Run = w.read(Ephemeral, &run);
+    let price = state.dust_price(&w.monsters(run).market, w.slot());
+    assert_eq!(sold, DROP * price / 10_000 * GATE_SALE_PERCENT / 100);
     w.leave_run(run, &host, 0).unwrap();
+    let left = w.player(run, &host);
+    assert_eq!((left.dust, left.heller), (0, sold));
     // The toll goes on falling for those still inside. Not for them.
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
 
     let burned = toll * TOLL_BURN_PERCENT / 100;
-    assert_eq!(w.pocket(&host.pubkey()), POCKET + DROP - toll);
+    assert_eq!(w.pocket(&host.pubkey()), POCKET + sold - toll);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
-    assert_eq!(w.heller(&vault_address()), VAULT - DROP + toll - burned);
+    assert_eq!(w.heller(&vault_address()), VAULT - sold + toll - burned);
     assert_eq!(w.balance(&escrow_address(&run)), 0);
 }
 
@@ -148,10 +161,12 @@ fn whoever_is_still_inside_when_time_is_up_is_treated_as_fallen() {
     retreat(&mut w, run, &host);
     w.run_out(run);
     assert!(!w.monsters(run).is_dead(0));
+    // The dust in the pouch was never HELLER, so it is simply gone.
+    assert_eq!(w.player(run, &host).dust, DROP);
     w.bring_home(run, &[host.pubkey()]);
 
     let kept = PURSE * KEPT_ON_DEATH_PERCENT / 100;
-    let burned = (PURSE - kept + DROP) * DEATH_BURN_PERCENT / 100;
+    let burned = (PURSE - kept) * DEATH_BURN_PERCENT / 100;
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + kept);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
     assert_eq!(w.heller(&vault_address()), VAULT + PURSE - kept - burned);

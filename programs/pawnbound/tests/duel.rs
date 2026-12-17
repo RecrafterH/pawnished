@@ -112,7 +112,8 @@ fn spoils_are_lost_again_with_the_hero_who_took_them() {
 /// What the vault lends a duel for its slimes' drops, and gets back if nobody kills one.
 fn drop_budget() -> u64 {
     let slimes = Map::of(RoomSize::Duel).slimes().len() as u64;
-    slimes * (PURSE + LOAN_PURSES * PURSE) * pawnbound::SLIME_DROP_PERCENT / 100
+    let dust = slimes * (PURSE + LOAN_PURSES * PURSE) * pawnbound::SLIME_DROP_PERCENT / 100;
+    dust * pawnbound::PRICE_CEILING_BPS / 10_000
 }
 
 #[test]
@@ -149,12 +150,18 @@ fn what_a_debtor_won_is_not_for_the_killer() {
     let stood = position(&w, run, b);
     w.place(run, b, Map::of(RoomSize::Duel).stalls()[0]);
     w.borrow(run, b, LOAN_PURSES * PURSE).unwrap();
-    // With the loan a slime pays three times as much. The debtor kills one.
+    // With the loan a slime leaves three times the dust. The debtor kills
+    // one and sells.
     let (x, y) = slime(&w, run, 0);
     w.place(run, b, (x - 1, y));
     hunt(&mut w, run, b, 0);
-    let won = w.player(run, b).heller;
-    assert_eq!(won, 3 * PURSE * pawnbound::SLIME_DROP_PERCENT / 100);
+    assert_eq!(
+        w.player(run, b).dust,
+        3 * PURSE * pawnbound::SLIME_DROP_PERCENT / 100
+    );
+    w.place(run, b, merchant(RoomSize::Duel));
+    w.sell(run, b, 0).unwrap();
+    assert!(w.player(run, b).heller > 0);
 
     w.place(run, b, stood);
     strike_down(&mut w, run, &pair);

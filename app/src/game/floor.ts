@@ -7,6 +7,8 @@ export class Floor {
   readonly height: number;
   /** The floor in front of each of the Usurer's stalls. */
   private readonly stalls: { x: number; y: number }[] = [];
+  /** The floor in front of the Merchant's stall. */
+  private merchant = { x: 0, y: 0 };
 
   constructor(text: string) {
     this.rows = text.trimEnd().split("\n");
@@ -15,6 +17,7 @@ export class Floor {
     this.rows.forEach((row, y) => {
       for (let x = row.indexOf("u"); x >= 0; x = row.indexOf("u", x + 1))
         this.stalls.push({ x, y });
+      if (row.includes("m")) this.merchant = { x: row.indexOf("m"), y };
     });
   }
 
@@ -31,6 +34,11 @@ export class Floor {
   /** Whether a tile is in front of a stall, or right next to that tile. */
   atStall(x: number, y: number): boolean {
     return this.stalls.some((stall) => Math.abs(stall.x - x) + Math.abs(stall.y - y) <= 1);
+  }
+
+  /** Whether a tile is in front of the Merchant's stall, or right next to that tile. */
+  atMerchant(x: number, y: number): boolean {
+    return Math.abs(this.merchant.x - x) + Math.abs(this.merchant.y - y) <= 1;
   }
 }
 

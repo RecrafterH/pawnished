@@ -123,10 +123,45 @@ pub const SLIME_STEP_TICKS: u32 = 2;
 #[constant]
 pub const SLIME_REST_TICKS: u8 = 4;
 
-/// A dead slime pays this share of its killer's stake: their purse and
-/// whatever they have borrowed.
+/// A dead slime leaves gilded dust. At par, the dust of one slime is worth
+/// this share of its killer's stake: their purse and whatever they have
+/// borrowed.
 #[constant]
 pub const SLIME_DROP_PERCENT: u64 = 8;
+
+/// The Merchant's price for dust never leaves these bounds, in hundredths
+/// of a percent of par.
+#[constant]
+pub const PRICE_FLOOR_BPS: u64 = 6_000;
+
+#[constant]
+pub const PRICE_CEILING_BPS: u64 = 12_500;
+
+/// Every ten seconds the price is headed somewhere new.
+#[constant]
+pub const TIDE_TICKS: u32 = 40;
+
+/// Dust worth a whole purse at par, sold at once, presses the price down by
+/// a quarter.
+#[constant]
+pub const SALE_PRESSURE_BPS: u64 = 2_500;
+
+/// Sales never press it down by more than this.
+#[constant]
+pub const MAX_PRESSURE_BPS: u64 = 4_000;
+
+/// The pressure eases off by half a percent of par every second.
+#[constant]
+pub const PRESSURE_EASE_BPS: u64 = 12;
+
+/// The Merchant's fee on every sale. It stays in the vault.
+#[constant]
+pub const MERCHANT_FEE_PERCENT: u64 = 5;
+
+/// Dust still in the pouch at the gate goes to the Tollkeeper, who pays
+/// this share of the Merchant's price.
+#[constant]
+pub const GATE_SALE_PERCENT: u64 = 80;
 
 /// The Usurer lends up to this many purses, once per run.
 #[constant]
@@ -163,6 +198,19 @@ pub const USURER_WARNING_TICKS: u8 = 8;
 /// than anyone who runs, and still gets there.
 #[constant]
 pub const USURER_STEP_TICKS: u8 = 2;
+
+/// Whoever he is after can throw coins in his way. A throw costs this share
+/// of the HELLER they carry, and never less than one coin.
+#[constant]
+pub const THROW_PERCENT: u64 = 5;
+
+/// He stops for a second to pick them up.
+#[constant]
+pub const THROW_HOLD_TICKS: u8 = 4;
+
+/// It works this many times in one chase.
+#[constant]
+pub const MAX_THROWS: u8 = 3;
 
 /// The toll at the gate, as a share of the purse: what it starts at when the
 /// gate opens and what it has fallen to when time is up.

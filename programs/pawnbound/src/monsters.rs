@@ -8,7 +8,9 @@ use anchor_lang::prelude::*;
 
 use crate::{
     constants::*,
+    error::PawnError,
     map::Map,
+    market::Market,
     state::{Direction, PlayerState, Run},
 };
 
@@ -35,6 +37,8 @@ pub struct Collector {
     pub prey: Option<u8>,
     /// Ticks until he takes his next step.
     pub wait: u8,
+    /// How often his prey has thrown coins in his way in this chase.
+    pub throws: u8,
 }
 
 /// Written by ticks and by attacks, never by a player walking, so walking
@@ -58,6 +62,8 @@ pub struct Monsters {
     /// For each seat whose hero fell to another hero, the seat that struck
     /// them down.
     pub slain_by: [Option<u8>; MAX_SEATS],
+    /// The Merchant's price for dust lives here too: see `Market`.
+    pub market: Market,
     pub bump: u8,
 }
 
@@ -141,6 +147,7 @@ impl Monsters {
                         y,
                         prey: Some(prey.seat),
                         wait: USURER_WARNING_TICKS,
+                        throws: 0,
                     };
                 }
             }
@@ -277,6 +284,17 @@ impl Monsters {
             .map(|direction| direction.from(slime.x, slime.y))
             .find(|&(x, y)| self.is_free(map, players, x, y))
             .unwrap_or((slime.x, slime.y))
+    }
+
+    /// Coins thrown in the Usurer's way by the hero he is after. He stops
+    /// to pick them up, a few times in one chase.
+    pub fn hold_off(&mut self, seat: u8) -> Result<()> {
+        let usurer = &mut self.usurer;
+        require!(usurer.prey == Some(seat), PawnError::NotHunted);
+        require!(usurer.throws < MAX_THROWS, PawnError::NoMoreThrows);
+        usurer.throws += 1;
+        usurer.wait += THROW_HOLD_TICKS;
+        Ok(())
     }
 
     /// One hero's blow on another, struck when `tick` ticks were due.

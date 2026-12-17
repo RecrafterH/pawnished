@@ -55,10 +55,14 @@ import {
 import {
   getCollectorDecoder,
   getCollectorEncoder,
+  getMarketDecoder,
+  getMarketEncoder,
   getMonsterDecoder,
   getMonsterEncoder,
   type Collector,
   type CollectorArgs,
+  type Market,
+  type MarketArgs,
   type Monster,
   type MonsterArgs,
 } from "../types";
@@ -95,6 +99,8 @@ export type Monsters = {
    * them down.
    */
   slainBy: Array<Option<number>>;
+  /** The Merchant's price for dust lives here too: see `Market`. */
+  market: Market;
   bump: number;
 };
 
@@ -121,6 +127,8 @@ export type MonstersArgs = {
    * them down.
    */
   slainBy: Array<OptionOrNullable<number>>;
+  /** The Merchant's price for dust lives here too: see `Market`. */
+  market: MarketArgs;
   bump: number;
 };
 
@@ -137,6 +145,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["usurer", getCollectorEncoder()],
       ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
+      ["market", getMarketEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MONSTERS_DISCRIMINATOR }),
@@ -155,6 +164,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["usurer", getCollectorDecoder()],
     ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
+    ["market", getMarketDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }

@@ -32,6 +32,8 @@ export type Collector = {
   prey: Option<number>;
   /** Ticks until he takes his next step. */
   wait: number;
+  /** How often his prey has thrown coins in his way in this chase. */
+  throws: number;
 };
 
 export type CollectorArgs = {
@@ -41,6 +43,8 @@ export type CollectorArgs = {
   prey: OptionOrNullable<number>;
   /** Ticks until he takes his next step. */
   wait: number;
+  /** How often his prey has thrown coins in his way in this chase. */
+  throws: number;
 };
 
 export function getCollectorEncoder(): Encoder<CollectorArgs> {
@@ -49,6 +53,7 @@ export function getCollectorEncoder(): Encoder<CollectorArgs> {
     ["y", getU8Encoder()],
     ["prey", getOptionEncoder(getU8Encoder())],
     ["wait", getU8Encoder()],
+    ["throws", getU8Encoder()],
   ]);
 }
 
@@ -58,6 +63,7 @@ export function getCollectorDecoder(): Decoder<Collector> {
     ["y", getU8Decoder()],
     ["prey", getOptionDecoder(getU8Decoder())],
     ["wait", getU8Decoder()],
+    ["throws", getU8Decoder()],
   ]);
 }
 

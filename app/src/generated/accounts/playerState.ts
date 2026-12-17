@@ -68,8 +68,18 @@ export type PlayerState = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: bigint;
-  /** HELLER won in this run so far, from monsters and from other heroes. */
+  /** HELLER won in this run so far, from selling dust and from other heroes. */
   heller: bigint;
+  /**
+   * Gilded dust in the pouch, counted by what it fetches at par. Whoever
+   * falls with it loses it.
+   */
+  dust: bigint;
+  /**
+   * HELLER thrown in the Usurer's way. It stays in the run's escrow and
+   * goes back to the vault with the rest.
+   */
+  thrown: bigint;
   /** What the Usurer lent, fee included. Zero means no loan. */
   borrowed: bigint;
   /** The rollup slot of the loan. Its interest runs from here. */
@@ -95,8 +105,18 @@ export type PlayerStateArgs = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: number | bigint;
-  /** HELLER won in this run so far, from monsters and from other heroes. */
+  /** HELLER won in this run so far, from selling dust and from other heroes. */
   heller: number | bigint;
+  /**
+   * Gilded dust in the pouch, counted by what it fetches at par. Whoever
+   * falls with it loses it.
+   */
+  dust: number | bigint;
+  /**
+   * HELLER thrown in the Usurer's way. It stays in the run's escrow and
+   * goes back to the vault with the rest.
+   */
+  thrown: number | bigint;
   /** What the Usurer lent, fee included. Zero means no loan. */
   borrowed: number | bigint;
   /** The rollup slot of the loan. Its interest runs from here. */
@@ -124,6 +144,8 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["lastAction", getU32Encoder()],
       ["nextActionSlot", getU64Encoder()],
       ["heller", getU64Encoder()],
+      ["dust", getU64Encoder()],
+      ["thrown", getU64Encoder()],
       ["borrowed", getU64Encoder()],
       ["borrowedAtSlot", getU64Encoder()],
       ["leftAtSlot", getU64Encoder()],
@@ -147,6 +169,8 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["lastAction", getU32Decoder()],
     ["nextActionSlot", getU64Decoder()],
     ["heller", getU64Decoder()],
+    ["dust", getU64Decoder()],
+    ["thrown", getU64Decoder()],
     ["borrowed", getU64Decoder()],
     ["borrowedAtSlot", getU64Decoder()],
     ["leftAtSlot", getU64Decoder()],
@@ -218,5 +242,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 153;
+  return 169;
 }

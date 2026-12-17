@@ -2,8 +2,10 @@ use anchor_lang::prelude::*;
 
 use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
 
-/// Out through the gate. The toll and the debt are due on the spot, out of
-/// what the hero carries, so someone who cannot cover both stays inside.
+/// Out through the gate. The Tollkeeper buys what dust is left in the
+/// pouch, below the Merchant's price. Then the toll and the debt are due on
+/// the spot, out of what the hero carries, so someone who cannot cover both
+/// stays inside.
 /// Like a step, it writes only the leaver's own account; the HELLER moves
 /// when the run is settled on Solana. The monsters have to be level with
 /// the clock, so nobody slips out ahead of a blow that was already due.
@@ -18,8 +20,9 @@ pub struct LeaveRun<'info> {
 }
 
 /// `min_home` is the least the player is willing to take home. The toll
-/// only ever falls, but a debt doubles from one slot to the next, and a
-/// transaction that arrives just after that should not go through.
+/// only ever falls, but the price of dust moves and a debt doubles from one
+/// slot to the next, and a transaction that arrives just after that should
+/// not go through.
 pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
     let run = &ctx.accounts.run;
     let player = &mut ctx.accounts.player;
@@ -34,6 +37,8 @@ pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
         PawnError::NotAtGate
     );
 
+    player.heller += run.gate_sale(player.dust, &monsters.market, slot);
+    player.dust = 0;
     let owed = run.debt(player, slot) + run.toll(slot);
     let home = run
         .carried(player)

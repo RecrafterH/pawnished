@@ -24,6 +24,14 @@ import {
   getAttackInstruction,
   getBeginRunInstruction,
   getBorrowInstruction,
+  getSellDustInstruction,
+  getThrowCoinsInstruction,
+  MAX_THROWS,
+  GATE_SALE_PERCENT,
+  MERCHANT_FEE_PERCENT,
+  PRICE_CEILING_BPS,
+  PRICE_FLOOR_BPS,
+  TIDE_TICKS,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
@@ -65,6 +73,7 @@ import {
 import { ahead, type Floor } from "../game/floor";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
+import { priceAt, salePrice, tideSeed } from "./market";
 import type { Heller } from "./heller";
 import { asLobby, openLobby, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
@@ -91,6 +100,16 @@ const LOBBY_PATIENCE_SECONDS = 300;
 const STRAGGLER_MS = 5_000;
 /** A room that has not begun by now never will, and anyone may call it off. */
 const CALL_OFF_MS = (Number(START_SECONDS) + 5) * 1000;
+
+/**
+ * The most the price of dust moves in a second, as a share of what a sale
+ * pays, rounded up: the tide crosses from floor to ceiling in one of its
+ * waves at the fastest.
+ */
+const PRICE_SWING_PERCENT =
+  (100n * (PRICE_CEILING_BPS - PRICE_FLOOR_BPS) * (SLOTS_PER_SECOND / TICK_SLOTS)) /
+    (PRICE_FLOOR_BPS * BigInt(TIDE_TICKS)) +
+  1n;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -125,13 +144,15 @@ export type Offer = {
   paid: bigint;
   /** What the debt will have grown to when the gate opens. */
   owedAtGate: bigint;
-  /** What a slime pays now, and what it pays with this loan. */
+  /** What the dust of one slime is worth at par now, and with this loan. */
   drop: bigint;
   dropWithLoan: bigint;
 };
 
 /** What walking out through the gate comes to right now, in HELLER. */
 export type WayOut = {
+  /** What the Tollkeeper pays for the dust still in the pouch. */
+  dust: bigint;
   toll: bigint;
   debt: bigint;
   /** What the hero takes home. Below zero, it is what they are short. */
@@ -177,6 +198,8 @@ export class Session {
   private astray = false;
   private ticksSent = 0;
   private signing = false;
+  /** Throws of coins that were sent and have not landed yet. */
+  private throwing = 0;
 
   constructor(
     private readonly wallet: KeyPairSigner,
@@ -491,7 +514,7 @@ export class Session {
     const { run, player } = this;
     if (!run || !player) return 0n;
     const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
-    return run.purse + player.heller + player.borrowed - fee;
+    return run.purse + player.heller + player.borrowed - fee - player.thrown;
   }
 
   /** What the hero owes the Usurer right now. */
@@ -551,6 +574,26 @@ export class Session {
     return !!player && !!prey && isSome(prey) && prey.value === player.seat;
   }
 
+  /** How often the hero can still throw coins in the Usurer's way in this chase. */
+  throwsLeft(): number {
+    return this.hunted() ? MAX_THROWS - this.monsters!.usurer.throws : 0;
+  }
+
+  /**
+   * Throws coins in the way of the Usurer, who stops to pick them up. A
+   * hunted hero hammers the key, so one throw does not wait for the last
+   * to land: those on their way are counted instead.
+   */
+  throwCoins(): void {
+    if (this.throwing >= this.throwsLeft() || this.health() === 0) return;
+    this.throwing += 1;
+    const { run, monsters, player } = this.at!;
+    this.rollup!.send(getThrowCoinsInstruction({ wallet: this.wallet, run, monsters, player }))
+      // If it did not land, the coins are still in the purse to throw again.
+      .catch((error) => console.warn(error))
+      .finally(() => (this.throwing -= 1));
+  }
+
   /** Whether he caught them. */
   seized(): boolean {
     return !!this.player && !!this.monsters?.seized[this.player.seat];
@@ -568,7 +611,8 @@ export class Session {
     if (!run || !player || !rollup || !this.atGate() || this.health() === 0) return undefined;
     if (this.gateOpensIn() > 0 || player.leftAtSlot > 0n) return undefined;
     const [toll, debt] = [this.toll(), this.debt()];
-    return { toll, debt, home: this.carried() - debt - toll };
+    const dust = (((player.dust * this.price()) / 10_000n) * GATE_SALE_PERCENT) / 100n;
+    return { dust, toll, debt, home: this.carried() + dust - debt - toll };
   }
 
   /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
@@ -578,8 +622,12 @@ export class Session {
     this.signing = true;
     const { run, monsters, player } = this.at!;
     // Our clock and the rollup's can be a moment apart, so the toll of a
-    // second ago is still a deal. A debt that has doubled meanwhile is not.
-    const slack = this.tollAt(this.run!, this.rollup!.slot() - Number(SLOTS_PER_SECOND)) - out.toll;
+    // second ago is still a deal, and so is the price of dust as far as it
+    // can move in that second. A debt that has doubled meanwhile is not.
+    const slack =
+      this.tollAt(this.run!, this.rollup!.slot() - Number(SLOTS_PER_SECOND)) -
+      out.toll +
+      (out.dust * PRICE_SWING_PERCENT) / 100n;
     const minHome = out.home > slack ? out.home - slack : 0n;
     // The gate wants the monsters level with the clock, so their tick goes first.
     this.rollup!.send(
@@ -587,6 +635,52 @@ export class Session {
       getLeaveRunInstruction({ wallet: this.wallet, run, monsters, player, minHome }),
     )
       // If the gate stays shut, it can be tried again.
+      .catch((error) => console.warn(error))
+      .finally(() => (this.signing = false));
+  }
+
+  /** The Merchant's price for dust right now, in hundredths of a percent of par. */
+  price(): bigint {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters || !rollup) return 0n;
+    return priceAt(monsters.market, tideSeed(run), this.tickAt(run, rollup.slot()));
+  }
+
+  /** Whether the price is on its way up, looking a second ahead. */
+  rising(): boolean {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters || !rollup) return false;
+    const soon = rollup.slot() + Number(SLOTS_PER_SECOND);
+    return priceAt(monsters.market, tideSeed(run), this.tickAt(run, soon)) > this.price();
+  }
+
+  /** Whether the hero stands at the Merchant's stall, as the chain has them. */
+  atMerchant(): boolean {
+    const { player, floor } = this;
+    return this.stage === "playing" && !!player && !!floor && floor.atMerchant(player.x, player.y);
+  }
+
+  /** What the Merchant pays for the whole pouch right now, his fee taken off. */
+  bid(): bigint {
+    const { run, monsters, player, rollup } = this;
+    if (!run || !monsters || !player || !rollup || player.dust === 0n) return 0n;
+    const tick = this.tickAt(run, rollup.slot());
+    const price = salePrice(monsters.market, tideSeed(run), tick, player.dust, run.purse);
+    return (((player.dust * price) / 10_000n) * (100n - MERCHANT_FEE_PERCENT)) / 100n;
+  }
+
+  /** Sells the pouch to the Merchant. */
+  sell(): void {
+    const paid = this.bid();
+    if (this.signing || !this.atMerchant() || this.health() === 0 || paid === 0n) return;
+    this.signing = true;
+    const { run, monsters, player } = this.at!;
+    // The price may have moved a little by the time the sale lands.
+    const minHeller = paid - (paid * PRICE_SWING_PERCENT) / 100n;
+    this.rollup!.send(
+      getSellDustInstruction({ wallet: this.wallet, run, monsters, player, minHeller }),
+    )
+      // If he turns it down, the dust is still in the pouch to try again.
       .catch((error) => console.warn(error))
       .finally(() => (this.signing = false));
   }
@@ -857,6 +951,12 @@ export class Session {
   }
 
   /** The rollup slots at which a run began and at which its gate opens. */
+  /** How many monster ticks were due by a slot, as the program counts them. */
+  private tickAt(run: Run, slot: number): number {
+    const played = Math.min(slot, Number(run.endsAtSlot)) - this.beganAt(run);
+    return Math.max(0, Math.floor(played / Number(TICK_SLOTS)));
+  }
+
   private beganAt(run: Run): number {
     return Number(run.endsAtSlot) - runSlots(run.room);
   }

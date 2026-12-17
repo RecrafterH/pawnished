@@ -14,7 +14,8 @@ const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 /// What the vault lends a run on a map: every slime's drop, as large as
 /// the biggest loan can make it.
 fn budget(room: RoomSize) -> u64 {
-    Map::of(room).slimes().len() as u64 * DROP * (1 + LOAN_PURSES)
+    let dust = Map::of(room).slimes().len() as u64 * DROP * (1 + LOAN_PURSES);
+    dust * pawnbound::PRICE_CEILING_BPS / 10_000
 }
 
 #[test]
@@ -202,16 +203,21 @@ fn a_run_does_not_start_on_a_vault_that_cannot_cover_it() {
 fn a_fallen_hero_keeps_part_of_the_purse_and_nothing_they_won() {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
-    assert_eq!(w.player(run, &host).heller, DROP);
+    // They sell the dust, so that it is HELLER they fall with.
+    w.place(run, &host, merchant(RoomSize::Squad));
+    w.sell(run, &host, 0).unwrap();
+    let won = w.player(run, &host).heller;
+    assert!(won > 0);
+    w.place(run, &host, (8, 3));
     fall(&mut w, run, &host);
     w.bring_home(run, &[host.pubkey()]);
 
     let kept = PURSE * KEPT_ON_DEATH_PERCENT / 100;
-    let burned = (PURSE - kept + DROP) * DEATH_BURN_PERCENT / 100;
+    let burned = (PURSE - kept + won) * DEATH_BURN_PERCENT / 100;
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + kept);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
     // The lost part of the purse goes to the vault, less what was burned.
-    // The drop was the vault's own to begin with.
+    // What the dust fetched was the vault's own to begin with.
     assert_eq!(w.heller(&vault_address()), VAULT + PURSE - kept - burned);
 }
 

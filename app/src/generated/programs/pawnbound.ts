@@ -63,9 +63,11 @@ import {
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getProcessUndelegationInstructionAsync,
+  getSellDustInstruction,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
   getStartRunInstructionAsync,
+  getThrowCoinsInstruction,
   getTickRunInstruction,
   parseAttackInstruction,
   parseBeginRunInstruction,
@@ -80,9 +82,11 @@ import {
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseProcessUndelegationInstruction,
+  parseSellDustInstruction,
   parseSettlePlayerInstruction,
   parseSettleRunInstruction,
   parseStartRunInstruction,
+  parseThrowCoinsInstruction,
   parseTickRunInstruction,
   type AttackInput,
   type BeginRunInput,
@@ -109,14 +113,18 @@ import {
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedProcessUndelegationInstruction,
+  type ParsedSellDustInstruction,
   type ParsedSettlePlayerInstruction,
   type ParsedSettleRunInstruction,
   type ParsedStartRunInstruction,
+  type ParsedThrowCoinsInstruction,
   type ParsedTickRunInstruction,
   type ProcessUndelegationAsyncInput,
+  type SellDustInput,
   type SettlePlayerInput,
   type SettleRunInput,
   type StartRunAsyncInput,
+  type ThrowCoinsInput,
   type TickRunInput,
 } from "../instructions";
 import {
@@ -216,9 +224,11 @@ export enum PawnboundInstruction {
   MovePlayer,
   OpenBank,
   ProcessUndelegation,
+  SellDust,
   SettlePlayer,
   SettleRun,
   StartRun,
+  ThrowCoins,
   TickRun,
 }
 
@@ -373,6 +383,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([253, 177, 190, 127, 101, 1, 229, 105]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.SellDust;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([163, 18, 55, 160, 79, 20, 108, 114]),
       ),
       0,
@@ -399,6 +420,17 @@ export function identifyPawnboundInstruction(
     )
   ) {
     return PawnboundInstruction.StartRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([239, 123, 125, 237, 154, 54, 111, 240]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.ThrowCoins;
   }
   if (
     containsBytes(
@@ -437,11 +469,13 @@ export type ParsedPawnboundInstruction<
   | ({
       instructionType: PawnboundInstruction.ProcessUndelegation;
     } & ParsedProcessUndelegationInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.SellDust } & ParsedSellDustInstruction<TProgram>)
   | ({
       instructionType: PawnboundInstruction.SettlePlayer;
     } & ParsedSettlePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.SettleRun } & ParsedSettleRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.StartRun } & ParsedStartRunInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.ThrowCoins } & ParsedThrowCoinsInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.TickRun } & ParsedTickRunInstruction<TProgram>);
 
 export function parsePawnboundInstruction<TProgram extends string>(
@@ -540,6 +574,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseProcessUndelegationInstruction(instruction),
       };
     }
+    case PawnboundInstruction.SellDust: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.SellDust,
+        ...parseSellDustInstruction(instruction),
+      };
+    }
     case PawnboundInstruction.SettlePlayer: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -559,6 +600,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
       return {
         instructionType: PawnboundInstruction.StartRun,
         ...parseStartRunInstruction(instruction),
+      };
+    }
+    case PawnboundInstruction.ThrowCoins: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.ThrowCoins,
+        ...parseThrowCoinsInstruction(instruction),
       };
     }
     case PawnboundInstruction.TickRun: {
@@ -646,6 +694,10 @@ export type PawnboundPluginInstructions = {
     input: MakeOptional<ProcessUndelegationAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getProcessUndelegationInstructionAsync> & SelfPlanAndSendFunctions;
+  sellDust: (
+    input: SellDustInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSellDustInstruction> & SelfPlanAndSendFunctions;
   settlePlayer: (
     input: MakeOptional<SettlePlayerInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -658,6 +710,10 @@ export type PawnboundPluginInstructions = {
     input: MakeOptional<StartRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getStartRunInstructionAsync> & SelfPlanAndSendFunctions;
+  throwCoins: (
+    input: ThrowCoinsInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getThrowCoinsInstruction> & SelfPlanAndSendFunctions;
   tickRun: (
     input: TickRunInput,
     config?: { programAddress?: Address | HasAddress },
@@ -799,6 +855,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          sellDust: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSellDustInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           settlePlayer: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -822,6 +885,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
+            ),
+          throwCoins: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getThrowCoinsInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
             ),
           tickRun: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(

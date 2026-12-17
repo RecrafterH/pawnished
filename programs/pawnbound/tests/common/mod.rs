@@ -463,6 +463,32 @@ impl World {
         self.send_to(Ephemeral, borrow, &[who])
     }
 
+    pub fn sell(&mut self, run: Pubkey, who: &Keypair, min_heller: u64) -> Result<(), String> {
+        let sell = instruction(
+            accounts::SellDust {
+                wallet: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::SellDust { min_heller },
+        );
+        self.send_to(Ephemeral, sell, &[who])
+    }
+
+    pub fn throw(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        let throw = instruction(
+            accounts::ThrowCoins {
+                wallet: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::ThrowCoins {},
+        );
+        self.send_to(Ephemeral, throw, &[who])
+    }
+
     pub fn leave_run(&mut self, run: Pubkey, who: &Keypair, min_home: u64) -> Result<(), String> {
         let leave = instruction(
             accounts::LeaveRun {
@@ -788,6 +814,19 @@ pub fn gate(room: RoomSize) -> (u8, u8) {
     (0..=u8::MAX)
         .flat_map(|y| (0..=u8::MAX).map(move |x| (x, y)))
         .find(|&(x, y)| map.at_gate(x, y))
+        .unwrap()
+}
+
+/// The floor in front of the Merchant's stall.
+pub fn merchant(room: RoomSize) -> (u8, u8) {
+    let map = Map::of(room);
+    let near = |x: u8, y: u8| map.at_merchant(x, y) as usize;
+    // The one tile whose four neighbours all count as his, too.
+    (1..64)
+        .flat_map(|y| (1..64).map(move |x| (x, y)))
+        .find(|&(x, y)| {
+            near(x, y) + near(x - 1, y) + near(x + 1, y) + near(x, y - 1) + near(x, y + 1) == 5
+        })
         .unwrap()
 }
 

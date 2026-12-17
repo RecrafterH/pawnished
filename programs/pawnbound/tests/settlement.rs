@@ -3,10 +3,7 @@ mod common;
 use {
     common::*,
     ephemeral_rollups_sdk::consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
-    pawnbound::{
-        accounts, instruction as ix, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, SLOTS_PER_SECOND,
-        START_SECONDS,
-    },
+    pawnbound::{accounts, instruction as ix, MAX_TICKS_PER_CALL, SLOTS_PER_SECOND, START_SECONDS},
     Direction::{Down, Right},
 };
 
@@ -245,8 +242,10 @@ fn nothing_closes_before_a_run_has_ended() {
 fn what_a_hero_earned_comes_home_with_them() {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
+    w.place(run, &host, merchant(RoomSize::Squad));
+    w.sell(run, &host, 0).unwrap();
     let earned = w.player(run, &host).heller;
-    assert_eq!(earned, PURSE * SLIME_DROP_PERCENT / 100);
+    assert!(earned > 0);
 
     w.run_out(run);
     w.settle(run).unwrap();

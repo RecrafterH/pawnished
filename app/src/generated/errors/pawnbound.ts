@@ -75,6 +75,14 @@ export const PAWNBOUND_ERROR__IN_DEBT = 0x178b; // 6027
 export const PAWNBOUND_ERROR__BAD_LOAN = 0x178c; // 6028
 /** PurseChanged: The room's purse is not the one you agreed to */
 export const PAWNBOUND_ERROR__PURSE_CHANGED = 0x178d; // 6029
+/** NoMerchant: The Merchant only buys at his stall */
+export const PAWNBOUND_ERROR__NO_MERCHANT = 0x178e; // 6030
+/** NoDust: There is no dust in the pouch */
+export const PAWNBOUND_ERROR__NO_DUST = 0x178f; // 6031
+/** NotHunted: The Usurer is not after you */
+export const PAWNBOUND_ERROR__NOT_HUNTED = 0x1790; // 6032
+/** NoMoreThrows: He does not stop for coins any more */
+export const PAWNBOUND_ERROR__NO_MORE_THROWS = 0x1791; // 6033
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
@@ -89,8 +97,12 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__GONE
   | typeof PAWNBOUND_ERROR__IN_DEBT
   | typeof PAWNBOUND_ERROR__MISSED
+  | typeof PAWNBOUND_ERROR__NO_DUST
+  | typeof PAWNBOUND_ERROR__NO_MERCHANT
+  | typeof PAWNBOUND_ERROR__NO_MORE_THROWS
   | typeof PAWNBOUND_ERROR__NO_STALL
   | typeof PAWNBOUND_ERROR__NOT_AT_GATE
+  | typeof PAWNBOUND_ERROR__NOT_HUNTED
   | typeof PAWNBOUND_ERROR__NOT_IN_NEED
   | typeof PAWNBOUND_ERROR__NOT_OVER
   | typeof PAWNBOUND_ERROR__NOT_READY
@@ -123,8 +135,12 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__GONE]: `This hero has left the run`,
     [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNBOUND_ERROR__NO_DUST]: `There is no dust in the pouch`,
+    [PAWNBOUND_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,
+    [PAWNBOUND_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
     [PAWNBOUND_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNBOUND_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
+    [PAWNBOUND_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
     [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNBOUND_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,

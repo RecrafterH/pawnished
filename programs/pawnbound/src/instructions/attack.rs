@@ -35,7 +35,7 @@ pub fn handle_attack<'info>(
     let (x, y) = direction.from(player.x, player.y);
     if let Some(slime) = monsters.at(x, y) {
         if monsters.hit(map, &players, slime, direction) {
-            player.heller += run.slime_drop(player.borrowed);
+            player.dust += run.slime_drop(player.borrowed);
         }
         return Ok(());
     }
