@@ -4,20 +4,32 @@ import { RoomSize } from "../generated";
 /** One tile, in pixels of the art. */
 export const TILE = 32;
 
+/** The art is made for a screen this high and is only ever scaled in whole steps. */
+const NATIVE_HEIGHT = 270;
+
+/** Zooms a scene's camera in whole steps only, or the pixels turn to mush. */
+export function fitCamera(scene: Phaser.Scene): void {
+  scene.cameras.main.setZoom(Math.max(2, Math.round(scene.scale.height / NATIVE_HEIGHT)));
+}
+
 /** Depths: the floor, then everything standing on it by how far down it stands, then the light. */
 const FLOOR_DEPTH = -1;
 const LIGHT_DEPTH = 1_000_000;
 
 /** The drawn map each room is played on. */
-const MAPS: Record<RoomSize, string> = {
+export const MAPS: Record<RoomSize, string> = {
   [RoomSize.Solo]: "old_mint_2x2",
   [RoomSize.Duel]: "old_mint_2x2",
   [RoomSize.Squad]: "old_mint_3x3",
   [RoomSize.Full]: "old_mint_4x4",
 };
-/** Markers that are drawn. The rest say where things happen, which the game does not have yet. */
-const STANDING = new Set(["prop", "landmark", "sign", "wall_decor"]);
+/** The drawn map of the town above the dungeon. */
+export const TOWN = "town";
+/** Markers that are drawn. The rest say where things happen. */
+const STANDING = new Set(["prop", "landmark", "sign", "wall_decor", "bounty_board"]);
 const STALL = "landmark:usurer_stall";
+/** The Merchant's stall. He stands in it, wherever there is one. */
+export const MERCHANT_STALL = "prop:stall_merchant";
 /** The last frame of the gate's sheet: open, with its lamps lit. Frame 0 is shut, and it rises in between. */
 export const GATE_LIT = 4;
 const GATE = {
@@ -74,27 +86,29 @@ function load(scene: Phaser.Scene, queue: (loader: Phaser.Loader.LoaderPlugin) =
 
 /** The picture of a prop, landmark or sign, which is named after its marker. */
 function pictureOf({ name, width }: Marker): string {
-  const [kind, what] = name.split(":");
+  const [kind, what = kind] = name.split(":");
   return `props/${kind === "landmark" ? "landmark_" : ""}${what}_${width}.png`;
 }
 
 /**
- * A dungeon as it was drawn: the floor in its layers, everything that
- * stands on it, the gate, and the light of its torches over all of it.
+ * A map as it was drawn, a dungeon or the town: the floor in its layers,
+ * everything that stands on it, the gate, and the light of its torches over
+ * all of it.
  */
 export class Dungeon {
   readonly width: number;
   readonly height: number;
   /** The top left corner of each of the Usurer's stalls, in pixels. */
   readonly stalls: { x: number; y: number }[];
+  /** Whether each tile is drawn as one nobody can stand on, row after row. */
+  private readonly walls: boolean[];
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly things: Phaser.GameObjects.GameObject[] = [];
   private gate?: Phaser.GameObjects.Image;
   private readonly flickers: Flicker[] = [];
 
-  /** Loads a room's map and everything it is drawn with, then builds it. */
-  static async load(scene: Phaser.Scene, room: RoomSize): Promise<Dungeon> {
-    const name = MAPS[room];
+  /** Loads a map and everything it is drawn with, then builds it. */
+  static async load(scene: Phaser.Scene, name: string): Promise<Dungeon> {
     await load(scene, (loader) => {
       if (!scene.cache.json.exists(name)) loader.json(name, `assets/maps/${name}.tmj`);
       if (!scene.cache.json.exists(`${name}.lights`)) {
@@ -132,11 +146,13 @@ export class Dungeon {
     scene: Phaser.Scene,
     drawn: Drawn,
     tilesets: Tileset[],
-    markers: Marker[],
+    readonly markers: Marker[],
     lights: Lights,
   ) {
     this.width = drawn.width * TILE;
     this.height = drawn.height * TILE;
+    const collision = drawn.layers.find((layer) => layer.name === "collision");
+    this.walls = (collision?.data ?? []).map(Boolean);
     this.stalls = markers.filter((m) => m.name === STALL).map(({ x, y }) => ({ x, y }));
 
     const map = (this.map = scene.make.tilemap({
@@ -176,9 +192,12 @@ export class Dungeon {
 
     for (const marker of markers) {
       if (STANDING.has(marker.type)) {
-        // Drawn in front of whoever stands further up, behind whoever stands further down.
-        const prop = scene.add.image(marker.x, marker.y, pictureOf(marker)).setOrigin(0);
-        this.things.push(prop.setDepth(marker.y + marker.height));
+        // A marker is where a thing stands on the floor, and a picture higher
+        // than that rises above it. Drawn in front of whoever stands further
+        // up, behind whoever stands further down.
+        const foot = marker.y + marker.height;
+        const prop = scene.add.image(marker.x, foot, pictureOf(marker)).setOrigin(0, 1);
+        this.things.push(prop.setDepth(foot));
       } else if (marker.type === "exit_gate") {
         const { offset, apron } = GATE;
         const decal = scene.add.image(
@@ -214,6 +233,15 @@ export class Dungeon {
     }
     shade.render();
     return shade.setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(LIGHT_DEPTH);
+  }
+
+  /**
+   * Whether a tile is drawn as wall, or lies outside the map. A run asks the
+   * program's own floor instead: this is for the town, which has none.
+   */
+  isWall(x: number, y: number): boolean {
+    const inside = x >= 0 && y >= 0 && x < this.width / TILE && y < this.height / TILE;
+    return !inside || this.walls[y * (this.width / TILE) + x];
   }
 
   /** Shows the gate at one frame of its sheet: 0 is shut, `GATE_LIT` open. */

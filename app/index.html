@@ -59,7 +59,7 @@
       </div>
     </div>
     <div id="trade" class="panel counter" hidden>
-      <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
+      <div class="merchant" role="img" aria-label="The Merchant"></div>
       <div>
         <p id="trade-line"></p>
         <button id="sell">E · Sell the dust</button>
@@ -72,36 +72,52 @@
         <button id="pay">E · Pay and leave</button>
       </div>
     </div>
-    <div id="gate">
-      <img class="crest" src="/assets/logo/pawnbound_crest_x4.png" alt="" />
+    <div id="town">
       <img class="wordmark" src="/assets/logo/pawnbound_wordmark_x2.png" alt="Pawnbound" />
-      <p id="note"></p>
-      <p id="pocket"></p>
-      <div id="wallet" class="row" hidden></div>
-      <div id="rooms" hidden>
-        <div id="debtor">
-          <button id="before" class="quiet" aria-label="The debtor before">◀</button>
-          <div class="pedestal"><i id="figure"></i></div>
-          <button id="after" class="quiet" aria-label="The next debtor">▶</button>
-          <div class="contract">
+      <div id="foot">
+        <div id="debtor" class="panel">
+          <div class="row">
+            <button id="before" class="quiet" aria-label="The debtor before">◀</button>
             <p id="debtor-name"></p>
-            <div id="debtor-hearts" class="hearts" role="img"></div>
-            <p id="debtor-debt"></p>
-            <p id="debtor-weapon"></p>
-            <p id="debtor-says"></p>
+            <button id="after" class="quiet" aria-label="The next debtor">▶</button>
+          </div>
+          <div id="debtor-hearts" class="hearts" role="img"></div>
+          <p id="debtor-debt"></p>
+          <p id="debtor-weapon"></p>
+          <p id="debtor-says"></p>
+        </div>
+        <div id="board">
+          <p id="note" class="panel" hidden></p>
+          <div id="door" class="row" hidden>
+            <button id="start">Go down now</button>
+            <button id="invite" class="quiet">Copy invitation</button>
+            <button id="turn-back" class="quiet">Leave</button>
+          </div>
+          <div id="descend" class="panel counter" hidden>
+            <img src="/assets/portraits/tollkeeper_128.png" alt="The Tollkeeper" />
+            <div>
+              <p id="stake"></p>
+              <div id="rooms" class="row"></div>
+            </div>
+          </div>
+          <div id="ledger" class="panel counter" hidden>
+            <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
+            <div>
+              <p id="pocket"></p>
+              <div id="wallet" class="row"></div>
+            </div>
+          </div>
+          <div id="stall" class="panel counter" hidden>
+            <div class="merchant" role="img" aria-label="The Merchant"></div>
+            <div>
+              <p>Bring me your dust down below. My price moves, so mind the hour you sell at.</p>
+            </div>
           </div>
         </div>
-        <div class="row"></div>
-        <p id="stake"></p>
-      </div>
-      <div id="door" class="row" hidden>
-        <button id="start">Go down now</button>
-        <button id="invite" class="quiet">Copy invitation</button>
-        <button id="turn-back" class="quiet">Leave</button>
       </div>
       <p id="keys">
-        Arrows or WASD to walk · Space or J to strike · 1 or 2 to borrow at a stall · E to pay the
-        toll at the gate
+        Arrows or WASD to walk · Q or E for another debtor · Down below: Space or J to strike, 1 or
+        2 to borrow at a stall, E to pay the toll at the gate
       </p>
     </div>
     <script type="module" src="/src/main.ts"></script>

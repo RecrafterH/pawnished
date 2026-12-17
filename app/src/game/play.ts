@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
-import type { Session, Stage } from "../chain/session";
+import type { Session } from "../chain/session";
 import {
   Direction,
   Hero,
@@ -12,16 +12,10 @@ import {
   TICK_SLOTS,
   USURER_STEP_TICKS,
 } from "../generated";
-import {
-  animateActors,
-  HeroActor,
-  loadActors,
-  RivalActor,
-  SlimeActor,
-  type SlimeEvent,
-} from "./actors";
-import { Dungeon, GATE_LIT, TILE } from "./dungeon";
-import { animateUsurer, Collector, loadUsurer, Usurer } from "./usurer";
+import { Bystander, HeroActor, RivalActor, SlimeActor, type SlimeEvent } from "./actors";
+import { Dungeon, fitCamera, GATE_LIT, MAPS, MERCHANT_STALL, TILE } from "./dungeon";
+import { Collector, Usurer } from "./usurer";
+import { Walking } from "./walking";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -29,20 +23,7 @@ const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 /** How long the camera stays on a hero who is out before it goes with someone else. */
 const LINGER_MS = 2000;
 
-/** The art is made for a screen this high and is only ever scaled in whole steps. */
-const NATIVE_HEIGHT = 270;
 const MUSIC = { key: "music_old_mint_loop", volume: 0.35, fadeMs: 1500 };
-
-/**
- * Four takes of a boot on stone. A step on every tile would be a drum roll,
- * so they are spaced out, and no two in a row sound the same.
- */
-const STEPS = {
-  takes: ["footstep_1", "footstep_2", "footstep_3", "footstep_4"],
-  everyMs: 240,
-  detune: 68,
-  volume: { from: 0.84, to: 1.19 },
-};
 
 /** A slime waking is heard all run long, so it is quiet, never twice the same, and only from near by. */
 const WAKES = {
@@ -52,7 +33,6 @@ const WAKES = {
 };
 
 const SOUNDS = [
-  ...STEPS.takes,
   "swing_sword",
   "swing_spear",
   "swing_hammer",
@@ -134,18 +114,26 @@ const SLIME_SOUNDS: Partial<Record<SlimeEvent, string>> = {
   death: "monster_death",
 };
 
-const KEYS: [Direction, string[]][] = [
-  [Direction.Up, ["UP", "W"]],
-  [Direction.Right, ["RIGHT", "D"]],
-  [Direction.Down, ["DOWN", "S"]],
-  [Direction.Left, ["LEFT", "A"]],
-];
 const TURN = {
   [Direction.Right]: 0,
   [Direction.Down]: 90,
   [Direction.Left]: 180,
   [Direction.Up]: 270,
 };
+
+/** Queues the effects and sounds of a run. The first scene loads them, so no run waits for them. */
+export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
+  for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
+    loader.spritesheet(key, `assets/${file}`, { frameWidth: wide ?? size, frameHeight: size });
+  }
+  for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
+}
+
+export function animateRun(anims: Phaser.Animations.AnimationManager): void {
+  for (const [key, { ms }] of Object.entries(EFFECTS)) {
+    anims.create({ key, frames: anims.generateFrameNumbers(key), duration: ms });
+  }
+}
 
 /** The run as the player sees and hears it. Everything shown comes from the session. */
 export class Play extends Phaser.Scene {
@@ -157,6 +145,7 @@ export class Play extends Phaser.Scene {
   private watched?: RivalActor;
   private slimes: SlimeActor[] = [];
   private usurers: Usurer[] = [];
+  private merchants: Bystander[] = [];
   private atStall = false;
   private borrowed = 0n;
   private dust = 0n;
@@ -170,61 +159,37 @@ export class Play extends Phaser.Scene {
   private gateOpen = false;
   private debt = 0n;
   private left = false;
-  private stepAt = 0;
-  private take = 0;
-  private walk: { direction: Direction; keys: Phaser.Input.Keyboard.Key[] }[] = [];
+  private walking?: Walking;
   private strike: Phaser.Input.Keyboard.Key[] = [];
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
   private struck = { x: 0, y: 0 };
-  private stage: Stage = "idle";
 
   constructor(private readonly session: Session) {
     super("play");
   }
 
-  preload(): void {
-    loadActors(this.load);
-    loadUsurer(this.load);
-    for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
-      this.load.spritesheet(key, `assets/${file}`, {
-        frameWidth: wide ?? size,
-        frameHeight: size,
-      });
-    }
-    for (const key of SOUNDS) this.load.audio(key, `assets/sound/${key}.ogg`);
-  }
-
   create(): void {
-    animateActors(this.anims);
-    animateUsurer(this.anims);
     this.collector = new Collector(this);
-    for (const [key, { ms }] of Object.entries(EFFECTS)) {
-      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), duration: ms });
-    }
-
-    const keyboard = this.input.keyboard!;
-    this.walk = KEYS.map(([direction, names]) => ({
-      direction,
-      keys: names.map((name) => keyboard.addKey(name)),
-    }));
-    this.strike = ["SPACE", "J"].map((name) => keyboard.addKey(name));
+    this.walking = new Walking(this);
+    this.strike = ["SPACE", "J"].map((name) => this.input.keyboard!.addKey(name));
 
     this.cameras.main.setRoundPixels(true);
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.fit, this);
-    this.fit();
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this));
+    fitCamera(this);
   }
 
   update(time: number): void {
     const { session } = this;
-    if (session.stage !== this.stage) {
-      // A new run: the figures of the last one go.
-      if (session.stage === "entering") this.clear();
-      this.stage = session.stage;
+    if (!session.inRun()) {
+      // The run is over: its figures go, and the player is back in town.
+      this.clear();
+      this.music?.stop();
+      return void this.scene.switch("town");
     }
     if (session.room !== undefined && session.room !== this.room) this.build(session.room);
-    if (!this.dungeon || !["playing", "leaving", "over"].includes(session.stage)) return;
+    if (!this.dungeon) return;
     if (!this.hero) {
       if (session.stage !== "playing") return;
       this.enter();
@@ -284,11 +249,6 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  /** Whole steps of zoom only, or the pixels turn to mush. */
-  private fit(): void {
-    this.cameras.main.setZoom(Math.max(2, Math.round(this.scale.height / NATIVE_HEIGHT)));
-  }
-
   /** Loads and lays out the dungeon for a room; the old one goes. */
   private build(room: RoomSize): void {
     this.room = room;
@@ -297,12 +257,17 @@ export class Play extends Phaser.Scene {
     this.dungeon = undefined;
     this.usurers.forEach((usurer) => usurer.destroy());
     this.usurers = [];
-    Dungeon.load(this, room).then(
+    this.merchants.forEach((merchant) => merchant.destroy());
+    this.merchants = [];
+    Dungeon.load(this, MAPS[room]).then(
       (dungeon) => {
         // The room may have changed again while this one was loading.
         if (this.room !== room) return dungeon.destroy();
         this.dungeon = dungeon;
         this.usurers = dungeon.stalls.map((stall) => new Usurer(this, stall));
+        this.merchants = dungeon.markers
+          .filter((marker) => marker.name === MERCHANT_STALL)
+          .map((stall) => Bystander.inShop(this, "merchant", stall));
         this.cameras.main.setBounds(0, 0, dungeon.width, dungeon.height);
       },
       (error) => console.error(error),
@@ -508,8 +473,8 @@ export class Play extends Phaser.Scene {
       const struck = session.swing();
       if (struck) this.swing(struck);
     }
-    const direction = this.heldDirection();
-    if (direction !== undefined && session.step(direction)) this.footstep();
+    const direction = this.walking!.held();
+    if (direction !== undefined && session.step(direction)) this.walking!.footstep();
   }
 
   /** Shows and sounds a swing of our hero's weapon and where it landed. */
@@ -543,30 +508,6 @@ export class Play extends Phaser.Scene {
     // The directions go round like a clock, so two on is the one opposite.
     const away = aim && isSome(aim) && aim.value !== (session.facing + 2) % 4;
     if (hero === Hero.Kestrel && away) this.effect("backstab", struck[0].x, struck[0].y);
-  }
-
-  private footstep(): void {
-    if (this.time.now < this.stepAt) return;
-    this.stepAt = this.time.now + STEPS.everyMs;
-    // Any take but the last one.
-    this.take = (this.take + Phaser.Math.Between(1, STEPS.takes.length - 1)) % STEPS.takes.length;
-    this.sound.play(STEPS.takes[this.take], {
-      detune: Phaser.Math.Between(-STEPS.detune, STEPS.detune),
-      volume: Phaser.Math.FloatBetween(STEPS.volume.from, STEPS.volume.to),
-    });
-  }
-
-  /** The direction key pressed last among those held down. */
-  private heldDirection(): Direction | undefined {
-    let latest: { direction: Direction; since: number } | undefined;
-    for (const { direction, keys } of this.walk) {
-      for (const key of keys) {
-        if (key.isDown && key.timeDown > (latest?.since ?? 0)) {
-          latest = { direction, since: key.timeDown };
-        }
-      }
-    }
-    return latest?.direction;
   }
 
   /** Plays a one-shot effect over a tile. */

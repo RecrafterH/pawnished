@@ -38,6 +38,9 @@ const HOARDER = "hoarder";
 const HASTE = { sheet: "haste_trail", frames: 4, ms: 80 };
 const STRENGTH = { sheet: "strength_aura", frames: 4, ms: 120 };
 
+/** Those who stand about in town. They are drawn like heroes, and only ever stand. */
+const TOWNSFOLK = ["merchant", "tollkeeper"];
+
 /** Each monster's sheet, and the file it rises out of the floor in. */
 const MONSTERS = [
   { sheet: SLIME, rise: "fx/slime_rise_48.png" },
@@ -51,6 +54,7 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
       frameHeight: size,
     });
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
+  for (const one of TOWNSFOLK) sheet(one, CELL.size);
   for (const monster of MONSTERS) {
     sheet(monster.sheet, CELL.size);
     sheet(`${monster.sheet}_attack`, ATTACK_CELL.size);
@@ -85,6 +89,7 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     }
   };
   for (const { sheet } of Object.values(DEBTORS)) add(sheet, CLIPS, COLUMNS);
+  for (const one of TOWNSFOLK) add(one, { idle: CLIPS.idle }, COLUMNS);
   ROWS.forEach((facing, row) =>
     anims.create({
       key: `${HASTE.sheet}.${facing}`,
@@ -243,13 +248,40 @@ class Actor {
   }
 }
 
+/** A stall's picture is this high, and whoever keeps it has their cell this far below its upper edge. */
+const SHOP = { size: 64, inset: 4 };
+
+/** Someone who stands at their place in town, or keeps a stall. */
+export class Bystander extends Actor {
+  /** Puts someone behind the counter of a stall, given by the marker it stands on. */
+  static inShop(
+    scene: Phaser.Scene,
+    sheet: string,
+    stall: { x: number; y: number; height: number },
+  ): Bystander {
+    const foot = stall.y + stall.height;
+    const keeper = new Bystander(scene, sheet, 0, 0);
+    keeper.sprite
+      .setPosition(stall.x + SHOP.size / 2, foot - SHOP.size + SHOP.inset + CELL.feet.y)
+      // In front of the stall's shelves, and behind whoever comes up to the counter.
+      .setDepth(foot + 0.5);
+    keeper.shadow.setVisible(false);
+    return keeper;
+  }
+}
+
 /** The player's own hero. */
 export class HeroActor extends Actor {
   private fallen = false;
   private trail?: Phaser.GameObjects.Sprite;
   private aura?: Phaser.GameObjects.Sprite;
 
-  constructor(scene: Phaser.Scene, hero: Hero, x: number, y: number) {
+  constructor(
+    scene: Phaser.Scene,
+    readonly hero: Hero,
+    x: number,
+    y: number,
+  ) {
     super(scene, DEBTORS[hero].sheet, x, y);
   }
 

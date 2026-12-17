@@ -5,6 +5,7 @@ import { Session, type Kept, type Memory } from "./chain/session";
 import { Sponsor } from "./chain/sponsor";
 import { floorOf } from "./game/floors";
 import { Play } from "./game/play";
+import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { pageKey, reconnect } from "./wallet";
 
@@ -31,15 +32,16 @@ try {
   ]);
   const session = new Session(key, sponsor, heller, memory, floorOf);
   if (wallet) await session.use(wallet);
+  const town = new Town(session);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
     backgroundColor: "#0e1a1f",
     scale: { mode: Phaser.Scale.RESIZE },
     render: { pixelArt: true },
-    scene: new Play(session),
+    scene: [town, new Play(session)],
   });
-  showHud(session, () => {
+  showHud(session, town, () => {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
   // An invitation to a room comes as a link, and counts once.

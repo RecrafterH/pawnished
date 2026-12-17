@@ -1,6 +1,7 @@
 import { seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
+import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
 import { connect, disconnect, wallets } from "./wallet";
 import {
@@ -22,7 +23,7 @@ const NEWS_SECONDS = 8;
 /** The debtor picked last, by their number in the program's `Hero`. */
 const HERO_KEY = "pawnbound.hero";
 
-/** The ways down, as the buttons name them. */
+/** The ways down, as the buttons name them. Each has its number key at the gate. */
 const ROOMS: [RoomSize, string][] = [
   [RoomSize.Solo, "Alone"],
   [RoomSize.Duel, "Duel"],
@@ -244,13 +245,12 @@ function showHearts(row: HTMLElement, health: number, full: number): void {
 }
 
 /**
- * Puts the debtor who goes down next on the pedestal, with their contract
- * beside them. The arrows on screen and on the keyboard go through the cast
- * while the pedestal is in view, and the pick is kept for the next visit.
+ * Shows the contract of the debtor who goes down next. The arrows on it, and
+ * Q and E, go through the cast while no run is on and no seat is taken. The
+ * pick is kept for the next visit.
  */
 function showDebtors(session: Session): void {
-  const [figure, name, hearts, debt, weapon, says] = [
-    element("figure"),
+  const [name, hearts, debt, weapon, says] = [
     element("debtor-name"),
     element("debtor-hearts"),
     element("debtor-debt"),
@@ -261,7 +261,6 @@ function showDebtors(session: Session): void {
     const debtor = DEBTORS[hero];
     session.chosen = hero;
     localStorage.setItem(HERO_KEY, String(hero));
-    figure.style.backgroundImage = `url("/assets/sprites/${debtor.sheet}_48.png")`;
     write(name, `${debtor.name}, ${debtor.calling}`);
     showHearts(hearts, debtor.health, debtor.health);
     write(debt, debtor.debt);
@@ -269,13 +268,15 @@ function showDebtors(session: Session): void {
     write(says, `“${debtor.says}”`);
   };
   const cast = Object.keys(DEBTORS).length;
-  const turn = (by: number) => pick((session.chosen + by + cast) % cast);
+  const turn = (by: number) => {
+    if (session.canChoose()) pick((session.chosen + by + cast) % cast);
+  };
   element("before").addEventListener("click", () => turn(-1));
   element("after").addEventListener("click", () => turn(1));
-  document.addEventListener("keydown", ({ key }) => {
-    if (element("rooms").hidden || element("gate").hidden) return;
-    if (key === "ArrowLeft") turn(-1);
-    if (key === "ArrowRight") turn(1);
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    if (repeat) return;
+    if (key.toLowerCase() === "q") turn(-1);
+    if (key.toLowerCase() === "e") turn(1);
   });
   const kept = Number(localStorage.getItem(HERO_KEY));
   pick(kept in DEBTORS ? kept : Hero.Garrick);
@@ -287,16 +288,14 @@ function write(target: HTMLElement, text: string): void {
 }
 
 /**
- * Keeps the bar on top and the gate screen in step with the session.
- * `onEnter` is called when the player picks a way down.
+ * Keeps the bar on top of a run and what lies over the town in step with the
+ * session. The town says where in it the hero stands, and `onEnter` is
+ * called when the player picks a way down.
  */
-export function showHud(session: Session, onEnter: () => void): void {
-  const [hud, gate, rooms, door] = [
-    element("hud"),
-    element("gate"),
-    element("rooms"),
-    element("door"),
-  ];
+export function showHud(session: Session, town: Town, onEnter: () => void): void {
+  const [hud, square, door] = [element("hud"), element("town"), element("door")];
+  const [descend, ledger, stall] = [element("descend"), element("ledger"), element("stall")];
+  const [before, after] = [element("before"), element("after")];
   const [start, invite] = [element("start"), element("invite")];
   const roster = element("roster");
   let listed = "";
@@ -347,17 +346,22 @@ export function showHud(session: Session, onEnter: () => void): void {
   spent.textContent = "no more potions";
   brew.append(spent);
 
-  rooms.querySelector(".row")!.append(
-    ...ROOMS.map(([room, name]) => {
+  const enter = (room: RoomSize) => {
+    onEnter();
+    void session.enter(room);
+  };
+  element("rooms").append(
+    ...ROOMS.map(([room, name], i) => {
       const button = document.createElement("button");
-      button.textContent = name;
-      button.addEventListener("click", () => {
-        onEnter();
-        void session.enter(room);
-      });
+      button.textContent = `${i + 1} · ${name}`;
+      button.addEventListener("click", () => enter(room));
       return button;
     }),
   );
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    const way = ROOMS[Number(key) - 1];
+    if (way && !repeat && !descend.hidden) enter(way[0]);
+  });
   write(
     element("stake"),
     `Every run stakes ${coins(PURSE)} HELLER. In a duel, a squad or a room of 8 you meet whoever else is waiting.`,
@@ -470,9 +474,9 @@ export function showHud(session: Session, onEnter: () => void): void {
 
   const draw = () => {
     // The run stays on screen while it is brought home, so the last blow can be seen.
-    const inRun = session.stage === "playing" || session.stage === "leaving";
+    const inRun = session.inRun();
     hud.hidden = !inRun;
-    gate.hidden = inRun;
+    square.hidden = inRun;
     if (inRun) {
       const out = session.isWatching();
       status.hidden = session.stage === "playing" && !out;
@@ -535,22 +539,41 @@ export function showHud(session: Session, onEnter: () => void): void {
         haggle();
         leave();
       }
-    } else {
+    }
+    // Each station of the town has its panel, for whoever stands at it
+    // between runs. They are shut during a run too, so that the number keys
+    // of the gate do nothing down below.
+    const at = inRun ? undefined : town.station;
+    const free = session.canChoose();
+    descend.hidden = at !== "gate" || !free;
+    ledger.hidden = at !== "usurer";
+    stall.hidden = at !== "merchant";
+    if (!inRun) {
       pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
       if (over && session.paid && !escaped) {
         escaped = true;
         localStorage.setItem(ESCAPED_KEY, "1");
       }
-      rooms.hidden = session.stage !== "idle" && !over;
       door.hidden = !waiting;
       start.hidden = !session.canStart();
-      write(
-        note,
-        over ? verdict(session) : waiting && !session.note ? atTheDoor(session) : session.note,
-      );
+      const wayDown = town.ready
+        ? "The gate at the top of the square leads down."
+        : "The square is coming into view…";
+      const word = over
+        ? verdict(session)
+        : waiting && !session.note
+          ? atTheDoor(session)
+          : session.note || (at || !free ? "" : wayDown);
+      // Whoever has taken a seat goes down as the debtor they took it with.
+      before.style.visibility = after.style.visibility = free ? "" : "hidden";
+      note.hidden = word === "";
+      write(note, word);
       const held = session.pocket;
-      write(pocket, held === undefined ? "" : `${coins(held)} HELLER in your wallet`);
+      write(
+        pocket,
+        `${held === undefined ? "" : `${coins(held)} HELLER in your wallet. `}Whoever comes with none is fronted a purse.`,
+      );
       element("wallet").hidden = !session.canChangeWallet();
     }
     requestAnimationFrame(draw);

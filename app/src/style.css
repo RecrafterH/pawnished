@@ -41,7 +41,8 @@ svg {
   pointer-events: none;
 }
 
-#gate[hidden],
+#town[hidden],
+#note[hidden],
 #wallet[hidden],
 #rooms[hidden],
 #door[hidden],
@@ -265,6 +266,18 @@ svg {
   flex-shrink: 0;
 }
 
+/*
+ * The Merchant's face is taken from the figure who stands in the square, four
+ * times its size, so that the one who speaks is the one the player walked up to.
+ */
+.merchant {
+  flex-shrink: 0;
+  width: 128px;
+  height: 128px;
+  background: url("/assets/sprites/merchant_48.png") -32px -64px / 3840px 768px;
+  image-rendering: pixelated;
+}
+
 .counter p {
   margin: 4px 0 10px;
   font-size: 16px;
@@ -333,52 +346,133 @@ svg {
   background-position-x: -56px;
 }
 
-#gate {
+/* What lies over the town: nothing of it stops a click meant for the square but its own panels. */
+#town {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  background: rgb(14 26 31 / 88%);
-  text-align: center;
+  /* Everything gathers at the foot of the screen: the gate is at the top of the square. */
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px;
+  pointer-events: none;
 }
 
-.crest {
-  width: 168px;
+/* The contract on the left, and beside it whatever there is to say or do right now. */
+#foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  width: 100%;
 }
 
-/* On a low screen the crest makes way for the debtor. */
-@media (max-height: 760px) {
-  .crest {
-    display: none;
-  }
+#board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
+#town .panel,
+#town button {
+  pointer-events: auto;
+}
+
+/* A station's panel takes its place there. */
+#board .counter {
+  position: static;
+  max-width: 100%;
+  transform: none;
+}
+
+/* In the corner the Tollkeeper's crate stands in: nobody the player deals with is under it. */
 .wordmark {
-  width: 320px;
-  margin-bottom: 10px;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 200px;
 }
 
 #note {
-  min-height: 1.35em;
   margin: 0;
   font-size: 16px;
 }
 
-#pocket {
-  min-height: 1.35em;
+#keys {
   margin: 0;
+  color: var(--mist);
+  font-size: 12px;
+  text-shadow: 0 1px 0 var(--ink);
+}
+
+/* Who goes down: the debtor's contract, in the corner of the square. */
+#debtor {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+  width: 300px;
+}
+
+#debtor p {
+  margin: 0;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#debtor .row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#debtor button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 13px;
+}
+
+#debtor #debtor-name {
+  color: inherit;
+  font-size: 16px;
+}
+
+#debtor #debtor-says {
+  color: var(--amber);
+  font-style: italic;
+}
+
+/* On a narrow screen the contract shows who and how many hearts, and no more. */
+@media (max-width: 900px) {
+  .wordmark,
+  #debtor-debt,
+  #debtor-weapon,
+  #debtor-says {
+    display: none;
+  }
+
+  #foot {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+#pocket {
   color: var(--amber);
 }
 
 #wallet {
   align-items: center;
+  justify-content: flex-start;
   color: var(--mist);
 }
 
-/* Smaller than the rooms: the wallet is a side matter on this screen. */
+/* Smaller than the rooms: the wallet is a side matter. */
 #wallet button {
   height: 34px;
   padding: 0 12px;
@@ -386,85 +480,7 @@ svg {
 }
 
 #rooms {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-/* Who goes down: the debtor on a pedestal, and their contract beside them. */
-#debtor {
-  display: grid;
-  grid-template-columns: auto 144px auto 340px;
-  align-items: center;
-  gap: 10px;
-  text-align: left;
-}
-
-#debtor > button {
-  width: 34px;
-  padding: 0;
-}
-
-.pedestal {
-  display: grid;
-  place-items: center;
-  height: 168px;
-  background: radial-gradient(ellipse 60px 16px at 50% 132px, rgb(0 0 0 / 55%), transparent);
-}
-
-/* The first four frames of a sheet are the hero standing, facing us. */
-#figure {
-  width: 48px;
-  height: 48px;
-  scale: 3;
-  image-rendering: pixelated;
-  animation: stand 1s steps(4) infinite;
-}
-
-@keyframes stand {
-  to {
-    background-position-x: -192px;
-  }
-}
-
-.contract {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  /* As tall as the longest contract, so nothing jumps from one debtor to the next. */
-  height: 176px;
-  margin-left: 8px;
-}
-
-.contract p {
-  margin: 0;
-  color: var(--mist);
-  font-size: 13px;
-}
-
-#debtor-name {
-  color: inherit;
-  font-size: 18px;
-}
-
-#debtor-says {
-  margin-top: auto;
-  color: var(--amber);
-  font-style: italic;
-}
-
-@media (max-width: 620px) {
-  #debtor {
-    grid-template-columns: auto 144px auto;
-  }
-
-  .contract {
-    grid-column: 1 / -1;
-    margin: 0;
-    text-align: center;
-    align-items: center;
-  }
+  justify-content: flex-start;
 }
 
 .row {
@@ -472,17 +488,6 @@ svg {
   flex-wrap: wrap;
   justify-content: center;
   gap: 14px;
-}
-
-#stake {
-  margin: 0;
-  color: var(--mist);
-}
-
-#keys {
-  margin: 6px 0 0;
-  color: var(--mist);
-  font-size: 12px;
 }
 
 button {

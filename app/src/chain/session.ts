@@ -537,6 +537,16 @@ export class Session {
     );
   }
 
+  /** Whether the player is free to pick a debtor and a way down: no run on, no seat taken. */
+  canChoose(): boolean {
+    return this.stage === "idle" || this.stage === "over";
+  }
+
+  /** Whether a run is on screen: one being played, or one just ended and on its way home. */
+  inRun(): boolean {
+    return this.stage === "playing" || this.stage === "leaving";
+  }
+
   /** Our health left, in tenths of a heart. */
   health(): number {
     return this.player ? this.healthOf(this.player) : this.fullHealth();
