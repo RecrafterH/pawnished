@@ -36,6 +36,10 @@ export const INTEREST_BPS_PER_SECOND: bigint = 20n;
 
 export const KEPT_ON_DEATH_PERCENT: bigint = 80n;
 
+export const KILL_BURN_PERCENT: bigint = 5n;
+
+export const KILLER_PERCENT: bigint = 80n;
+
 export const LIQUIDATION_PERCENT: bigint = 85n;
 
 export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
@@ -54,6 +58,8 @@ export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const PLAYER_HEALTH: number = 50;
 
+export const PLAYER_HIT: number = 7;
+
 export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([112, 108, 97, 121, 101, 114]);
 
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
@@ -66,7 +72,11 @@ export const SLIME_HIT: number = 10;
 
 export const SLIME_REACH: number = 2;
 
+export const SLIME_REST_TICKS: number = 4;
+
 export const SLIME_SIGHT: number = 4;
+
+export const SLIME_STEP_TICKS: number = 2;
 
 export const SLIME_WINDUP_TICKS: number = 2;
 

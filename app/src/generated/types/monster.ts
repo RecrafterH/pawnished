@@ -27,7 +27,10 @@ export type Monster = {
   y: number;
   /** Hits it can still take. Zero means dead, or a slot never used. */
   health: number;
-  /** Ticks until its wind-up is over, or until it has shaken off a hit. */
+  /**
+   * Ticks until its wind-up is over, or until it has rested after a
+   * pounce or shaken off a hit.
+   */
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
   aim: Option<Direction>;
@@ -38,7 +41,10 @@ export type MonsterArgs = {
   y: number;
   /** Hits it can still take. Zero means dead, or a slot never used. */
   health: number;
-  /** Ticks until its wind-up is over, or until it has shaken off a hit. */
+  /**
+   * Ticks until its wind-up is over, or until it has rested after a
+   * pounce or shaken off a hit.
+   */
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
   aim: OptionOrNullable<DirectionArgs>;

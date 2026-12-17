@@ -4,7 +4,7 @@ use {
     common::*,
     pawnbound::{
         ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, PLAYER_HEALTH, SLIME_DROP_PERCENT,
-        SLIME_HEALTH, SLIME_HIT, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
+        SLIME_HEALTH, SLIME_HIT, SLIME_REST_TICKS, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
     },
     Direction::{Down, Left, Right, Up},
 };
@@ -35,8 +35,12 @@ fn nothing_stirs_in_the_first_seconds() {
     w.ticks(run, CALM_TICKS - w.monsters(run).ticks);
     assert_eq!(slime(&w, run, NEAR), (5, 4));
 
-    // Then it comes hopping, one tile a tick.
-    for x in 6..=8 {
+    // Then it comes hopping, one tile every other tick.
+    w.ticks(run, 1);
+    assert_eq!(slime(&w, run, NEAR), (6, 4));
+    for x in 7..=8 {
+        w.ticks(run, 1);
+        assert_eq!(slime(&w, run, NEAR), (x - 1, 4));
         w.ticks(run, 1);
         assert_eq!(slime(&w, run, NEAR), (x, 4));
     }
@@ -103,10 +107,14 @@ fn a_slime_winds_up_and_pounces() {
     assert_eq!(monsters.list[NEAR].aim, None);
     assert_eq!(slime(&w, run, NEAR), (8, 4));
 
-    // A hero who stands still is hit again and again, until they fall.
-    w.ticks(run, 3);
+    // It rests before it winds up again. A hero who stands still all the
+    // while is hit again and again, until they fall.
+    let again = (SLIME_REST_TICKS + SLIME_WINDUP_TICKS) as u32;
+    w.ticks(run, again - 1);
+    assert_eq!(w.monsters(run).damage[0], SLIME_HIT);
+    w.ticks(run, 1);
     assert_eq!(w.monsters(run).damage[0], 2 * SLIME_HIT);
-    w.ticks(run, 3 * 3);
+    w.ticks(run, 3 * again);
     let monsters = w.monsters(run);
     assert_eq!(monsters.damage[0], PLAYER_HEALTH);
     assert!(monsters.is_dead(0));
@@ -153,13 +161,14 @@ fn a_fallen_hero_is_in_nobodys_way() {
     }
     assert_eq!(slime(&w, run, NEAR), (8, 4));
 
-    // Then they come to stand beyond the body. The slime hops straight over
-    // it, which is the only way to pounce twice within one full catch-up.
+    // Then they come to stand beyond the body, a tile too far to pounce at.
+    // The slime hops onto the tile where the body lies and gets them from there.
     walk_to(&mut w, run, &guest, (8, 1));
-    w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
-    w.tick(run).unwrap();
+    while w.monsters(run).damage[1] == 0 {
+        w.ticks(run, 1);
+    }
     assert_eq!(slime(&w, run, NEAR), (8, 2));
-    assert_eq!(w.monsters(run).damage[1], 2 * SLIME_HIT);
+    assert_eq!(w.monsters(run).damage[1], SLIME_HIT);
 }
 
 #[test]
@@ -256,8 +265,8 @@ fn a_swing_lets_the_monsters_catch_up_first() {
     assert_eq!(monsters.ticks, before + 3);
     assert_eq!(monsters.damage[0], SLIME_HIT);
     assert_eq!(monsters.list[NEAR].health, SLIME_HEALTH - 1);
-    // The hit holds it off for as long as a wind-up takes.
-    assert_eq!(monsters.list[NEAR].wait, SLIME_WINDUP_TICKS);
+    // It had just pounced, and the hit does not cut its rest short.
+    assert_eq!(monsters.list[NEAR].wait, SLIME_REST_TICKS);
 }
 
 #[test]

@@ -73,6 +73,8 @@ export const PAWNBOUND_ERROR__WORSE_DEAL = 0x178a; // 6026
 export const PAWNBOUND_ERROR__IN_DEBT = 0x178b; // 6027
 /** BadLoan: A loan is more than nothing and at most twice the purse */
 export const PAWNBOUND_ERROR__BAD_LOAN = 0x178c; // 6028
+/** PurseChanged: The room's purse is not the one you agreed to */
+export const PAWNBOUND_ERROR__PURSE_CHANGED = 0x178d; // 6029
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
@@ -96,6 +98,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__NOT_STARTING
   | typeof PAWNBOUND_ERROR__NOT_THE_TEAM
   | typeof PAWNBOUND_ERROR__OLD_ACTION
+  | typeof PAWNBOUND_ERROR__PURSE_CHANGED
   | typeof PAWNBOUND_ERROR__ROOM_FULL
   | typeof PAWNBOUND_ERROR__STALL_CLOSED
   | typeof PAWNBOUND_ERROR__TICKS_BEHIND
@@ -129,6 +132,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__NOT_STARTING]: `This run is not waiting to begin`,
     [PAWNBOUND_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
     [PAWNBOUND_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
+    [PAWNBOUND_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
     [PAWNBOUND_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
     [PAWNBOUND_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNBOUND_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,

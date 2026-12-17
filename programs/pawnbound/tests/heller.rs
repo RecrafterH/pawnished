@@ -152,9 +152,9 @@ fn a_purse_is_paid_from_the_players_own_heller() {
         token_program: anchor_spl::token::ID,
         system_program: anchor_lang::solana_program::system_program::ID,
     };
-    let hero = Hero::Wren;
+    let (hero, purse) = (Hero::Wren, PURSE);
     fails_with(
-        w.send(join(riches), ix::JoinRun { hero }, &guest),
+        w.send(join(riches), ix::JoinRun { hero, purse }, &guest),
         "ConstraintTokenOwner",
     );
 
@@ -166,7 +166,7 @@ fn a_purse_is_paid_from_the_players_own_heller() {
     w.fund(&fake, POCKET);
     w.mint = real_mint;
     fails_with(
-        w.send(join(fake), ix::JoinRun { hero }, &guest),
+        w.send(join(fake), ix::JoinRun { hero, purse }, &guest),
         "ConstraintTokenMint",
     );
     assert_eq!(w.heller(&riches), POCKET);

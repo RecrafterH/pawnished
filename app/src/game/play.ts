@@ -178,7 +178,17 @@ export class Play extends Phaser.Scene {
       const health = session.healthOf(rival);
       let actor = this.rivals.get(rival.seat);
       if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
-      actor.see(rival, health, STEP_MS);
+      const event = actor.see(rival, health, STEP_MS);
+      if (!event) continue;
+      this.effect("hit", rival.x, rival.y);
+      // Whoever stands close hears them take it.
+      const { x, y } = session.hero;
+      if (Math.abs(rival.x - x) + Math.abs(rival.y - y) <= 2) this.sound.play("hero_hit");
+      // Struck down by us: their coins change hands.
+      if (event === "fell" && session.slayerOf(rival) === session.player?.seat) {
+        this.effect("coins", rival.x, rival.y);
+        this.sound.play("coin_pickup", { delay: 0.15 });
+      }
     }
     this.watch(time);
 

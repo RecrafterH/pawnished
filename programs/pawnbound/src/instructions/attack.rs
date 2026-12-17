@@ -2,9 +2,10 @@ use anchor_lang::prelude::*;
 
 use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters, state::*};
 
-/// Swings at the next tile. The player accounts follow in seat order and are
-/// only read: the monsters catch up with the clock first, so a hit always
-/// lands on the dungeon as it is now.
+/// Swings at the next tile, at a slime or at another hero. The player
+/// accounts follow in seat order and are only read: the monsters catch up
+/// with the clock first, so a hit always lands on the dungeon as it is now,
+/// and a hero's wounds are kept with the monsters, not in their own account.
 #[derive(Accounts)]
 pub struct Attack<'info> {
     pub wallet: Signer<'info>,
@@ -32,9 +33,18 @@ pub fn handle_attack<'info>(
     let player = &mut ctx.accounts.player;
     player.spend(monsters, number, slot, ATTACK_SLOTS)?;
     let (x, y) = direction.from(player.x, player.y);
-    let target = monsters.at(x, y).ok_or(PawnError::Missed)?;
-    if monsters.hit(map, &players, target, direction) {
-        player.heller += run.slime_drop(player.borrowed);
+    if let Some(slime) = monsters.at(x, y) {
+        if monsters.hit(map, &players, slime, direction) {
+            player.heller += run.slime_drop(player.borrowed);
+        }
+        return Ok(());
+    }
+    let rival = players
+        .iter()
+        .find(|p| (p.x, p.y) == (x, y) && !monsters.is_out(p))
+        .ok_or(PawnError::Missed)?;
+    if monsters.strike(rival.seat, player.seat, run.ticks_at(slot)) {
+        player.heller += run.spoils(rival, monsters);
     }
     Ok(())
 }

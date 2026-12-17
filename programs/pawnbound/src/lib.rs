@@ -58,8 +58,8 @@ pub mod pawnbound {
     }
 
     /// Takes the first free seat in a lobby.
-    pub fn join_run(ctx: Context<JoinRun>, hero: Hero) -> Result<()> {
-        instructions::join_run::handle_join_run(ctx, hero)
+    pub fn join_run(ctx: Context<JoinRun>, hero: Hero, purse: u64) -> Result<()> {
+        instructions::join_run::handle_join_run(ctx, hero, purse)
     }
 
     /// Gives the seat up again. The last one out closes the room.

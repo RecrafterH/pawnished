@@ -1,0 +1,174 @@
+mod common;
+
+use {
+    common::*,
+    pawnbound::{
+        KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES, PLAYER_HEALTH,
+        PLAYER_HIT, SLIME_SIGHT, TOLL_BURN_PERCENT,
+    },
+};
+
+const KEPT: u64 = PURSE * KEPT_ON_DEATH_PERCENT / 100;
+
+/// Two heroes in a duel, put where no slime can see them: the first on the
+/// left, the second on the tile to their right.
+fn face_to_face() -> (World, [Keypair; 2], Pubkey) {
+    let mut w = World::new();
+    let pair: [Keypair; 2] = humans();
+    let run = w.play(RoomSize::Duel, &pair);
+    let map = Map::of(RoomSize::Duel);
+    let monsters = w.monsters(run);
+    let quiet = |(x, y): (u8, u8)| {
+        let mut slimes = monsters.list.iter().filter(|m| m.health > 0);
+        !map.is_wall(x, y) && slimes.all(|m| m.x.abs_diff(x) + m.y.abs_diff(y) > SLIME_SIGHT + 1)
+    };
+    let left = (1..u8::MAX)
+        .flat_map(|y| (1..u8::MAX).map(move |x| (x, y)))
+        .find(|&(x, y)| quiet((x, y)) && quiet((x + 1, y)))
+        .unwrap();
+    w.place(run, &pair[0], left);
+    w.place(run, &pair[1], (left.0 + 1, left.1));
+    (w, pair, run)
+}
+
+/// The first hero strikes the second until they fall.
+fn strike_down(w: &mut World, run: Pubkey, [a, b]: &[Keypair; 2]) {
+    let seat = w.player(run, b).seat;
+    while !w.monsters(run).is_dead(seat) {
+        swing(w, run, a, Direction::Right).unwrap();
+    }
+}
+
+#[test]
+fn a_blow_costs_another_hero_health() {
+    let (mut w, [a, b], run) = face_to_face();
+    swing(&mut w, run, &a, Direction::Right).unwrap();
+    let monsters = w.monsters(run);
+    assert_eq!(monsters.damage, [0, PLAYER_HIT, 0, 0, 0, 0, 0, 0]);
+    assert!(!monsters.is_dead(1));
+    assert_eq!(w.player(run, &a).heller, 0);
+
+    // It is answered in kind, and a swing at nobody still misses.
+    swing(&mut w, run, &b, Direction::Left).unwrap();
+    assert_eq!(w.monsters(run).damage[0], PLAYER_HIT);
+    fails_with(swing(&mut w, run, &a, Direction::Left), "Missed");
+}
+
+#[test]
+fn whoever_strikes_a_hero_down_takes_most_of_what_they_lose() {
+    let (mut w, pair, run) = face_to_face();
+    strike_down(&mut w, run, &pair);
+    let [a, b] = &pair;
+    let monsters = w.monsters(run);
+    assert_eq!(
+        monsters.damage[1],
+        PLAYER_HEALTH.div_ceil(PLAYER_HIT) * PLAYER_HIT
+    );
+    assert_eq!(monsters.slain_by[1], Some(0));
+    assert!(monsters.fell_at[1] > 0);
+    let lost = PURSE - KEPT;
+    let spoils = lost * KILLER_PERCENT / 100;
+    assert_eq!(w.player(run, a).heller, spoils);
+
+    // Neither the fallen nor a blow at them counts any more.
+    fails_with(swing(&mut w, run, b, Direction::Left), "Dead");
+    fails_with(swing(&mut w, run, a, Direction::Right), "Missed");
+
+    // The winner walks out late, when the toll is low, and takes the spoils home.
+    let state: Run = w.read(Ephemeral, &run);
+    w.svm.warp_to_slot(state.ends_at_slot - 1);
+    w.spirit_away(run, a);
+    let toll = state.toll(w.slot());
+    let supply = w.supply();
+    w.bring_home(run, &[a.pubkey(), b.pubkey()]);
+    assert_eq!(w.pocket(&b.pubkey()), POCKET - PURSE + KEPT);
+    assert_eq!(w.pocket(&a.pubkey()), POCKET + spoils - toll);
+    let burned = lost * KILL_BURN_PERCENT / 100 + toll * TOLL_BURN_PERCENT / 100;
+    assert_eq!(w.supply(), supply - burned);
+    assert_eq!(w.heller(&escrow_address(&run)), 0);
+}
+
+#[test]
+fn spoils_are_lost_again_with_the_hero_who_took_them() {
+    let (mut w, pair, run) = face_to_face();
+    strike_down(&mut w, run, &pair);
+    let [a, b] = &pair;
+    let spoils = w.player(run, a).heller;
+    let supply = w.supply();
+    let vault = w.heller(&vault_address());
+
+    // Still inside when time is up: the purse's share is all that comes back.
+    w.run_out(run);
+    w.bring_home(run, &[a.pubkey(), b.pubkey()]);
+    assert_eq!(w.pocket(&a.pubkey()), POCKET - PURSE + KEPT);
+    let burned = (PURSE - KEPT) * KILL_BURN_PERCENT / 100
+        + (PURSE + spoils - KEPT) * pawnbound::DEATH_BURN_PERCENT / 100;
+    assert_eq!(w.supply(), supply - burned);
+    // What neither took home nor burned is the vault's, on top of its drops.
+    let state_budget = w.heller(&vault_address()) - vault;
+    assert_eq!(state_budget - 2 * (PURSE - KEPT) + burned, drop_budget());
+}
+
+/// What the vault lends a duel for its slimes' drops, and gets back if nobody kills one.
+fn drop_budget() -> u64 {
+    let slimes = Map::of(RoomSize::Duel).slimes().len() as u64;
+    slimes * (PURSE + LOAN_PURSES * PURSE) * pawnbound::SLIME_DROP_PERCENT / 100
+}
+
+#[test]
+fn the_usurer_is_paid_before_the_killer() {
+    let (mut w, pair, run) = face_to_face();
+    let [a, b] = &pair;
+    // The second hero borrows all they can, then goes back to be struck down.
+    let stood = position(&w, run, b);
+    w.place(run, b, Map::of(RoomSize::Duel).stalls()[0]);
+    w.borrow(run, b, LOAN_PURSES * PURSE).unwrap();
+    w.place(run, b, stood);
+    strike_down(&mut w, run, &pair);
+
+    let (state, debtor): (Run, _) = (w.read(Ephemeral, &run), w.player(run, b));
+    let fell_at = state.slot_of_tick(w.monsters(run).fell_at[1]);
+    let left = state.carried(&debtor) - state.debt(&debtor, fell_at);
+    let spoils = w.player(run, a).heller;
+    assert_eq!(spoils, (left - KEPT) * KILLER_PERCENT / 100);
+    // None of the loan is among it: his fee and interest make a debtor worth
+    // less than a hero who owes nothing.
+    assert!(spoils < (PURSE - KEPT) * KILLER_PERCENT / 100);
+    // The death is dated by the clock.
+    assert_eq!(w.monsters(run).fell_at[1], state.ticks_at(w.slot()));
+
+    w.run_out(run);
+    w.bring_home(run, &[a.pubkey(), b.pubkey()]);
+    assert_eq!(w.pocket(&b.pubkey()), POCKET - PURSE + KEPT);
+}
+
+#[test]
+fn what_a_debtor_won_is_not_for_the_killer() {
+    let (mut w, pair, run) = face_to_face();
+    let [a, b] = &pair;
+    let stood = position(&w, run, b);
+    w.place(run, b, Map::of(RoomSize::Duel).stalls()[0]);
+    w.borrow(run, b, LOAN_PURSES * PURSE).unwrap();
+    // With the loan a slime pays three times as much. The debtor kills one.
+    let (x, y) = slime(&w, run, 0);
+    w.place(run, b, (x - 1, y));
+    hunt(&mut w, run, b, 0);
+    let won = w.player(run, b).heller;
+    assert_eq!(won, 3 * PURSE * pawnbound::SLIME_DROP_PERCENT / 100);
+
+    w.place(run, b, stood);
+    strike_down(&mut w, run, &pair);
+    // The killer gets what a bare purse would have paid, and none of the winnings.
+    assert_eq!(
+        w.player(run, a).heller,
+        (PURSE - KEPT) * KILLER_PERCENT / 100
+    );
+}
+
+#[test]
+fn nobody_strikes_a_hero_who_has_left() {
+    let (mut w, [a, b], run) = face_to_face();
+    w.spirit_away(run, &b);
+    fails_with(swing(&mut w, run, &a, Direction::Right), "Missed");
+    assert_eq!(w.monsters(run).damage[1], 0);
+}

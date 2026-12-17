@@ -18,7 +18,8 @@ pub struct Monster {
     pub y: u8,
     /// Hits it can still take. Zero means dead, or a slot never used.
     pub health: u8,
-    /// Ticks until its wind-up is over, or until it has shaken off a hit.
+    /// Ticks until its wind-up is over, or until it has rested after a
+    /// pounce or shaken off a hit.
     pub wait: u8,
     /// Set while it winds up: the direction it will pounce in.
     pub aim: Option<Direction>,
@@ -54,6 +55,9 @@ pub struct Monsters {
     pub usurer: Collector,
     /// The seats he has caught. They keep nothing.
     pub seized: [bool; MAX_SEATS],
+    /// For each seat whose hero fell to another hero, the seat that struck
+    /// them down.
+    pub slain_by: [Option<u8>; MAX_SEATS],
     pub bump: u8,
 }
 
@@ -189,6 +193,7 @@ impl Monsters {
             if ready {
                 (slime.x, slime.y) = self.pounce(map, players, slime, direction);
                 slime.aim = None;
+                slime.wait = SLIME_REST_TICKS;
             }
         } else if let Some(prey) = self.nearest(players, slime) {
             match aim(map, slime, prey) {
@@ -196,8 +201,11 @@ impl Monsters {
                     slime.aim = Some(direction);
                     slime.wait = SLIME_WINDUP_TICKS;
                 }
-                Some(_) => {}
-                None => (slime.x, slime.y) = self.approach(map, players, slime, prey),
+                // Hopping is slower than the clock: only every other tick.
+                None if self.ticks.is_multiple_of(SLIME_STEP_TICKS) => {
+                    (slime.x, slime.y) = self.approach(map, players, slime, prey)
+                }
+                _ => {}
             }
         }
         self.list[i] = slime;
@@ -269,6 +277,22 @@ impl Monsters {
             .map(|direction| direction.from(slime.x, slime.y))
             .find(|&(x, y)| self.is_free(map, players, x, y))
             .unwrap_or((slime.x, slime.y))
+    }
+
+    /// One hero's blow on another, struck when `tick` ticks were due.
+    /// Returns whether it felled them.
+    pub fn strike(&mut self, victim: u8, by: u8, tick: u32) -> bool {
+        let seat = victim as usize;
+        self.damage[seat] += PLAYER_HIT;
+        if !self.is_dead(victim) {
+            return false;
+        }
+        // By the clock, not by the ticks played: a room that lets its
+        // monsters fall behind does not get to date a death back. Never
+        // zero, which would mean they are still standing.
+        self.fell_at[seat] = tick.max(1);
+        self.slain_by[seat] = Some(by);
+        true
     }
 
     /// A player's hit on monster `i`, struck in `direction`. A slime that

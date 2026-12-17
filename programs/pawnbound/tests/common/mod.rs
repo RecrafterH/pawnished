@@ -282,6 +282,11 @@ impl World {
     }
 
     pub fn join(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        self.join_for(run, who, PURSE)
+    }
+
+    /// Takes a seat, agreeing to this purse.
+    pub fn join_for(&mut self, run: Pubkey, who: &Keypair, purse: u64) -> Result<(), String> {
         let wallet_heller = self.stock(&who.pubkey());
         self.send(
             accounts::JoinRun {
@@ -294,7 +299,10 @@ impl World {
                 token_program: token::ID,
                 system_program: system_program::ID,
             },
-            ix::JoinRun { hero: Hero::Wren },
+            ix::JoinRun {
+                hero: Hero::Wren,
+                purse,
+            },
             who,
         )
     }
@@ -466,6 +474,19 @@ impl World {
             ix::LeaveRun { min_home },
         );
         self.send_to(Ephemeral, leave, &[who])
+    }
+
+    /// Puts a hero on a tile, however far away it is.
+    pub fn place(&mut self, run: Pubkey, who: &Keypair, (x, y): (u8, u8)) {
+        let address = player_address(&run, &who.pubkey());
+        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
+        // After the mark, three keys, the seat and the hero.
+        account.data[106..108].copy_from_slice(&[x, y]);
+        self.svm
+            .ephemeral_mut()
+            .set_account(address, account)
+            .unwrap();
+        assert_eq!(position(self, run, who), (x, y));
     }
 
     /// Marks a hero as gone through the gate, wherever they stand.
@@ -751,12 +772,12 @@ pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
 }
 
 /// The hero stands on (8, 3) and the calm is over: the slime has hopped from
-/// (5, 4) to (8, 4), right below them, and is about to wind up.
+/// (5, 4) to (8, 4), a tile every other tick, and is about to wind up.
 pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
     walk_to(&mut w, run, &host, (8, 3));
     w.catch_up(run);
-    w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 3);
+    w.ticks(run, CALM_TICKS - w.monsters(run).ticks + 5);
     assert_eq!(slime(&w, run, NEAR), (8, 4));
     (w, host, run)
 }

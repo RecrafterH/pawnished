@@ -113,6 +113,16 @@ pub const SLIME_REACH: u8 = 2;
 #[constant]
 pub const SLIME_WINDUP_TICKS: u8 = 2;
 
+/// A slime hops one tile every other tick: two tiles a second, so a hero
+/// who runs gets away from it.
+#[constant]
+pub const SLIME_STEP_TICKS: u32 = 2;
+
+/// After a pounce it sits still for a second, hit or miss. That is the
+/// moment to strike back.
+#[constant]
+pub const SLIME_REST_TICKS: u8 = 4;
+
 /// A dead slime pays this share of its killer's stake: their purse and
 /// whatever they have borrowed.
 #[constant]
@@ -178,3 +188,17 @@ pub const KEPT_ON_DEATH_PERCENT: u64 = 80;
 /// Of what a fallen hero loses, this share is burned. The rest goes to the vault.
 #[constant]
 pub const DEATH_BURN_PERCENT: u64 = 10;
+
+/// A hero's blow costs another hero seven tenths of a heart, so it takes
+/// eight to fell one who is unhurt.
+#[constant]
+pub const PLAYER_HIT: u16 = 7;
+
+/// Of what a hero loses to another hero's blade, this share goes to whoever
+/// struck them down.
+#[constant]
+pub const KILLER_PERCENT: u64 = 80;
+
+/// And this share is burned. The rest goes to the vault.
+#[constant]
+pub const KILL_BURN_PERCENT: u64 = 5;

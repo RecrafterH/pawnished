@@ -25,6 +25,13 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 /** HELLER as the player reads it: whole coins, cents only when there are some. */
 const coins = (units: bigint) => String(Math.round((Number(units) / Number(HELLER)) * 100) / 100);
 
+/**
+ * HELLER in a figure that moves while it is read, like a falling toll or a
+ * growing debt: always one decimal, so the line keeps its length and only
+ * its last digit turns.
+ */
+const running = (units: bigint) => (Number(units) / Number(HELLER)).toFixed(1);
+
 /** Minutes and seconds, as on the clock. */
 const clock = (seconds: number) => {
   const whole = Math.ceil(seconds);
@@ -41,7 +48,11 @@ function verdict(session: Session): string {
     return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.`;
   }
   if (session.seized()) return "The Usurer caught you. He took everything.";
-  const how = session.health() > 0 ? "The gate shut on you" : "You fell";
+  const how = session.slain()
+    ? "A rival struck you down"
+    : session.health() > 0
+      ? "The gate shut on you"
+      : "You fell";
   const usurer = player && player.borrowed > 0n ? " The Usurer was paid first." : "";
   return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}`;
 }
@@ -66,14 +77,16 @@ function watching(session: Session): string {
     ? "You are out"
     : session.seized()
       ? "The Usurer caught you"
-      : "You fell";
+      : session.slain()
+        ? "A rival struck you down"
+        : "You fell";
   return `${how}. The others play on.`;
 }
 
 /** What the Usurer says to a hero at his stall who is not offered a loan. */
 function noLoan(session: Session): string {
   const debt = session.debt();
-  if (debt > 0n) return `You owe me ${coins(debt)} HELLER. I collect at the gate.`;
+  if (debt > 0n) return `You owe me ${running(debt)} HELLER. I collect at the gate.`;
   return session.health() > 0 ? "My book is closed for this run." : "";
 }
 
@@ -83,12 +96,12 @@ function tollkeeper(session: Session): string {
   if (opensIn > 0) return `The gate opens in ${clock(opensIn)}.`;
   const out = session.wayOut();
   if (!out) return "";
-  const usurer = out.debt > 0n ? ` The Usurer takes his ${coins(out.debt)}.` : "";
+  const usurer = out.debt > 0n ? ` The Usurer takes his ${running(out.debt)}.` : "";
   const rest =
     out.home < 0n
-      ? ` You are ${coins(-out.home)} short.`
-      : ` You walk out with ${coins(out.home)}.`;
-  return `The toll is ${coins(out.toll)} HELLER.${usurer}${rest}`;
+      ? ` You are ${running(-out.home)} short.`
+      : ` You walk out with ${running(out.home)}.`;
+  return `The toll is ${running(out.toll)} HELLER.${usurer}${rest}`;
 }
 
 /** One loan as a button: what it is, and under it what it means in coins. */
@@ -249,7 +262,7 @@ export function showHud(session: Session, onEnter: () => void): void {
       if (session.stage === "playing") {
         write(time, clock(session.secondsLeft()));
         const opensIn = session.gateOpensIn();
-        write(way, opensIn > 0 ? `gate in ${clock(opensIn)}` : `toll ${coins(session.toll())}`);
+        write(way, opensIn > 0 ? `gate in ${clock(opensIn)}` : `toll ${running(session.toll())}`);
       }
       write(purse, coins(session.carried()));
       const owes = session.debt();
@@ -262,7 +275,7 @@ export function showHud(session: Session, onEnter: () => void): void {
           : call === undefined || session.gateOpensIn() > 0
             ? ""
             : ` · doubles in ${clock(call)}`;
-        write(owed, `owes ${coins(owes)}${next}`);
+        write(owed, `owes ${running(owes)}${next}`);
         debt.classList.toggle("hunted", hunted);
         // The bar is the debt as a share of what the hero carries, and behind
         // it, fainter, where the next call will put it.

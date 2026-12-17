@@ -257,20 +257,48 @@ impl Run {
             let burned = fee_burned + toll * TOLL_BURN_PERCENT / 100;
             return (carried.saturating_sub(owed), burned);
         }
-        // Fallen, or still inside when time was up, which the Usurer treats
-        // the same. A debt stops growing when the hero falls.
+        let (kept, lost) = self.on_falling(player, monsters);
+        let burn = match monsters.slain_by[player.seat as usize] {
+            Some(_) => KILL_BURN_PERCENT,
+            None => DEATH_BURN_PERCENT,
+        };
+        (kept, fee_burned + lost * burn / 100)
+    }
+
+    /// What a hero keeps and what they lose when they fall, or are still
+    /// inside when time is up, which the Usurer treats the same. He is paid
+    /// first, and a debt stops growing when the hero falls.
+    fn on_falling(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
         let lost_at = match monsters.fell_at[player.seat as usize] {
             0 => self.ends_at_slot,
             ticks => self.slot_of_tick(ticks),
         };
-        let left = carried.saturating_sub(self.debt(player, lost_at));
+        let left = self
+            .carried(player)
+            .saturating_sub(self.debt(player, lost_at));
         // Whoever the Usurer caught keeps nothing at all.
         let kept = if monsters.seized[player.seat as usize] {
             0
         } else {
             left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100)
         };
-        (kept, fee_burned + (left - kept) * DEATH_BURN_PERCENT / 100)
+        (kept, left - kept)
+    }
+
+    /// What striking down a hero pays: a share of what they lose by it. The
+    /// Usurer has been paid by then, so a debtor's loan is never among it,
+    /// and neither is what a debtor won with it: a friend could otherwise
+    /// strike them down and carry it out past the gate for them. From a
+    /// debtor the killer gets no more than from a hero with a bare purse.
+    pub fn spoils(&self, fallen: &PlayerState, monsters: &Monsters) -> u64 {
+        let (_, lost) = self.on_falling(fallen, monsters);
+        let bare = self.purse - self.purse * KEPT_ON_DEATH_PERCENT / 100;
+        let taken = if fallen.borrowed > 0 {
+            lost.min(bare)
+        } else {
+            lost
+        };
+        taken * KILLER_PERCENT / 100
     }
 
     /// The rollup slot at which the gate opens. The Usurer lends until
@@ -342,7 +370,7 @@ pub struct PlayerState {
     pub last_action: u32,
     /// The rollup slot at which the next one is due.
     pub next_action_slot: u64,
-    /// HELLER won in this run so far.
+    /// HELLER won in this run so far, from monsters and from other heroes.
     pub heller: u64,
     /// What the Usurer lent, fee included. Zero means no loan.
     pub borrowed: u64,

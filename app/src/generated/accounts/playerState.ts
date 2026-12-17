@@ -68,7 +68,7 @@ export type PlayerState = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: bigint;
-  /** HELLER won in this run so far. */
+  /** HELLER won in this run so far, from monsters and from other heroes. */
   heller: bigint;
   /** What the Usurer lent, fee included. Zero means no loan. */
   borrowed: bigint;
@@ -95,7 +95,7 @@ export type PlayerStateArgs = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: number | bigint;
-  /** HELLER won in this run so far. */
+  /** HELLER won in this run so far, from monsters and from other heroes. */
   heller: number | bigint;
   /** What the Usurer lent, fee included. Zero means no loan. */
   borrowed: number | bigint;

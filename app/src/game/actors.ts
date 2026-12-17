@@ -82,10 +82,8 @@ function facingOf(dx: number, dy: number, otherwise: Direction): Direction {
 /** A figure on the map: a sprite with its shadow that walks from tile to tile. */
 class Actor {
   readonly sprite: Phaser.GameObjects.Sprite;
-  private readonly shadow: Phaser.GameObjects.Image;
+  protected readonly shadow: Phaser.GameObjects.Image;
   protected tile: { x: number; y: number };
-  /** The colour the figure wears, if it is not drawn as it was painted. */
-  protected tint?: number;
   /** Set while a clip plays that has to finish before the figure walks or stands again. */
   private busy = false;
   private after = () => {};
@@ -153,13 +151,7 @@ class Actor {
   /** A short red blink for a hit taken. */
   protected wince(): void {
     this.sprite.setTint(0xff5c5c);
-    this.scene.time.delayedCall(120, () => this.sprite.active && this.dress());
-  }
-
-  /** Puts the figure's own colour back on. */
-  protected dress(): void {
-    if (this.tint === undefined) this.sprite.clearTint();
-    else this.sprite.setTint(this.tint);
+    this.scene.time.delayedCall(120, () => this.sprite.active && this.sprite.clearTint());
   }
 
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
@@ -225,26 +217,38 @@ export class RivalActor extends HeroActor {
 
   constructor(scene: Phaser.Scene, player: PlayerState, health: number) {
     super(scene, player.x, player.y);
-    this.tint = SEAT_COLOURS[player.seat];
-    this.dress();
+    // The hero keeps their own colours. The seat's colour lies under their feet.
+    this.shadow
+      .setTint(SEAT_COLOURS[player.seat])
+      .setTintMode(Phaser.TintModes.FILL)
+      .setAlpha(0.8)
+      .setScale(1.25);
     this.action = player.lastAction;
     this.health = health;
     if (health === 0) this.fall();
   }
 
-  /** Brings the picture in line with the player and the health they have left. */
-  see(player: PlayerState, health: number, ms: number): void {
-    if (player.leftAtSlot > 0n) return this.hide();
+  /**
+   * Brings the picture in line with the player and the health they have
+   * left. Says whether they were hit since the last look, or fell.
+   */
+  see(player: PlayerState, health: number, ms: number): "hit" | "fell" | undefined {
+    if (player.leftAtSlot > 0n) {
+      this.hide();
+      return undefined;
+    }
     const [dx, dy] = [player.x - this.tile.x, player.y - this.tile.y];
     this.update(player.x, player.y, facingOf(dx, dy, this.facing), ms);
     // A step or swing was counted and they stand where they stood: it was a swing.
     if (dx === 0 && dy === 0 && player.lastAction > this.action) this.swing();
     this.action = player.lastAction;
-    if (health < this.health) {
-      this.hurt();
-      if (health === 0) this.fall();
-    }
+    const hit = health < this.health;
     this.health = health;
+    if (!hit) return undefined;
+    this.hurt();
+    if (health > 0) return "hit";
+    this.fall();
+    return "fell";
   }
 }
 

@@ -23,6 +23,8 @@ import {
   getBooleanEncoder,
   getBytesDecoder,
   getBytesEncoder,
+  getOptionDecoder,
+  getOptionEncoder,
   getStructDecoder,
   getStructEncoder,
   getU16Decoder,
@@ -46,6 +48,8 @@ import {
   type HasAddress,
   type MaybeAccount,
   type MaybeEncodedAccount,
+  type Option,
+  type OptionOrNullable,
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
@@ -86,6 +90,11 @@ export type Monsters = {
   usurer: Collector;
   /** The seats he has caught. They keep nothing. */
   seized: Array<boolean>;
+  /**
+   * For each seat whose hero fell to another hero, the seat that struck
+   * them down.
+   */
+  slainBy: Array<Option<number>>;
   bump: number;
 };
 
@@ -107,6 +116,11 @@ export type MonstersArgs = {
   usurer: CollectorArgs;
   /** The seats he has caught. They keep nothing. */
   seized: Array<boolean>;
+  /**
+   * For each seat whose hero fell to another hero, the seat that struck
+   * them down.
+   */
+  slainBy: Array<OptionOrNullable<number>>;
   bump: number;
 };
 
@@ -122,6 +136,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["usurer", getCollectorEncoder()],
       ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
+      ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MONSTERS_DISCRIMINATOR }),
@@ -139,6 +154,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["usurer", getCollectorDecoder()],
     ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
+    ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
     ["bump", getU8Decoder()],
   ]);
 }

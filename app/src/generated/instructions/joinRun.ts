@@ -14,6 +14,8 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
+  getU64Decoder,
+  getU64Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
   SolanaError,
   transformEncoder,
@@ -91,15 +93,20 @@ export type JoinRunInstruction<
     ]
   >;
 
-export type JoinRunInstructionData = { discriminator: ReadonlyUint8Array; hero: Hero };
+export type JoinRunInstructionData = {
+  discriminator: ReadonlyUint8Array;
+  hero: Hero;
+  purse: bigint;
+};
 
-export type JoinRunInstructionDataArgs = { hero: HeroArgs };
+export type JoinRunInstructionDataArgs = { hero: HeroArgs; purse: number | bigint };
 
 export function getJoinRunInstructionDataEncoder(): FixedSizeEncoder<JoinRunInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["hero", getHeroEncoder()],
+      ["purse", getU64Encoder()],
     ]),
     (value) => ({ ...value, discriminator: JOIN_RUN_DISCRIMINATOR }),
   );
@@ -109,6 +116,7 @@ export function getJoinRunInstructionDataDecoder(): FixedSizeDecoder<JoinRunInst
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["hero", getHeroDecoder()],
+    ["purse", getU64Decoder()],
   ]);
 }
 
@@ -138,6 +146,7 @@ export type JoinRunAsyncInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
+  purse: JoinRunInstructionDataArgs["purse"];
 };
 
 export async function getJoinRunInstructionAsync<
@@ -290,6 +299,7 @@ export type JoinRunInput<
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
+  purse: JoinRunInstructionDataArgs["purse"];
 };
 
 export function getJoinRunInstruction<

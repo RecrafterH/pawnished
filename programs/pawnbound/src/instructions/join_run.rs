@@ -1,11 +1,12 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Token, TokenAccount};
 
-use crate::{constants::*, heller, state::*};
+use crate::{constants::*, error::PawnError, heller, state::*};
 
 /// Takes the first empty seat and puts the room's purse into the escrow.
 /// The player account's address holds the run and the wallet, so nobody can
-/// sit twice in one room.
+/// sit twice in one room. The guest names the purse they agreed to: a host
+/// can close a room and open it again at the same address with a larger one.
 #[derive(Accounts)]
 pub struct JoinRun<'info> {
     #[account(mut)]
@@ -33,7 +34,8 @@ pub struct JoinRun<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_join_run(ctx: Context<JoinRun>, hero: Hero) -> Result<()> {
+pub fn handle_join_run(ctx: Context<JoinRun>, hero: Hero, purse: u64) -> Result<()> {
+    require!(purse == ctx.accounts.run.purse, PawnError::PurseChanged);
     let wallet = ctx.accounts.wallet.key();
     let seat = ctx.accounts.run.sit(wallet)?;
     let player = PlayerState::new(

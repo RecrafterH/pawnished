@@ -58,6 +58,16 @@ fn a_room_holds_exactly_its_seats() {
 }
 
 #[test]
+fn a_guest_only_sits_down_for_the_purse_they_agreed_to() {
+    let mut w = World::new();
+    let [host, guest] = humans();
+    let run = w.create(&host, RoomSize::Duel, PURSE).unwrap();
+    fails_with(w.join_for(run, &guest, 2 * PURSE), "PurseChanged");
+    assert_eq!(w.pocket(&guest.pubkey()), POCKET);
+    w.join_for(run, &guest, PURSE).unwrap();
+}
+
+#[test]
 fn nobody_sits_twice() {
     let mut w = World::new();
     let host = Keypair::new();

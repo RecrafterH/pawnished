@@ -60,4 +60,6 @@ pub enum PawnError {
     InDebt,
     #[msg("A loan is more than nothing and at most twice the purse")]
     BadLoan,
+    #[msg("The room's purse is not the one you agreed to")]
+    PurseChanged,
 }

@@ -281,6 +281,7 @@ export class Session {
           run,
           walletHeller: await this.heller.accountOf(this.wallet.address),
           hero: Hero.Garrick,
+          purse: PURSE,
         }),
       );
     } catch (error) {
@@ -464,6 +465,22 @@ export class Session {
     return this.party.filter((player) => player.seat !== this.player?.seat);
   }
 
+  /** The rival on a tile, if they are still in the dungeon. */
+  rivalAt(x: number, y: number): PlayerState | undefined {
+    return this.rivals().find((r) => r.x === x && r.y === y && this.isInside(r));
+  }
+
+  /** The seat of the hero who struck someone down, if that is how they fell. */
+  slayerOf(player: PlayerState): number | undefined {
+    const by = this.monsters?.slainBy[player.seat];
+    return by && isSome(by) ? by.value : undefined;
+  }
+
+  /** Whether it was a rival who struck our hero down. */
+  slain(): boolean {
+    return !!this.player && this.slayerOf(this.player) !== undefined;
+  }
+
   /** Whether our hero is out of a run that goes on for the others. */
   isWatching(): boolean {
     return this.stage === "playing" && !!this.player && !this.isInside(this.player);
@@ -618,9 +635,16 @@ export class Session {
    */
   step(direction: Direction): boolean {
     if (!this.canAct()) return false;
+    const turned = this.facing !== direction;
     this.facing = direction;
     const to = ahead(this.hero.x, this.hero.y, direction);
     if (this.floor!.isWall(to.x, to.y) || this.monsterAt(to.x, to.y)) return false;
+    if (turned && this.rivalAt(to.x, to.y)) {
+      // Heroes can walk past each other, so a turn toward a rival is only a
+      // turn at first: time to strike before the key carries the hero on.
+      this.readyAt = performance.now() + Number(STEP_SLOTS) * MS_PER_SLOT;
+      return false;
+    }
     this.hero = to;
     const { run, monsters, player } = this.at!;
     this.act(STEP_SLOTS, (number) =>
@@ -631,12 +655,12 @@ export class Session {
 
   /**
    * Swings at the tile the hero faces. Says whether the swing struck a
-   * monster or missed, or nothing if the hero was not free to swing.
+   * monster or a rival or missed, or nothing if the hero was not free to swing.
    */
   swing(): "struck" | "missed" | undefined {
     if (!this.canAct()) return undefined;
     const to = ahead(this.hero.x, this.hero.y, this.facing);
-    if (!this.monsterAt(to.x, to.y)) {
+    if (!this.monsterAt(to.x, to.y) && !this.rivalAt(to.x, to.y)) {
       // A swing at nothing would be turned down, so it only costs the time.
       this.readyAt = performance.now() + Number(ATTACK_SLOTS) * MS_PER_SLOT;
       return "missed";
@@ -856,7 +880,11 @@ export class Session {
         ? "Out through the gate…"
         : this.seized()
           ? "The Usurer takes his due…"
-          : "The gate closes…");
+          : this.slain()
+            ? "A rival struck you down…"
+            : this.health() === 0
+              ? "You fell…"
+              : "The gate closes…");
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
