@@ -18,6 +18,7 @@ import {
   SolanaError,
   transformEncoder,
   type AccountMeta,
+  type AccountSignerMeta,
   type Address,
   type FixedSizeCodec,
   type FixedSizeDecoder,
@@ -25,6 +26,7 @@ import {
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
+  type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
 } from "@solana/kit";
@@ -32,6 +34,7 @@ import {
   getAccountMetaFactory,
   type InstructionAccountInput,
   type InstructionAccountInputAddress,
+  type InstructionSignerInput,
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
@@ -47,6 +50,8 @@ export function getBeginRunDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type BeginRunInstruction<
   TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TAccountVrfProgramIdentity extends string | AccountMeta<string> =
+    "BibZJygHwt9yZQrUibenb9ZguxPXHokEkexqh5dMJQjj",
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -54,25 +59,38 @@ export type BeginRunInstruction<
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
+      TAccountVrfProgramIdentity extends string
+        ? ReadonlySignerAccount<TAccountVrfProgramIdentity> &
+            AccountSignerMeta<TAccountVrfProgramIdentity>
+        : TAccountVrfProgramIdentity,
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
       TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       ...TRemainingAccounts,
     ]
   >;
 
-export type BeginRunInstructionData = { discriminator: ReadonlyUint8Array };
+export type BeginRunInstructionData = {
+  discriminator: ReadonlyUint8Array;
+  randomness: ReadonlyUint8Array;
+};
 
-export type BeginRunInstructionDataArgs = {};
+export type BeginRunInstructionDataArgs = { randomness: ReadonlyUint8Array };
 
 export function getBeginRunInstructionDataEncoder(): FixedSizeEncoder<BeginRunInstructionDataArgs> {
   return transformEncoder(
-    getStructEncoder([["discriminator", fixEncoderSize(getBytesEncoder(), 8)]]),
+    getStructEncoder([
+      ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["randomness", fixEncoderSize(getBytesEncoder(), 32)],
+    ]),
     (value) => ({ ...value, discriminator: BEGIN_RUN_DISCRIMINATOR }),
   );
 }
 
 export function getBeginRunInstructionDataDecoder(): FixedSizeDecoder<BeginRunInstructionData> {
-  return getStructDecoder([["discriminator", fixDecoderSize(getBytesDecoder(), 8)]]);
+  return getStructDecoder([
+    ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["randomness", fixDecoderSize(getBytesDecoder(), 32)],
+  ]);
 }
 
 export function getBeginRunInstructionDataCodec(): FixedSizeCodec<
@@ -83,22 +101,34 @@ export function getBeginRunInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type BeginRunInput<
+  TAccountVrfProgramIdentity extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
 > = {
+  /**
+   * Scoped VRF identity PDA, bound to this program. Its presence as a signer proves
+   * the callback was issued by the VRF program for this program.
+   */
+  vrfProgramIdentity?: TAccountVrfProgramIdentity;
   run: TAccountRun;
   monsters: TAccountMonsters;
+  randomness: BeginRunInstructionDataArgs["randomness"];
 };
 
 export function getBeginRunInstruction<
+  TAccountVrfProgramIdentity extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
-  input: BeginRunInput<TAccountRun, TAccountMonsters>,
+  input: BeginRunInput<TAccountVrfProgramIdentity, TAccountRun, TAccountMonsters>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): BeginRunInstruction<
   TProgramAddress,
+  ResolvedInstructionAccountMeta<
+    TAccountVrfProgramIdentity,
+    InstructionAccountInputAddress<TAccountVrfProgramIdentity>
+  >,
   ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<TAccountMonsters, InstructionAccountInputAddress<TAccountMonsters>>
 > {
@@ -112,6 +142,11 @@ export function getBeginRunInstruction<
 
   // Original accounts.
   const originalAccounts = {
+    vrfProgramIdentity: {
+      value: input.vrfProgramIdentity ?? null,
+      isSigner: "either",
+      isWritable: false,
+    },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
   };
@@ -120,12 +155,29 @@ export function getBeginRunInstruction<
     ResolvedInstructionAccount
   >;
 
+  // Original args.
+  const args = { ...input };
+
+  // Resolve default values.
+  if (!accounts.vrfProgramIdentity.value) {
+    accounts.vrfProgramIdentity.value =
+      "BibZJygHwt9yZQrUibenb9ZguxPXHokEkexqh5dMJQjj" as Address<"BibZJygHwt9yZQrUibenb9ZguxPXHokEkexqh5dMJQjj">;
+  }
+
   return Object.freeze({
-    accounts: [getAccountMeta("run", accounts.run), getAccountMeta("monsters", accounts.monsters)],
-    data: getBeginRunInstructionDataEncoder().encode({}),
+    accounts: [
+      getAccountMeta("vrfProgramIdentity", accounts.vrfProgramIdentity),
+      getAccountMeta("run", accounts.run),
+      getAccountMeta("monsters", accounts.monsters),
+    ],
+    data: getBeginRunInstructionDataEncoder().encode(args as BeginRunInstructionDataArgs),
     programAddress,
   } as BeginRunInstruction<
     TProgramAddress,
+    ResolvedInstructionAccountMeta<
+      TAccountVrfProgramIdentity,
+      InstructionAccountInputAddress<TAccountVrfProgramIdentity>
+    >,
     ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
@@ -140,8 +192,13 @@ export type ParsedBeginRunInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    run: TAccountMetas[0];
-    monsters: TAccountMetas[1];
+    /**
+     * Scoped VRF identity PDA, bound to this program. Its presence as a signer proves
+     * the callback was issued by the VRF program for this program.
+     */
+    vrfProgramIdentity: TAccountMetas[0];
+    run: TAccountMetas[1];
+    monsters: TAccountMetas[2];
   };
   data: BeginRunInstructionData;
 };
@@ -154,10 +211,10 @@ export function parseBeginRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedBeginRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 2) {
+  if (instruction.accounts.length < 3) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 2,
+      expectedAccountMetas: 3,
     });
   }
   let accountIndex = 0;
@@ -168,7 +225,11 @@ export function parseBeginRunInstruction<
   };
   return {
     programAddress: instruction.programAddress,
-    accounts: { run: getNextAccount(), monsters: getNextAccount() },
+    accounts: {
+      vrfProgramIdentity: getNextAccount(),
+      run: getNextAccount(),
+      monsters: getNextAccount(),
+    },
     data: getBeginRunInstructionDataDecoder().decode(instruction.data),
   };
 }

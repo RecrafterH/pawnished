@@ -3,6 +3,8 @@ import { isSome } from "@solana/kit";
 import type { Session, Stage } from "../chain/session";
 import {
   Direction,
+  Kind,
+  Potion,
   RoomSize,
   SLOTS_PER_SECOND,
   STEP_SLOTS,
@@ -42,6 +44,13 @@ const STEPS = {
   volume: { from: 0.84, to: 1.19 },
 };
 
+/** A slime waking is heard all run long, so it is quiet, never twice the same, and only from near by. */
+const WAKES = {
+  takes: ["slime_wakes_1", "slime_wakes_2", "slime_wakes_3"],
+  detune: 100,
+  within: 8,
+};
+
 const SOUNDS = [
   ...STEPS.takes,
   "swing_sword",
@@ -61,6 +70,13 @@ const SOUNDS = [
   "usurer_laugh",
   "chase_caught",
   "chase_escaped",
+  "essence_pickup",
+  "potion_brew",
+  "potion_haste",
+  "potion_strength",
+  "heart_pickup",
+  "hoarder_wakes",
+  ...WAKES.takes,
   MUSIC.key,
 ];
 /** One-shot effects: a row of square frames each. */
@@ -68,8 +84,24 @@ const EFFECTS = {
   slash: { file: "fx/slash_48.png", size: 48, ms: 160 },
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
+  fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
+  fragment_haste: { file: "fx/fragment_haste_burst_64.png", size: 64, ms: 480 },
+  fragment_strength: { file: "fx/fragment_strength_burst_64.png", size: 64, ms: 480 },
+  potion_heal: { file: "fx/potion_heal_64.png", size: 64, ms: 350 },
+  potion_haste: { file: "fx/potion_haste_64.png", size: 64, ms: 350 },
+  potion_strength: { file: "fx/potion_strength_64.png", size: 64, ms: 350 },
+  heart: { file: "fx/heart_drop_24.png", size: 24, ms: 640 },
+  heal: { file: "fx/heal_32.png", size: 32, ms: 320 },
 };
-const SLIME_SOUNDS: Record<SlimeEvent, string> = {
+/** What is seen and heard of each potion, in the program's order: healing, haste, strength. */
+const POTIONS: { burst: keyof typeof EFFECTS; drink: keyof typeof EFFECTS; sound: string }[] = [
+  { burst: "fragment_heal", drink: "potion_heal", sound: "potion_brew" },
+  { burst: "fragment_haste", drink: "potion_haste", sound: "potion_haste" },
+  { burst: "fragment_strength", drink: "potion_strength", sound: "potion_strength" },
+];
+/** A heart pops out of the monster and beats once, then flies to the hero in its last frames. */
+const HEART = { fliesAfterMs: 400, flightMs: 240 };
+const SLIME_SOUNDS: Partial<Record<SlimeEvent, string>> = {
   windup: "windup_pounce",
   hit: "sword_hit",
   death: "monster_death",
@@ -101,6 +133,10 @@ export class Play extends Phaser.Scene {
   private atStall = false;
   private borrowed = 0n;
   private dust = 0n;
+  private fragments: number[] = [];
+  private potions = 0;
+  private heartAt = 0n;
+  private wake = 0;
   private thrown = 0n;
   private collector?: Collector;
   private hunted = false;
@@ -165,7 +201,8 @@ export class Play extends Phaser.Scene {
     if (session.stage === "playing") this.command();
     else this.quiet();
 
-    this.hero!.update(session.hero.x, session.hero.y, session.facing, STEP_MS);
+    const stepMs = (Number(session.stepSlots()) * 1000) / Number(SLOTS_PER_SECOND);
+    this.hero!.update(session.hero.x, session.hero.y, session.facing, stepMs);
     const health = session.health();
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
@@ -174,6 +211,7 @@ export class Play extends Phaser.Scene {
       if (health === 0) this.hero!.fall();
     }
     this.health = health;
+    this.hero!.under(session.worksFor(Potion.Haste) > 0, session.worksFor(Potion.Strength) > 0);
     this.deal();
     this.gate();
     this.chase();
@@ -182,6 +220,10 @@ export class Play extends Phaser.Scene {
       let actor = this.rivals.get(rival.seat);
       if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
       const event = actor.see(rival, health, STEP_MS);
+      actor.under(
+        session.worksFor(Potion.Haste, rival) > 0,
+        session.worksFor(Potion.Strength, rival) > 0,
+      );
       if (!event) continue;
       this.effect("hit", rival.x, rival.y);
       // Whoever stands close hears them take it.
@@ -199,7 +241,9 @@ export class Play extends Phaser.Scene {
       const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
       const event = slime.update(monster, TICK_MS);
       if (!event) return;
-      this.sound.play(SLIME_SOUNDS[event]);
+      const sound = SLIME_SOUNDS[event];
+      if (sound) this.sound.play(sound);
+      if (event === "woke") this.woke(monster.kind === Kind.Hoarder, monster.x, monster.y);
       if (event === "hit") this.effect("hit", monster.x, monster.y);
       if (event === "death") {
         this.effect("coins", monster.x, monster.y);
@@ -241,6 +285,9 @@ export class Play extends Phaser.Scene {
     // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
     this.dust = this.session.player?.dust ?? 0n;
+    this.fragments = [...(this.session.player?.fragments ?? [])];
+    this.potions = this.session.player?.potions ?? 0;
+    this.heartAt = this.session.player?.nextHeartSlot ?? 0n;
     this.thrown = this.session.player?.thrown ?? 0n;
     this.debt = this.session.debt();
     this.left = !!this.session.player?.leftAtSlot;
@@ -284,6 +331,55 @@ export class Play extends Phaser.Scene {
       this.effect("coins", session.hero.x, session.hero.y);
     }
     this.dust = dust;
+    // A fragment bursts in its colour where the blow fell. A potion is
+    // drunk the moment it is brewed: the fragments it took say which one.
+    const fragments = [...(session.player?.fragments ?? [])];
+    const potions = session.player?.potions ?? 0;
+    const struck = ahead(session.hero.x, session.hero.y, session.facing);
+    fragments.forEach((held, colour) => {
+      const before = this.fragments[colour] ?? 0;
+      if (held > before) {
+        this.effect(POTIONS[colour].burst, struck.x, struck.y);
+        this.sound.play("essence_pickup");
+      } else if (held < before && potions > this.potions) {
+        this.effect(POTIONS[colour].drink, session.hero.x, session.hero.y);
+        this.sound.play(POTIONS[colour].sound);
+      }
+    });
+    [this.fragments, this.potions] = [fragments, potions];
+    // A kill that left a heart sets the time of the next one.
+    const heartAt = session.player?.nextHeartSlot ?? 0n;
+    if (heartAt > this.heartAt) this.heart(struck.x, struck.y);
+    this.heartAt = heartAt;
+  }
+
+  /** A heart comes out of the monster that left it and flies to the hero, who is the better for it. */
+  private heart(x: number, y: number): void {
+    const heart = this.effect("heart", x, y);
+    const hero = this.hero!;
+    this.time.delayedCall(HEART.fliesAfterMs, () => {
+      // The streak behind it is drawn pointing right.
+      const to = { x: hero.sprite.x, y: hero.sprite.y - TILE / 2 };
+      heart.setRotation(Phaser.Math.Angle.Between(heart.x, heart.y, to.x, to.y));
+      this.tweens.add({ targets: heart, ...to, duration: HEART.flightMs });
+    });
+    heart.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (!hero.sprite.active) return;
+      hero.mend();
+      this.effect("heal", this.session.hero.x, this.session.hero.y);
+      this.sound.play("heart_pickup");
+    });
+  }
+
+  /** A monster rose out of the floor: the Hoarder for all to hear, a slime only from near by. */
+  private woke(hoarder: boolean, x: number, y: number): void {
+    if (hoarder) return void this.sound.play("hoarder_wakes");
+    const { hero } = this.session;
+    if (Math.abs(x - hero.x) + Math.abs(y - hero.y) > WAKES.within) return;
+    this.wake = (this.wake + Phaser.Math.Between(1, WAKES.takes.length - 1)) % WAKES.takes.length;
+    this.sound.play(WAKES.takes[this.wake], {
+      detune: Phaser.Math.Between(-WAKES.detune, WAKES.detune),
+    });
   }
 
   /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */

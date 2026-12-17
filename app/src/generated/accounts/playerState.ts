@@ -96,6 +96,19 @@ export type PlayerState = {
   /** The rollup slot of the loan. Its interest runs from here. */
   borrowedAtSlot: bigint;
   /**
+   * Fragments picked up from monsters, by the potion their colour
+   * brews. They are worth nothing outside the run.
+   */
+  fragments: ReadonlyUint8Array;
+  /** Potions brewed and drunk in this run. */
+  potions: number;
+  /** The rollup slot until which a potion of haste works. */
+  hastedUntilSlot: bigint;
+  /** The rollup slot until which a potion of strength works. */
+  strongUntilSlot: bigint;
+  /** The rollup slot from which a kill may give a heart again. */
+  nextHeartSlot: bigint;
+  /**
    * The rollup slot at which the hero went out through the gate. Zero
    * while they are inside.
    */
@@ -144,6 +157,19 @@ export type PlayerStateArgs = {
   /** The rollup slot of the loan. Its interest runs from here. */
   borrowedAtSlot: number | bigint;
   /**
+   * Fragments picked up from monsters, by the potion their colour
+   * brews. They are worth nothing outside the run.
+   */
+  fragments: ReadonlyUint8Array;
+  /** Potions brewed and drunk in this run. */
+  potions: number;
+  /** The rollup slot until which a potion of haste works. */
+  hastedUntilSlot: number | bigint;
+  /** The rollup slot until which a potion of strength works. */
+  strongUntilSlot: number | bigint;
+  /** The rollup slot from which a kill may give a heart again. */
+  nextHeartSlot: number | bigint;
+  /**
    * The rollup slot at which the hero went out through the gate. Zero
    * while they are inside.
    */
@@ -171,6 +197,11 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["thrown", getU64Encoder()],
       ["borrowed", getU64Encoder()],
       ["borrowedAtSlot", getU64Encoder()],
+      ["fragments", fixEncoderSize(getBytesEncoder(), 3)],
+      ["potions", getU8Encoder()],
+      ["hastedUntilSlot", getU64Encoder()],
+      ["strongUntilSlot", getU64Encoder()],
+      ["nextHeartSlot", getU64Encoder()],
       ["leftAtSlot", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
@@ -197,6 +228,11 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["thrown", getU64Decoder()],
     ["borrowed", getU64Decoder()],
     ["borrowedAtSlot", getU64Decoder()],
+    ["fragments", fixDecoderSize(getBytesDecoder(), 3)],
+    ["potions", getU8Decoder()],
+    ["hastedUntilSlot", getU64Decoder()],
+    ["strongUntilSlot", getU64Decoder()],
+    ["nextHeartSlot", getU64Decoder()],
     ["leftAtSlot", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
@@ -266,5 +302,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 201;
+  return 229;
 }

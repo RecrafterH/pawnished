@@ -84,7 +84,89 @@ pub const MAX_TICKS_PER_CALL: u32 = 8;
 pub const CALM_TICKS: u32 = 12;
 
 /// The most monsters a map can hold.
-pub const MAX_MONSTERS: usize = 32;
+pub const MAX_MONSTERS: usize = 40;
+
+/// The most places on a map where a slime may wait.
+pub const MAX_LAIRS: usize = 48;
+
+/// A dead slime wakes again after twenty seconds, somewhere else.
+#[constant]
+pub const RESPAWN_TICKS: u8 = 80;
+
+/// Nothing wakes this close to a hero, or to the gate.
+#[constant]
+pub const WAKE_DISTANCE: u8 = 6;
+
+/// The dungeon feeds on debt: with every hero in the room borrowed to the
+/// limit, the dead come back this much faster, in percent. No more than
+/// that, so nobody borrows just to spoil the room for the others.
+#[constant]
+pub const DEBT_STIR_PERCENT: u64 = 50;
+
+/// When the gate opens the Usurer's patience is gone. The dead come back
+/// twice as fast, and this many more slimes wake, in percent of the pack.
+pub const SURGE_PERCENT: usize = 50;
+
+/// Once a minute, until the gate opens, a Hoarder wakes: a fat slime that
+/// everyone in the room is told about.
+#[constant]
+pub const HOARDER_TICKS: u32 = 240;
+
+/// It takes three times the hits of a slime, and spills a fragment at
+/// every third of them.
+#[constant]
+pub const HOARDER_HEALTH: u8 = 9;
+
+/// The Hoarder keeps away from where heroes start.
+#[constant]
+pub const HOARDER_DISTANCE: u8 = 8;
+
+/// Every other slime leaves a fragment behind, of any colour.
+#[constant]
+pub const FRAGMENT_ONE_IN: u64 = 2;
+
+/// The fragments of one colour a potion takes, and what the Alchemist
+/// makes do with.
+#[constant]
+pub const BREW_FRAGMENTS: u8 = 3;
+
+#[constant]
+pub const ALCHEMIST_BREW_FRAGMENTS: u8 = 2;
+
+/// Potions a hero may drink in one run, and the Alchemist.
+#[constant]
+pub const MAX_POTIONS: u8 = 2;
+
+#[constant]
+pub const ALCHEMIST_MAX_POTIONS: u8 = 3;
+
+/// A potion of healing gives two hearts back.
+#[constant]
+pub const POTION_HEAL: u16 = 20;
+
+/// A potion of haste makes steps a quarter shorter for six seconds, or
+/// until the hero swings.
+#[constant]
+pub const HASTE_STEP_SLOTS: u64 = STEP_SLOTS * 3 / 4;
+
+#[constant]
+pub const HASTE_SLOTS: u64 = 6 * SLOTS_PER_SECOND;
+
+/// A potion of strength doubles what a swing does to a monster for ten
+/// seconds. It does nothing to another hero.
+#[constant]
+pub const STRENGTH_SLOTS: u64 = 10 * SLOTS_PER_SECOND;
+
+/// One kill in five gives a hurt hero half a heart back, and then none for
+/// the next 25 seconds.
+#[constant]
+pub const HEART_ONE_IN: u64 = 5;
+
+#[constant]
+pub const HEART_HEAL: u16 = 5;
+
+#[constant]
+pub const HEART_SLOTS: u64 = 25 * SLOTS_PER_SECOND;
 
 /// The most stalls the Usurer can have on a map.
 pub const MAX_STALLS: usize = 4;

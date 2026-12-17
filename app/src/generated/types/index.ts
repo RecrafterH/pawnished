@@ -7,10 +7,13 @@
  */
 
 export * from "./collector";
+export * from "./dice";
 export * from "./direction";
 export * from "./hero";
+export * from "./kind";
 export * from "./market";
 export * from "./monster";
 export * from "./phase";
+export * from "./potion";
 export * from "./region";
 export * from "./roomSize";

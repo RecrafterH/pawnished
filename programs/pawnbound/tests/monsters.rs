@@ -9,22 +9,51 @@ use {
     Direction::{Down, Left, Right, Up},
 };
 
+/// Where the living slimes of a run are.
+fn lairs_taken(w: &World, run: Pubkey) -> Vec<(u8, u8)> {
+    let alive = w.monsters(run).list.into_iter().filter(|m| m.health > 0);
+    alive.map(|m| (m.x, m.y)).collect()
+}
+
 #[test]
-fn slimes_wait_on_their_spawns() {
-    let (w, _, run) = alone();
-    let spawns = Map::of(RoomSize::Squad).slimes();
-    let monsters = w.monsters(run);
-    assert_eq!(spawns.len(), 17);
-    assert_eq!(spawns[NEAR], (5, 4));
-    for (i, monster) in monsters.list.iter().enumerate() {
-        match spawns.get(i) {
-            Some(spawn) => assert_eq!(
-                (monster.x, monster.y, monster.health),
-                (spawn.0, spawn.1, SLIME_HEALTH)
-            ),
-            None => assert_eq!(monster.health, 0),
-        }
+fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
+    for (room, slimes, lairs) in [
+        (RoomSize::Solo, 7, 16),
+        (RoomSize::Duel, 7, 16),
+        (RoomSize::Squad, 17, 36),
+        (RoomSize::Full, 24, 48),
+    ] {
+        let mut w = World::new();
+        let run = w.play_as_drawn(room, &[Keypair::new()]);
+        let map = Map::of(room);
+        assert_eq!((map.slimes(), map.lairs().len()), (slimes, lairs));
+
+        // The slimes come first in the list, at full health, each in a lair
+        // of its own.
+        let monsters = w.monsters(run);
+        let (awake, unused) = monsters.list.split_at(slimes);
+        assert!(awake.iter().all(|m| m.health == SLIME_HEALTH));
+        assert!(unused.iter().all(|m| m.health == 0));
+        let mut taken = lairs_taken(&w, run);
+        assert!(taken.iter().all(|lair| map.lairs().contains(lair)));
+        taken.sort();
+        taken.dedup();
+        assert_eq!(taken.len(), slimes);
     }
+}
+
+#[test]
+fn no_two_runs_need_look_the_same() {
+    let mut w = World::new();
+    let first = w.play_as_drawn(RoomSize::Squad, &[Keypair::new()]);
+    let second = w.play_as_drawn(RoomSize::Squad, &[Keypair::new()]);
+    assert_ne!(lairs_taken(&w, first), lairs_taken(&w, second));
+
+    // It is the oracle's answer that decides, and nothing else about a run.
+    w.svm.set_vrf_randomness(Some([7; 32]));
+    let third = w.play_as_drawn(RoomSize::Squad, &[Keypair::new()]);
+    let fourth = w.play_as_drawn(RoomSize::Squad, &[Keypair::new()]);
+    assert_eq!(lairs_taken(&w, third), lairs_taken(&w, fourth));
 }
 
 #[test]
@@ -292,18 +321,16 @@ fn two_runs_never_mix() {
         w.delegate(another, player).unwrap();
     }
 
-    let mut begin = instruction(
-        pawnbound::accounts::BeginRun {
-            run: another,
-            monsters: monsters_address(&run),
-        },
-        pawnbound::instruction::BeginRun {},
+    let stranger = Keypair::new();
+    let mut ready = instruction(
+        readying(another, monsters_address(&run), stranger.pubkey()),
+        pawnbound::instruction::ReadyRun {},
     );
-    begin
+    ready
         .accounts
         .extend(players.iter().map(|p| AccountMeta::new(*p, false)));
     fails_with(
-        w.send_to(Ephemeral, begin, &[&Keypair::new()]),
+        w.send_to(Ephemeral, ready, &[&stranger]),
         "ConstraintHasOne",
     );
     w.begin(another, &players).unwrap();

@@ -47,6 +47,8 @@ svg {
 #door[hidden],
 #hud[hidden],
 #status[hidden],
+#omen[hidden],
+#brew[hidden],
 #debt[hidden],
 .counter[hidden] {
   display: none;
@@ -143,6 +145,61 @@ svg {
 
 #dust {
   color: var(--amber);
+}
+
+/* What the next kill leaves. It only ever falls. */
+#drop {
+  color: var(--bone);
+  opacity: 0.7;
+}
+
+#brew {
+  gap: 12px;
+  font-weight: 700;
+}
+
+#brew span[hidden] {
+  display: none;
+}
+
+#brew > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#brew img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+/* A potion that can be brewed shows its key. */
+#brew .ready {
+  color: var(--verdigris);
+}
+
+/* The wait for the gate, running out. Violet once it is gone. */
+#patience {
+  width: 96px;
+  height: 4px;
+  background: color-mix(in srgb, var(--violet) 45%, transparent);
+}
+
+#patience div {
+  height: 100%;
+  background: var(--amber);
+}
+
+/* What the dungeon is up to, under the bar on top. */
+#omen {
+  position: fixed;
+  left: 50%;
+  top: 72px;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--violet);
+  font-weight: 700;
 }
 
 #price.falling {
@@ -257,22 +314,20 @@ svg {
   margin-left: auto;
 }
 
-#hearts svg {
-  width: 27px;
-  height: 24px;
+/* A heart is one of three pictures in a row: whole, half and lost. */
+#hearts i {
+  width: 28px;
+  height: 28px;
+  background: url("/assets/ui/hearts_14.png") 0 0 / 84px 28px;
+  image-rendering: pixelated;
 }
 
-#hearts .fill {
-  fill: var(--ember);
+#hearts .half {
+  background-position-x: -28px;
 }
 
-#hearts .shine {
-  fill: #ffc2c2;
-}
-
-#hearts .lost .fill,
-#hearts .lost .shine {
-  fill: var(--slate);
+#hearts .lost {
+  background-position-x: -56px;
 }
 
 #gate {

@@ -85,8 +85,17 @@ export const PAWNBOUND_ERROR__NOT_HUNTED = 0x1790; // 6032
 export const PAWNBOUND_ERROR__NO_MORE_THROWS = 0x1791; // 6033
 /** NotYourSeat: This seat is not yours to give up */
 export const PAWNBOUND_ERROR__NOT_YOUR_SEAT = 0x1792; // 6034
+/** AlreadyAsked: The oracle was already asked where the price heads next */
+export const PAWNBOUND_ERROR__ALREADY_ASKED = 0x1793; // 6035
+/** NoFragments: Not enough fragments of that colour to brew the potion */
+export const PAWNBOUND_ERROR__NO_FRAGMENTS = 0x1794; // 6036
+/** NoMorePotions: No more potions in this run */
+export const PAWNBOUND_ERROR__NO_MORE_POTIONS = 0x1795; // 6037
+/** Unhurt: There is nothing to heal */
+export const PAWNBOUND_ERROR__UNHURT = 0x1796; // 6038
 
 export type PawnboundError =
+  | typeof PAWNBOUND_ERROR__ALREADY_ASKED
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
   | typeof PAWNBOUND_ERROR__BAD_LOAN
   | typeof PAWNBOUND_ERROR__BAD_MINT
@@ -100,7 +109,9 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__IN_DEBT
   | typeof PAWNBOUND_ERROR__MISSED
   | typeof PAWNBOUND_ERROR__NO_DUST
+  | typeof PAWNBOUND_ERROR__NO_FRAGMENTS
   | typeof PAWNBOUND_ERROR__NO_MERCHANT
+  | typeof PAWNBOUND_ERROR__NO_MORE_POTIONS
   | typeof PAWNBOUND_ERROR__NO_MORE_THROWS
   | typeof PAWNBOUND_ERROR__NO_STALL
   | typeof PAWNBOUND_ERROR__NOT_AT_GATE
@@ -118,6 +129,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__STALL_CLOSED
   | typeof PAWNBOUND_ERROR__TICKS_BEHIND
   | typeof PAWNBOUND_ERROR__TOO_SOON
+  | typeof PAWNBOUND_ERROR__UNHURT
   | typeof PAWNBOUND_ERROR__VAULT_SHORT
   | typeof PAWNBOUND_ERROR__WORSE_DEAL
   | typeof PAWNBOUND_ERROR__WRONG_PLAYERS
@@ -126,6 +138,7 @@ export type PawnboundError =
 let pawnboundErrorMessages: Record<PawnboundError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   pawnboundErrorMessages = {
+    [PAWNBOUND_ERROR__ALREADY_ASKED]: `The oracle was already asked where the price heads next`,
     [PAWNBOUND_ERROR__ALREADY_STARTED]: `This run has already started`,
     [PAWNBOUND_ERROR__BAD_LOAN]: `A loan is more than nothing and at most twice the purse`,
     [PAWNBOUND_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
@@ -139,7 +152,9 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
     [PAWNBOUND_ERROR__NO_DUST]: `There is no dust in the pouch`,
+    [PAWNBOUND_ERROR__NO_FRAGMENTS]: `Not enough fragments of that colour to brew the potion`,
     [PAWNBOUND_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,
+    [PAWNBOUND_ERROR__NO_MORE_POTIONS]: `No more potions in this run`,
     [PAWNBOUND_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
     [PAWNBOUND_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNBOUND_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
@@ -157,6 +172,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNBOUND_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,
     [PAWNBOUND_ERROR__TOO_SOON]: `Too soon after the last step or swing`,
+    [PAWNBOUND_ERROR__UNHURT]: `There is nothing to heal`,
     [PAWNBOUND_ERROR__VAULT_SHORT]: `The vault cannot cover what this run's monsters would pay`,
     [PAWNBOUND_ERROR__WORSE_DEAL]: `You would take home less than you asked for`,
     [PAWNBOUND_ERROR__WRONG_PLAYERS]: `Pass every player of this run, in seat order`,

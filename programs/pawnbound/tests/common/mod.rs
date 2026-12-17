@@ -7,17 +7,21 @@
 use {
     anchor_lang::{
         prelude::Clock,
-        solana_program::{bpf_loader_upgradeable, instruction::Instruction, system_program},
-        InstructionData, ToAccountMetas,
+        prelude::SlotHashes,
+        solana_program::{
+            bpf_loader_upgradeable, instruction::Instruction, system_program, sysvar::SysvarId,
+        },
+        AccountSerialize, InstructionData, ToAccountMetas,
     },
     anchor_spl::{associated_token, token},
     ephemeral_rollups_sdk::{
         consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
         cpi::DELEGATION_PROGRAM_ID,
         pda::{DELEGATE_BUFFER_TAG, DELEGATION_METADATA_TAG, DELEGATION_RECORD_TAG},
+        vrf::consts::VRF_PROGRAM_ID,
     },
     magicsvm::MagicSVM,
-    pawnbound::{accounts, instruction as ix, CALM_TICKS, SLIME_SIGHT},
+    pawnbound::{accounts, instruction as ix, oracle, CALM_TICKS, SLIME_SIGHT},
     solana_account::Account,
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
@@ -30,7 +34,9 @@ pub use {
         AccountDeserialize,
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
-    pawnbound::{map::Map, Direction, Hero, Monsters, Phase, PlayerState, Region, RoomSize, Run},
+    pawnbound::{
+        map::Map, Direction, Hero, Monsters, Phase, PlayerState, Potion, Region, RoomSize, Run,
+    },
     solana_keypair::Keypair,
     solana_signer::Signer,
 };
@@ -409,18 +415,143 @@ impl World {
         )
     }
 
-    /// Sent by a stranger without any SOL: the rollup charges no fees.
-    pub fn begin(&mut self, run: Pubkey, players: &[Pubkey]) -> Result<(), String> {
-        let monsters = monsters_address(&run);
-        let mut begin = instruction(accounts::BeginRun { run, monsters }, ix::BeginRun {});
-        begin
+    /// Asks the oracle to begin a run. Sent by a stranger without any SOL:
+    /// the rollup charges no fees.
+    pub fn ready_run(&mut self, run: Pubkey, players: &[Pubkey]) -> Result<(), String> {
+        let stranger = Keypair::new();
+        let accounts = readying(run, monsters_address(&run), stranger.pubkey());
+        let mut ready = instruction(accounts, ix::ReadyRun {});
+        ready
             .accounts
             .extend(players.iter().map(|p| AccountMeta::new(*p, false)));
-        self.send_to(Ephemeral, begin, &[&Keypair::new()])
+        self.send_to(Ephemeral, ready, &[&stranger])
     }
 
-    /// A run that is being played, with one human per keypair.
+    /// Asks the oracle for the next mark of the tide, as a stranger.
+    pub fn ask_tide(&mut self, run: Pubkey) -> Result<(), String> {
+        let stranger = Keypair::new();
+        let ask = instruction(
+            accounts::AskTide {
+                payer: stranger.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                oracle_queue: oracle::QUEUE,
+                program_identity: oracle::IDENTITY,
+                vrf_program: VRF_PROGRAM_ID,
+                slot_hashes: SlotHashes::id(),
+                system_program: system_program::ID,
+            },
+            ix::AskTide {},
+        );
+        self.send_to(Ephemeral, ask, &[&stranger])
+    }
+
+    /// Gives the oracle the slot it takes to answer what it was asked.
+    pub fn answer(&mut self) {
+        for answer in self.svm.warp_to_slot(self.slot() + 1) {
+            if let Err(failed) = answer {
+                panic!("{:?}\n{}", failed.err, failed.meta.logs.join("\n"));
+            }
+        }
+    }
+
+    /// Begins a run: the oracle is asked, and answers.
+    pub fn begin(&mut self, run: Pubkey, players: &[Pubkey]) -> Result<(), String> {
+        self.ready_run(run, players)?;
+        self.answer();
+        Ok(())
+    }
+
+    /// Moves the slimes of a run to where the tests expect them, in this
+    /// order. The oracle put them somewhere else.
+    pub fn line_up(&mut self, run: Pubkey) {
+        let state: Run = self.read(Ephemeral, &run);
+        let lairs: &[(u8, u8)] = match state.room {
+            RoomSize::Solo | RoomSize::Duel => &[
+                (9, 4),
+                (7, 6),
+                (21, 21),
+                (24, 24),
+                (2, 27),
+                (13, 27),
+                (27, 27),
+            ],
+            RoomSize::Squad => &[
+                (39, 2),
+                (5, 4),
+                (36, 5),
+                (3, 6),
+                (13, 9),
+                (37, 10),
+                (27, 13),
+                (18, 27),
+                (29, 27),
+                (5, 37),
+                (2, 40),
+                (33, 40),
+                (39, 40),
+                (5, 41),
+                (10, 42),
+                (42, 42),
+                (20, 45),
+            ],
+            RoomSize::Full => &Map::of(RoomSize::Full).lairs()[..24],
+        };
+        assert_eq!(lairs.len(), Map::of(state.room).slimes());
+        self.set_monsters(run, |monsters| {
+            for (slime, &(x, y)) in monsters.list.iter_mut().zip(lairs) {
+                assert!(Map::of(state.room).lairs().contains(&(x, y)));
+                (slime.x, slime.y) = (x, y);
+            }
+        });
+    }
+
+    /// Rewrites the monsters of a run, over what is there: the account
+    /// keeps its room for what comes later.
+    pub fn set_monsters(&mut self, run: Pubkey, change: impl FnOnce(&mut Monsters)) {
+        let mut monsters = self.monsters(run);
+        change(&mut monsters);
+        let address = monsters_address(&run);
+        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
+        monsters
+            .try_serialize(&mut account.data.as_mut_slice())
+            .unwrap();
+        self.svm
+            .ephemeral_mut()
+            .set_account(address, account)
+            .unwrap();
+    }
+
+    /// Rewrites a hero the same way.
+    pub fn set_player(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        change: impl FnOnce(&mut PlayerState),
+    ) {
+        let mut player = self.player(run, who);
+        change(&mut player);
+        let address = player_address(&run, &who.pubkey());
+        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
+        player
+            .try_serialize(&mut account.data.as_mut_slice())
+            .unwrap();
+        self.svm
+            .ephemeral_mut()
+            .set_account(address, account)
+            .unwrap();
+    }
+
+    /// A run that is being played, with one human per keypair and the
+    /// slimes where `line_up` puts them.
     pub fn play(&mut self, room: RoomSize, humans: &[Keypair]) -> Pubkey {
+        let run = self.play_as_drawn(room, humans);
+        self.line_up(run);
+        run
+    }
+
+    /// A run that is being played, just as the oracle began it.
+    pub fn play_as_drawn(&mut self, room: RoomSize, humans: &[Keypair]) -> Pubkey {
         let run = self.create(&humans[0], room, PURSE).unwrap();
         for guest in &humans[1..] {
             self.join(run, guest).unwrap();
@@ -474,6 +605,20 @@ impl World {
         );
         attack.accounts.extend(self.players_of(run));
         self.send_to(Ephemeral, attack, &[who])
+    }
+
+    pub fn brew(&mut self, run: Pubkey, who: &Keypair, potion: Potion) -> Result<(), String> {
+        let mut brew = instruction(
+            accounts::BrewPotion {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::BrewPotion { potion },
+        );
+        brew.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, brew, &[who])
     }
 
     /// Sent by a stranger, like `begin`.
@@ -697,6 +842,10 @@ impl World {
         self.read(Ephemeral, &monsters_address(&run))
     }
 
+    pub fn run(&self, run: Pubkey) -> Run {
+        self.read(Ephemeral, &run)
+    }
+
     pub fn player(&self, run: Pubkey, who: &Keypair) -> PlayerState {
         self.read(Ephemeral, &player_address(&run, &who.pubkey()))
     }
@@ -747,8 +896,9 @@ pub fn humans<const N: usize>() -> [Keypair; N] {
 /// The slime that waits beside the first spawn of the squad map, on (5, 4).
 pub const NEAR: usize = 1;
 
-/// One hero alone on the squad map. They spawn on (8, 4), three steps from
-/// `NEAR`; every other slime is too far off to notice them there.
+/// One hero alone on the squad map, with the slimes where `line_up` puts
+/// them. They spawn on (8, 4), three steps from `NEAR`; every other slime is
+/// too far off to notice them there.
 pub fn alone() -> (World, Keypair, Pubkey) {
     let mut w = World::new();
     let host = Keypair::new();
@@ -940,6 +1090,20 @@ pub fn hunt(w: &mut World, run: Pubkey, who: &Keypair, slime: usize) {
         }
     }
     panic!("the slime got away");
+}
+
+/// The accounts of `ready_run`, for a test to bend.
+pub fn readying(run: Pubkey, monsters: Pubkey, payer: Pubkey) -> accounts::ReadyRun {
+    accounts::ReadyRun {
+        payer,
+        run,
+        monsters,
+        oracle_queue: oracle::QUEUE,
+        program_identity: oracle::IDENTITY,
+        vrf_program: VRF_PROGRAM_ID,
+        slot_hashes: SlotHashes::id(),
+        system_program: system_program::ID,
+    }
 }
 
 pub fn instruction(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {

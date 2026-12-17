@@ -34,7 +34,7 @@ pub fn handle_sell_dust(ctx: Context<SellDust>, min_heller: u64) -> Result<()> {
 
     let price = monsters
         .market
-        .sell(run.tide_seed(), run.ticks_at(slot), player.dust, run.purse);
+        .sell(run.ticks_at(slot), player.dust, run.purse);
     let paid = player.dust * price / 10_000 * (100 - MERCHANT_FEE_PERCENT) / 100;
     require!(paid >= min_heller, PawnError::WorseDeal);
     player.heller += paid;

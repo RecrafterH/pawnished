@@ -25,8 +25,16 @@ import {
   findPlayerPda,
   findRunPda,
   getAttackInstruction,
-  getBeginRunInstruction,
+  getAskTideInstruction,
   getBorrowInstruction,
+  getBrewPotionInstruction,
+  ALCHEMIST_BREW_FRAGMENTS,
+  ALCHEMIST_MAX_POTIONS,
+  BREW_FRAGMENTS,
+  HASTE_STEP_SLOTS,
+  Potion,
+  Kind,
+  MAX_POTIONS,
   getSellDustInstruction,
   getThrowCoinsInstruction,
   MAX_THROWS,
@@ -38,6 +46,7 @@ import {
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
+  getReadyRunInstruction,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -54,7 +63,6 @@ import {
   LOBBY_SECONDS,
   PAWNBOUND_ERROR__ALREADY_STARTED,
   PAWNBOUND_ERROR__NOT_OVER,
-  PAWNBOUND_ERROR__NOT_STARTING,
   PAWNBOUND_ERROR__TICKS_BEHIND,
   PAWNBOUND_PROGRAM_ADDRESS,
   Phase,
@@ -76,9 +84,9 @@ import {
 import { ahead, type Floor } from "../game/floor";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
-import { priceAt, salePrice, tideSeed } from "./market";
+import { priceAt, salePrice } from "./market";
 import type { Heller } from "./heller";
-import { asLobby, openLobby, seated, seatsOf } from "./lobbies";
+import { asLobby, openLobby, packOf, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -107,6 +115,8 @@ const TICK_MARGIN_SLOTS = 3;
 const LOBBY_PATIENCE_SECONDS = 300;
 /** How long a player has to follow their room to the rollup before someone else sends them. */
 const STRAGGLER_MS = 5_000;
+/** The oracle answers within a moment. After this long it is asked again. */
+const ANSWER_MS = 2_000;
 /** A room that has not begun by now never will, and anyone may call it off. */
 const CALL_OFF_MS = (Number(START_SECONDS) + 5) * 1000;
 
@@ -206,6 +216,8 @@ export class Session {
   private underway = 0;
   private astray = false;
   private ticksSent = 0;
+  /** The last wave of the tide in which we asked the oracle for a mark. */
+  private waveAsked = 0;
   private signing = false;
   /** Throws of coins that were sent and have not landed yet. */
   private throwing = 0;
@@ -607,6 +619,32 @@ export class Session {
     return Math.max(0, (this.gateOpensAt(run) - rollup.slot()) / Number(SLOTS_PER_SECOND));
   }
 
+  /** How long the gate has been open, in seconds. */
+  gateOpenFor(): number {
+    const { run, rollup } = this;
+    if (!run || !rollup) return 0;
+    return Math.max(0, (rollup.slot() - this.gateOpensAt(run)) / Number(SLOTS_PER_SECOND));
+  }
+
+  /** The Usurer's patience: what is left of the wait for the gate, from one down to nothing. */
+  patience(): number {
+    const { run } = this;
+    if (!run) return 0;
+    return (this.gateOpensIn() * Number(SLOTS_PER_SECOND)) / gateSlots(run.room);
+  }
+
+  /** What the heroes still inside owe the Usurer between them. The dungeon stirs with it. */
+  roomOwes(): bigint {
+    const everyone = this.player ? [this.player, ...this.rivals()] : [];
+    const inside = everyone.filter((player) => this.isInside(player));
+    return inside.reduce((owed, player) => owed + player.borrowed, 0n);
+  }
+
+  /** The Hoarder, while one is about. */
+  hoarder(): Monster | undefined {
+    return this.monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Hoarder);
+  }
+
   /** The toll right now. */
   toll(): bigint {
     const { run, rollup } = this;
@@ -701,7 +739,7 @@ export class Session {
   price(): bigint {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup) return 0n;
-    return priceAt(monsters.market, tideSeed(run), this.tickAt(run, rollup.slot()));
+    return priceAt(monsters.market, this.tickAt(run, rollup.slot()));
   }
 
   /** Whether the price is on its way up, looking a second ahead. */
@@ -709,7 +747,7 @@ export class Session {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup) return false;
     const soon = rollup.slot() + Number(SLOTS_PER_SECOND);
-    return priceAt(monsters.market, tideSeed(run), this.tickAt(run, soon)) > this.price();
+    return priceAt(monsters.market, this.tickAt(run, soon)) > this.price();
   }
 
   /** Whether the hero stands at the Merchant's stall, as the chain has them. */
@@ -723,7 +761,7 @@ export class Session {
     const { run, monsters, player, rollup } = this;
     if (!run || !monsters || !player || !rollup || player.dust === 0n) return 0n;
     const tick = this.tickAt(run, rollup.slot());
-    const price = salePrice(monsters.market, tideSeed(run), tick, player.dust, run.purse);
+    const price = salePrice(monsters.market, tick, player.dust, run.purse);
     return (((player.dust * price) / 10_000n) * (100n - MERCHANT_FEE_PERCENT)) / 100n;
   }
 
@@ -743,6 +781,78 @@ export class Session {
       .finally(() => (this.signing = false));
   }
 
+  /**
+   * The dust a slime killed now leaves a hero with this much at stake.
+   * The monsters of a run have only so much to give, and every kill takes
+   * its share of what is left.
+   */
+  private dropFor(stake: bigint): bigint {
+    const { run, monsters } = this;
+    if (!run || !monsters) return 0n;
+    const drop = (of: bigint) => (of * SLIME_DROP_PERCENT) / 100n;
+    const budget = BigInt(packOf(run.room)) * drop(run.purse + LOAN_PURSES * run.purse);
+    return (drop(stake) * monsters.dustLeft) / budget;
+  }
+
+  /** The dust the next kill leaves our hero. */
+  killPays(): bigint {
+    const { run, player } = this;
+    return run && player ? this.dropFor(run.purse + player.borrowed) : 0n;
+  }
+
+  /**
+   * The hero's fragments by the potion their colour brews, what a potion
+   * takes of them and how many the hero may still drink.
+   */
+  fragments(): { held: number[]; takes: number; potionsLeft: number } | undefined {
+    const { player } = this;
+    if (!player) return undefined;
+    const alchemist = player.hero === Hero.Oswin;
+    return {
+      held: [...player.fragments],
+      takes: alchemist ? ALCHEMIST_BREW_FRAGMENTS : BREW_FRAGMENTS,
+      potionsLeft: (alchemist ? ALCHEMIST_MAX_POTIONS : MAX_POTIONS) - player.potions,
+    };
+  }
+
+  /** Whether a potion can be brewed and would do any good. Nobody heals a whole hero. */
+  canBrew(potion: Potion): boolean {
+    const bag = this.fragments();
+    const health = this.health();
+    const inside = this.stage === "playing" && !this.player?.leftAtSlot && health > 0;
+    if (!bag || !inside || bag.held[potion] < bag.takes || bag.potionsLeft <= 0) return false;
+    // Nor one that is still working.
+    return potion === Potion.Healing ? health < PLAYER_HEALTH : this.worksFor(potion) === 0;
+  }
+
+  /** Brews a potion and drinks it. The chain says when it is done: `player.potions` goes up. */
+  brew(potion: Potion): void {
+    if (this.signing || !this.canBrew(potion)) return;
+    this.signing = true;
+    const { run, monsters, player } = this.at!;
+    const brew = getBrewPotionInstruction({ session: this.key, run, monsters, player, potion });
+    this.rollup!.send({
+      ...brew,
+      accounts: [...brew.accounts, ...this.players(AccountRole.READONLY)],
+    })
+      // If it is turned down, the fragments are still there to try again.
+      .catch((error) => console.warn(error))
+      .finally(() => (this.signing = false));
+  }
+
+  /** Seconds a potion of haste or of strength still works, on our hero or on someone else's. */
+  worksFor(potion: Potion.Haste | Potion.Strength, player = this.player): number {
+    const { rollup } = this;
+    if (!player || !rollup || !this.isInside(player)) return 0;
+    const until = potion === Potion.Haste ? player.hastedUntilSlot : player.strongUntilSlot;
+    return Math.max(0, (Number(until) - rollup.slot()) / Number(SLOTS_PER_SECOND));
+  }
+
+  /** The slots a step takes right now: fewer under haste. */
+  stepSlots(): bigint {
+    return this.worksFor(Potion.Haste) > 0 ? HASTE_STEP_SLOTS : STEP_SLOTS;
+  }
+
   /** Whether the hero stands at one of the Usurer's stalls, as the chain has them. */
   atStall(): boolean {
     const { player, floor } = this;
@@ -755,13 +865,12 @@ export class Session {
     if (!run || !player || !rollup || !this.atStall() || this.health() === 0) return [];
     const untilGate = this.gateOpensAt(run) - rollup.slot();
     if (player.borrowed > 0n || untilGate <= 0) return [];
-    const drop = (stake: bigint) => (stake * SLIME_DROP_PERCENT) / 100n;
     return [run.purse, LOAN_PURSES * run.purse].map((amount) => ({
       amount,
       paid: amount - (amount * LOAN_FEE_PERCENT) / 100n,
       owedAtGate: grown(amount, untilGate),
-      drop: drop(run.purse),
-      dropWithLoan: drop(run.purse + amount),
+      drop: this.dropFor(run.purse),
+      dropWithLoan: this.dropFor(run.purse + amount),
     }));
   }
 
@@ -794,12 +903,12 @@ export class Session {
     if (turned && this.rivalAt(to.x, to.y)) {
       // Heroes can walk past each other, so a turn toward a rival is only a
       // turn at first: time to strike before the key carries the hero on.
-      this.readyAt = performance.now() + Number(STEP_SLOTS) * MS_PER_SLOT;
+      this.readyAt = performance.now() + Number(this.stepSlots()) * MS_PER_SLOT;
       return false;
     }
     this.hero = to;
     const { run, monsters, player } = this.at!;
-    this.act(STEP_SLOTS, (number) =>
+    this.act(this.stepSlots(), (number) =>
       getMovePlayerInstruction({ session: this.key, run, monsters, player, direction, number }),
     );
     return true;
@@ -884,7 +993,7 @@ export class Session {
     this.party = [];
     this.broughtHome = this.paid = undefined;
     this.signing = false;
-    this.ticksSent = this.readyAt = this.underway = 0;
+    this.ticksSent = this.waveAsked = this.readyAt = this.underway = 0;
     this.astray = false;
 
     // Solana's nodes do not all show a new account at the same moment.
@@ -939,29 +1048,41 @@ export class Session {
   }
 
   /**
-   * Gets everyone to the rollup and starts the clock there. False if the
-   * room is still not complete when its time to begin is over.
+   * Gets everyone to the rollup and asks the oracle there for the draw the
+   * run begins with. False if the room is still not complete, or the oracle
+   * has not answered, when its time to begin is over.
    */
   private async begin(): Promise<boolean> {
     const { run, monsters } = this.at!;
-    const begin = getBeginRunInstruction({ run, monsters });
+    const ready = getReadyRunInstruction({ payer: this.key, run, monsters });
     const everyone = {
-      ...begin,
-      accounts: [...begin.accounts, ...this.players(AccountRole.WRITABLE)],
+      ...ready,
+      accounts: [...ready.accounts, ...this.players(AccountRole.WRITABLE)],
     };
     const since = performance.now();
     let down = false;
     for (;;) {
       const waited = performance.now() - since;
       down ||= await this.sendDown(waited > STRAGGLER_MS);
-      const begun = await this.rollup!.send(everyone).then(
+      // Refused while someone is still on their way, and once the run has begun.
+      const asked = await this.rollup!.send(everyone).then(
         () => true,
-        // Someone else was quicker, which is just as good.
-        (error) => error instanceof Refused && error.code === PAWNBOUND_ERROR__NOT_STARTING,
+        () => false,
       );
-      if (begun) return true;
+      if (await this.begun(asked ? ANSWER_MS : 0)) return true;
       if (waited > CALL_OFF_MS) return false;
       await sleep(300);
+    }
+  }
+
+  /** Whether the run has begun, looking for up to this long. */
+  private async begun(ms: number): Promise<boolean> {
+    const until = performance.now() + ms;
+    for (;;) {
+      const account = await this.rollup!.fetch(this.at!.run);
+      if (account.exists && decodeRun(account).data.phase !== Phase.Starting) return true;
+      if (performance.now() >= until) return false;
+      await sleep(100);
     }
   }
 
@@ -1006,6 +1127,17 @@ export class Session {
       this.ticksSent = due;
       rollup.send(this.tick()).catch(() => {});
     }
+    // And asks the oracle for the next mark of the tide, once in every wave.
+    // One page asking is enough, so each seat waits a tick longer than the
+    // one before it.
+    const [wave, into] = [Math.floor(due / TIDE_TICKS), due % TIDE_TICKS];
+    if (
+      wave > Math.max(this.waveAsked, monsters.market.asked) &&
+      into >= (this.player?.seat ?? 0)
+    ) {
+      this.waveAsked = wave;
+      rollup.send(this.askTide()).catch(() => {});
+    }
   }
 
   /** The rollup slots at which a run began and at which its gate opens. */
@@ -1027,6 +1159,11 @@ export class Session {
     const { run, monsters } = this.at!;
     const tick = getTickRunInstruction({ run, monsters });
     return { ...tick, accounts: [...tick.accounts, ...this.players(AccountRole.READONLY)] };
+  }
+
+  private askTide() {
+    const { run, monsters } = this.at!;
+    return getAskTideInstruction({ payer: this.key, run, monsters });
   }
 
   /** Ends the run on the rollup, waits for it on Solana and closes it there. */

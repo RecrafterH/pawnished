@@ -8,6 +8,8 @@
 
 import {
   combineCodec,
+  getArrayDecoder,
+  getArrayEncoder,
   getStructDecoder,
   getStructEncoder,
   getU16Decoder,
@@ -20,13 +22,26 @@ import {
 } from "@solana/kit";
 
 /**
- * How far sales have pressed the price down. Kept with the monsters: only
- * a sale writes it, and it eases off by the clock on its own.
+ * Kept with the monsters. Only a sale and the oracle write it; between
+ * them the price moves by the clock on its own.
  */
 export type Market = {
-  /** In hundredths of a percent, as it stood at `tick`. */
+  /**
+   * How far sales have pressed the price down, in hundredths of a
+   * percent, as it stood at `tick`.
+   */
   pressure: number;
   tick: number;
+  /**
+   * The tide, in hundredths of a percent of par: where the price stood
+   * when `wave` began, where it is headed, and where it heads after that.
+   * The oracle draws every mark on its own, shortly before the price
+   * turns toward it, so nobody knows the tide further ahead than that.
+   */
+  marks: Array<number>;
+  wave: number;
+  /** The last wave in which the oracle was asked for a mark. */
+  asked: number;
 };
 
 export type MarketArgs = Market;
@@ -35,6 +50,9 @@ export function getMarketEncoder(): FixedSizeEncoder<MarketArgs> {
   return getStructEncoder([
     ["pressure", getU16Encoder()],
     ["tick", getU32Encoder()],
+    ["marks", getArrayEncoder(getU16Encoder(), { size: 3 })],
+    ["wave", getU32Encoder()],
+    ["asked", getU32Encoder()],
   ]);
 }
 
@@ -42,6 +60,9 @@ export function getMarketDecoder(): FixedSizeDecoder<Market> {
   return getStructDecoder([
     ["pressure", getU16Decoder()],
     ["tick", getU32Decoder()],
+    ["marks", getArrayDecoder(getU16Decoder(), { size: 3 })],
+    ["wave", getU32Decoder()],
+    ["asked", getU32Decoder()],
   ]);
 }
 

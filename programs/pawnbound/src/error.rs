@@ -72,4 +72,12 @@ pub enum PawnError {
     NoMoreThrows,
     #[msg("This seat is not yours to give up")]
     NotYourSeat,
+    #[msg("The oracle was already asked where the price heads next")]
+    AlreadyAsked,
+    #[msg("Not enough fragments of that colour to brew the potion")]
+    NoFragments,
+    #[msg("No more potions in this run")]
+    NoMorePotions,
+    #[msg("There is nothing to heal")]
+    Unhurt,
 }

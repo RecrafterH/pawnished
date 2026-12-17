@@ -14,7 +14,7 @@ const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 /// What the vault lends a run on a map: every slime's drop, as large as
 /// the biggest loan can make it.
 fn budget(room: RoomSize) -> u64 {
-    let dust = Map::of(room).slimes().len() as u64 * DROP * (1 + LOAN_PURSES);
+    let dust = Map::of(room).slimes() as u64 * DROP * (1 + LOAN_PURSES);
     dust * pawnbound::PRICE_CEILING_BPS / 10_000
 }
 

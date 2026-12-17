@@ -111,7 +111,7 @@ fn spoils_are_lost_again_with_the_hero_who_took_them() {
 
 /// What the vault lends a duel for its slimes' drops, and gets back if nobody kills one.
 fn drop_budget() -> u64 {
-    let slimes = Map::of(RoomSize::Duel).slimes().len() as u64;
+    let slimes = Map::of(RoomSize::Duel).slimes() as u64;
     let dust = slimes * (PURSE + LOAN_PURSES * PURSE) * pawnbound::SLIME_DROP_PERCENT / 100;
     dust * pawnbound::PRICE_CEILING_BPS / 10_000
 }

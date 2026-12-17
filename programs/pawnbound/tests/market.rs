@@ -3,7 +3,7 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        accounts, instruction as ix, Market, MAX_PRESSURE_BPS, MERCHANT_FEE_PERCENT,
+        accounts, dice::Dice, instruction as ix, Market, MAX_PRESSURE_BPS, MERCHANT_FEE_PERCENT,
         PRESSURE_EASE_BPS, PRICE_CEILING_BPS, PRICE_FLOOR_BPS, SALE_PRESSURE_BPS,
         SLIME_DROP_PERCENT, TICK_SLOTS, TIDE_TICKS,
     },
@@ -25,15 +25,42 @@ fn at_the_stall_with_dust() -> (World, Keypair, Pubkey) {
     (w, host, run)
 }
 
+/// The wave of the tide the run is in.
+fn wave(w: &World, run: Pubkey) -> u32 {
+    w.read::<Run>(Ephemeral, &run).ticks_at(w.slot()) / TIDE_TICKS
+}
+
+/// Waits for the next wave and has the oracle send its mark.
+fn next_wave(w: &mut World, run: Pubkey) {
+    let before = wave(w, run);
+    while wave(w, run) == before {
+        w.wait_slots(TICK_SLOTS);
+    }
+    w.ask_tide(run).unwrap();
+    w.answer();
+}
+
+/// A market with the tide at par and no mark to come.
+fn at_par() -> Market {
+    Market {
+        marks: [10_000; 3],
+        ..Market::default()
+    }
+}
+
 #[test]
 fn the_price_stays_between_its_floor_and_its_ceiling_and_moves() {
     let (mut w, _, run) = alone();
     let mut seen = Vec::new();
-    for _ in 0..12 * TIDE_TICKS {
-        let now = price(&w, run);
-        assert!((PRICE_FLOOR_BPS..=PRICE_CEILING_BPS).contains(&now));
-        seen.push(now);
-        w.wait_slots(TICK_SLOTS);
+    for _ in 0..12 {
+        for _ in 0..TIDE_TICKS {
+            let now = price(&w, run);
+            assert!((PRICE_FLOOR_BPS..=PRICE_CEILING_BPS).contains(&now));
+            seen.push(now);
+            w.wait_slots(TICK_SLOTS);
+        }
+        w.ask_tide(run).unwrap();
+        w.answer();
     }
     // From one tick to the next it never jumps: it is on its way somewhere.
     let step = (PRICE_CEILING_BPS - PRICE_FLOOR_BPS) / TIDE_TICKS as u64 + 1;
@@ -51,14 +78,86 @@ fn the_price_stays_between_its_floor_and_its_ceiling_and_moves() {
 fn two_runs_do_not_share_a_tide() {
     let (mut w, _, run) = alone();
     let other = w.play(RoomSize::Squad, &[Keypair::new()]);
-    let differ = (0..3 * TIDE_TICKS).any(|_| {
-        w.wait_slots(TICK_SLOTS);
-        let (state, there): (Run, Run) = (w.read(Ephemeral, &run), w.read(Ephemeral, &other));
-        let tick = state.ticks_at(w.slot());
-        w.monsters(run).market.price(state.tide_seed(), tick)
-            != w.monsters(other).market.price(there.tide_seed(), tick)
-    });
-    assert!(differ);
+    assert_ne!(w.monsters(run).market.marks, w.monsters(other).market.marks);
+}
+
+#[test]
+fn the_oracle_draws_one_mark_in_every_wave() {
+    let (mut w, _, run) = alone();
+    // A run begins with the mark it starts at and the two after it.
+    let first = w.monsters(run).market;
+    assert_eq!((first.wave, first.asked), (0, 0));
+    fails_with(w.ask_tide(run), "AlreadyAsked");
+
+    next_wave(&mut w, run);
+    let second = w.monsters(run).market;
+    assert_eq!((second.wave, second.asked), (1, 1));
+    assert_eq!(second.marks[..2], first.marks[1..]);
+    // Asking again would be a second try at a mark one likes better.
+    fails_with(w.ask_tide(run), "AlreadyAsked");
+    w.answer();
+    assert_eq!(w.monsters(run).market.marks, second.marks);
+}
+
+#[test]
+fn a_fresh_mark_does_not_move_the_price_of_the_moment() {
+    let (mut w, _, run) = alone();
+    for _ in 0..4 {
+        next_wave(&mut w, run);
+        // Somewhere in the middle of a wave.
+        w.wait_slots(13 * TICK_SLOTS);
+        let before = price(&w, run);
+        let state: Run = w.read(Ephemeral, &run);
+        let mut market = w.monsters(run).market;
+        market.turn(
+            state.ticks_at(w.slot()) / TIDE_TICKS,
+            &mut Dice::new(&[9; 32]),
+        );
+        assert_eq!(market.price(state.ticks_at(w.slot())), before);
+    }
+}
+
+#[test]
+fn the_tide_stands_still_while_the_oracle_is_silent() {
+    let (mut w, _, run) = alone();
+    let last = w.monsters(run).market.marks[2] as u64;
+    // Nobody asks. Two waves on, the price has reached the last mark it knows.
+    w.wait_slots(2 * TIDE_TICKS as u64 * TICK_SLOTS);
+    assert_eq!(price(&w, run), last);
+    w.wait_slots(3 * TIDE_TICKS as u64 * TICK_SLOTS);
+    assert_eq!(price(&w, run), last);
+
+    // Asked again, the oracle sends it on its way: first to the mark of now,
+    // which is where it stands, then on to the new one.
+    w.ask_tide(run).unwrap();
+    w.answer();
+    let market = w.monsters(run).market;
+    assert_eq!(market.marks[..2], [last as u16; 2]);
+    assert_eq!(price(&w, run), last);
+}
+
+#[test]
+fn only_the_oracle_turns_the_tide() {
+    let (mut w, _, run) = alone();
+    let forger = Keypair::new();
+    let turn = instruction(
+        accounts::TurnTide {
+            vrf_program_identity: forger.pubkey(),
+            run,
+            monsters: monsters_address(&run),
+        },
+        ix::TurnTide {
+            randomness: [0; 32],
+        },
+    );
+    fails_with(w.send_to(Ephemeral, turn, &[&forger]), "ConstraintAddress");
+}
+
+#[test]
+fn nobody_asks_for_a_mark_once_time_is_up() {
+    let (mut w, _, run) = alone();
+    w.run_out(run);
+    fails_with(w.ask_tide(run), "NotRunning");
 }
 
 #[test]
@@ -115,8 +214,11 @@ fn a_sale_presses_the_price_down_for_the_whole_room_and_it_eases_off() {
     w.place(run, &a, merchant(RoomSize::Duel));
 
     let state: Run = w.read(Ephemeral, &run);
-    let unpressed =
-        |w: &World| Market::default().price(state.tide_seed(), state.ticks_at(w.slot()));
+    let tide = Market {
+        pressure: 0,
+        ..w.monsters(run).market
+    };
+    let unpressed = |w: &World| tide.price(state.ticks_at(w.slot()));
     assert_eq!(price(&w, run), unpressed(&w));
     w.sell(run, &a, 0).unwrap();
     // The other hero, who sold nothing, finds the price lower too.
@@ -133,23 +235,19 @@ fn a_sale_presses_the_price_down_for_the_whole_room_and_it_eases_off() {
 
 #[test]
 fn sales_never_press_the_price_down_by_more_than_the_most() {
-    let mut market = Market::default();
+    let mut market = at_par();
     // Far more dust than a room could ever hold.
-    let went_at = market.sell(7, 0, 100 * PURSE, PURSE);
+    let went_at = market.sell(0, 100 * PURSE, PURSE);
     assert_eq!(market.pressure as u64, MAX_PRESSURE_BPS);
-    let tide = Market::default().price(7, 0);
-    assert_eq!(went_at, tide * (10_000 - MAX_PRESSURE_BPS / 2) / 10_000);
-    assert_eq!(
-        market.price(7, 0),
-        tide * (10_000 - MAX_PRESSURE_BPS) / 10_000
-    );
+    assert_eq!(went_at, 10_000 - MAX_PRESSURE_BPS / 2);
+    assert_eq!(market.price(0), 10_000 - MAX_PRESSURE_BPS);
 }
 
 #[test]
 fn selling_in_lots_pays_no_more_than_selling_at_once() {
-    let whole = Market::default().sell(7, 0, 4 * DROP, PURSE) * 4 * DROP;
-    let mut market = Market::default();
-    let in_lots: u64 = (0..4).map(|_| market.sell(7, 0, DROP, PURSE) * DROP).sum();
+    let whole = at_par().sell(0, 4 * DROP, PURSE) * 4 * DROP;
+    let mut market = at_par();
+    let in_lots: u64 = (0..4).map(|_| market.sell(0, DROP, PURSE) * DROP).sum();
     assert!(in_lots <= whole);
 }
 
@@ -186,7 +284,7 @@ fn a_run_can_pay_for_all_its_dust_at_the_ceiling() {
     // the ceiling, and the fee only ever takes away from that.
     let (w, _, run) = alone();
     let state: Run = w.read(Ephemeral, &run);
-    let slimes = Map::of(RoomSize::Squad).slimes().len() as u64;
+    let slimes = Map::of(RoomSize::Squad).slimes() as u64;
     let most_dust = slimes * state.slime_drop(state.loan_limit());
     assert_eq!(state.drop_budget(), most_dust * PRICE_CEILING_BPS / 10_000);
     assert_eq!(w.heller(&escrow_address(&run)), PURSE + state.drop_budget());
@@ -199,11 +297,13 @@ fn the_price_is_worked_out_the_same_way_everywhere() {
     let mut market = Market {
         pressure: 900,
         tick: 100,
+        marks: [7_300, 11_900, 6_450],
+        wave: 2,
+        asked: 2,
     };
-    let seed = 0x0123_4567_89ab_cdef;
     assert_eq!(
-        [0, 99, 130, 400, 719].map(|tick| market.price(seed, tick)),
-        [8615, 7911, 6967, 11671, 10663]
+        [80, 99, 130, 159, 160, 400].map(|tick| market.price(tick)),
+        [6643, 8631, 9968, 6459, 6333, 6450]
     );
-    assert_eq!(market.sell(seed, 130, 3 * DROP, PURSE), 6746);
+    assert_eq!(market.sell(130, 3 * DROP, PURSE), 9651);
 }

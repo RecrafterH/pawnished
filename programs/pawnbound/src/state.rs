@@ -81,6 +81,36 @@ pub enum Hero {
     Mags,
 }
 
+impl Hero {
+    /// The fragments a potion takes this hero.
+    pub fn brew_fragments(self) -> u8 {
+        match self {
+            Hero::Oswin => ALCHEMIST_BREW_FRAGMENTS,
+            _ => BREW_FRAGMENTS,
+        }
+    }
+
+    /// The potions this hero may drink in one run.
+    pub fn max_potions(self) -> u8 {
+        match self {
+            Hero::Oswin => ALCHEMIST_MAX_POTIONS,
+            _ => MAX_POTIONS,
+        }
+    }
+}
+
+/// What fragments brew into, each from a colour of its own.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Potion {
+    Healing,
+    Haste,
+    Strength,
+}
+
+impl Potion {
+    pub const ALL: [Potion; 3] = [Potion::Healing, Potion::Haste, Potion::Strength];
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum Phase {
     Lobby,
@@ -220,34 +250,38 @@ impl Run {
         LOAN_PURSES * self.purse
     }
 
-    /// The dust one dead slime leaves a killer who has borrowed this much,
-    /// counted by what it fetches at par.
+    /// The dust the first dead slime of a run leaves a killer who has
+    /// borrowed this much, counted by what it fetches at par.
     pub fn slime_drop(&self, borrowed: u64) -> u64 {
         (self.purse + borrowed) * SLIME_DROP_PERCENT / 100
     }
 
-    /// The most this run's monsters can pay: every kill made by a player
-    /// with the largest loan, and all of that dust sold at the ceiling. The
+    /// The most this run's monsters can pay: all their dust, sold at the
+    /// ceiling. The
     /// vault puts it into the run's escrow when the lobby closes, so a run
     /// never promises HELLER that another one has already paid out. A loan
     /// itself needs no HELLER: what a player takes home never exceeds their
     /// purse and what their dust fetched.
     pub fn drop_budget(&self) -> u64 {
-        let dust = Map::of(self.room).slimes().len() as u64 * self.slime_drop(self.loan_limit());
-        dust * PRICE_CEILING_BPS / 10_000
+        self.dust_budget() * PRICE_CEILING_BPS / 10_000
+    }
+
+    /// All the dust a run's monsters ever leave, counted at par. Slimes
+    /// keep coming back, so each kill takes a share of what is left of
+    /// this and the dungeon slowly runs dry.
+    pub fn dust_budget(&self) -> u64 {
+        Map::of(self.room).slimes() as u64 * self.slime_drop(self.loan_limit())
+    }
+
+    /// The tick at which the gate opens.
+    pub fn gate_tick(&self) -> u32 {
+        (self.room.gate_slots() / TICK_SLOTS) as u32
     }
 
     /// The Merchant's price for dust at `slot`, in hundredths of a percent
     /// of par.
     pub fn dust_price(&self, market: &Market, slot: u64) -> u64 {
-        market.price(self.tide_seed(), self.ticks_at(slot))
-    }
-
-    /// What the tide of this run grows from. The slot it began at is in it,
-    /// so whoever opens a room cannot pick its prices along with its number.
-    pub fn tide_seed(&self) -> u64 {
-        let creator = u64::from_le_bytes(self.creator.to_bytes()[..8].try_into().unwrap());
-        creator ^ self.run_id ^ self.ends_at_slot
+        market.price(self.ticks_at(slot))
     }
 
     /// What the Tollkeeper pays for the dust a hero still has at the gate.
@@ -417,6 +451,17 @@ pub struct PlayerState {
     pub borrowed: u64,
     /// The rollup slot of the loan. Its interest runs from here.
     pub borrowed_at_slot: u64,
+    /// Fragments picked up from monsters, by the potion their colour
+    /// brews. They are worth nothing outside the run.
+    pub fragments: [u8; 3],
+    /// Potions brewed and drunk in this run.
+    pub potions: u8,
+    /// The rollup slot until which a potion of haste works.
+    pub hasted_until_slot: u64,
+    /// The rollup slot until which a potion of strength works.
+    pub strong_until_slot: u64,
+    /// The rollup slot from which a kill may give a heart again.
+    pub next_heart_slot: u64,
     /// The rollup slot at which the hero went out through the gate. Zero
     /// while they are inside.
     pub left_at_slot: u64,
@@ -449,6 +494,11 @@ impl PlayerState {
             thrown: 0,
             borrowed: 0,
             borrowed_at_slot: 0,
+            fragments: [0; 3],
+            potions: 0,
+            hasted_until_slot: 0,
+            strong_until_slot: 0,
+            next_heart_slot: 0,
             left_at_slot: 0,
             bump,
         }
@@ -527,7 +577,9 @@ impl PlayerState {
         number: u32,
         slot: u64,
     ) -> Result<()> {
-        self.spend(monsters, number, slot, STEP_SLOTS)?;
+        let hasted = slot < self.hasted_until_slot;
+        let cost = if hasted { HASTE_STEP_SLOTS } else { STEP_SLOTS };
+        self.spend(monsters, number, slot, cost)?;
         let (x, y) = direction.from(self.x, self.y);
         require!(
             !map.is_wall(x, y) && monsters.at(x, y).is_none(),

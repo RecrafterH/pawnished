@@ -20,16 +20,26 @@ import {
   type Option,
   type OptionOrNullable,
 } from "@solana/kit";
-import { getDirectionDecoder, getDirectionEncoder, type Direction, type DirectionArgs } from ".";
+import {
+  getDirectionDecoder,
+  getDirectionEncoder,
+  getKindDecoder,
+  getKindEncoder,
+  type Direction,
+  type DirectionArgs,
+  type Kind,
+  type KindArgs,
+} from ".";
 
 export type Monster = {
+  kind: Kind;
   x: number;
   y: number;
   /** Hits it can still take. Zero means dead, or a slot never used. */
   health: number;
   /**
    * Ticks until its wind-up is over, or until it has rested after a
-   * pounce or shaken off a hit.
+   * pounce or shaken off a hit. For a dead one, until it wakes again.
    */
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
@@ -37,13 +47,14 @@ export type Monster = {
 };
 
 export type MonsterArgs = {
+  kind: KindArgs;
   x: number;
   y: number;
   /** Hits it can still take. Zero means dead, or a slot never used. */
   health: number;
   /**
    * Ticks until its wind-up is over, or until it has rested after a
-   * pounce or shaken off a hit.
+   * pounce or shaken off a hit. For a dead one, until it wakes again.
    */
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
@@ -52,6 +63,7 @@ export type MonsterArgs = {
 
 export function getMonsterEncoder(): Encoder<MonsterArgs> {
   return getStructEncoder([
+    ["kind", getKindEncoder()],
     ["x", getU8Encoder()],
     ["y", getU8Encoder()],
     ["health", getU8Encoder()],
@@ -62,6 +74,7 @@ export function getMonsterEncoder(): Encoder<MonsterArgs> {
 
 export function getMonsterDecoder(): Decoder<Monster> {
   return getStructDecoder([
+    ["kind", getKindDecoder()],
     ["x", getU8Decoder()],
     ["y", getU8Decoder()],
     ["health", getU8Decoder()],

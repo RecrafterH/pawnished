@@ -50,9 +50,11 @@ import {
   type RunArgs,
 } from "../accounts";
 import {
+  getAskTideInstruction,
   getAttackInstruction,
   getBeginRunInstruction,
   getBorrowInstruction,
+  getBrewPotionInstruction,
   getClaimHellerInstructionAsync,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
@@ -63,15 +65,19 @@ import {
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getProcessUndelegationInstructionAsync,
+  getReadyRunInstruction,
   getSellDustInstruction,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
   getStartRunInstructionAsync,
   getThrowCoinsInstruction,
   getTickRunInstruction,
+  getTurnTideInstruction,
+  parseAskTideInstruction,
   parseAttackInstruction,
   parseBeginRunInstruction,
   parseBorrowInstruction,
+  parseBrewPotionInstruction,
   parseClaimHellerInstruction,
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
@@ -82,15 +88,19 @@ import {
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseProcessUndelegationInstruction,
+  parseReadyRunInstruction,
   parseSellDustInstruction,
   parseSettlePlayerInstruction,
   parseSettleRunInstruction,
   parseStartRunInstruction,
   parseThrowCoinsInstruction,
   parseTickRunInstruction,
+  parseTurnTideInstruction,
+  type AskTideInput,
   type AttackInput,
   type BeginRunInput,
   type BorrowInput,
+  type BrewPotionInput,
   type ClaimHellerAsyncInput,
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
@@ -100,9 +110,11 @@ import {
   type LeaveRunInput,
   type MovePlayerInput,
   type OpenBankAsyncInput,
+  type ParsedAskTideInstruction,
   type ParsedAttackInstruction,
   type ParsedBeginRunInstruction,
   type ParsedBorrowInstruction,
+  type ParsedBrewPotionInstruction,
   type ParsedClaimHellerInstruction,
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
@@ -113,19 +125,23 @@ import {
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedProcessUndelegationInstruction,
+  type ParsedReadyRunInstruction,
   type ParsedSellDustInstruction,
   type ParsedSettlePlayerInstruction,
   type ParsedSettleRunInstruction,
   type ParsedStartRunInstruction,
   type ParsedThrowCoinsInstruction,
   type ParsedTickRunInstruction,
+  type ParsedTurnTideInstruction,
   type ProcessUndelegationAsyncInput,
+  type ReadyRunInput,
   type SellDustInput,
   type SettlePlayerInput,
   type SettleRunInput,
   type StartRunAsyncInput,
   type ThrowCoinsInput,
   type TickRunInput,
+  type TurnTideInput,
 } from "../instructions";
 import {
   findBankPda,
@@ -211,9 +227,11 @@ export function identifyPawnboundAccount(
 }
 
 export enum PawnboundInstruction {
+  AskTide,
   Attack,
   BeginRun,
   Borrow,
+  BrewPotion,
   ClaimHeller,
   ClosePlayer,
   CreateRun,
@@ -224,18 +242,31 @@ export enum PawnboundInstruction {
   MovePlayer,
   OpenBank,
   ProcessUndelegation,
+  ReadyRun,
   SellDust,
   SettlePlayer,
   SettleRun,
   StartRun,
   ThrowCoins,
   TickRun,
+  TurnTide,
 }
 
 export function identifyPawnboundInstruction(
   instruction: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): PawnboundInstruction {
   const data = "data" in instruction ? instruction.data : instruction;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([15, 118, 101, 241, 108, 98, 8, 182]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.AskTide;
+  }
   if (
     containsBytes(
       data,
@@ -268,6 +299,17 @@ export function identifyPawnboundInstruction(
     )
   ) {
     return PawnboundInstruction.Borrow;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([16, 172, 34, 175, 99, 55, 87, 126]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.BrewPotion;
   }
   if (
     containsBytes(
@@ -383,6 +425,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([208, 205, 166, 4, 208, 16, 192, 35]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.ReadyRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([253, 177, 190, 127, 101, 1, 229, 105]),
       ),
       0,
@@ -443,6 +496,17 @@ export function identifyPawnboundInstruction(
   ) {
     return PawnboundInstruction.TickRun;
   }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([35, 160, 232, 153, 167, 109, 133, 56]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.TurnTide;
+  }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, {
     instructionData: data,
     programName: "pawnbound",
@@ -452,9 +516,11 @@ export function identifyPawnboundInstruction(
 export type ParsedPawnboundInstruction<
   TProgram extends string = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN",
 > =
+  | ({ instructionType: PawnboundInstruction.AskTide } & ParsedAskTideInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.Attack } & ParsedAttackInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.BeginRun } & ParsedBeginRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.Borrow } & ParsedBorrowInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.BrewPotion } & ParsedBrewPotionInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ClaimHeller } & ParsedClaimHellerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ClosePlayer } & ParsedClosePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.CreateRun } & ParsedCreateRunInstruction<TProgram>)
@@ -469,6 +535,7 @@ export type ParsedPawnboundInstruction<
   | ({
       instructionType: PawnboundInstruction.ProcessUndelegation;
     } & ParsedProcessUndelegationInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.ReadyRun } & ParsedReadyRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.SellDust } & ParsedSellDustInstruction<TProgram>)
   | ({
       instructionType: PawnboundInstruction.SettlePlayer;
@@ -476,13 +543,21 @@ export type ParsedPawnboundInstruction<
   | ({ instructionType: PawnboundInstruction.SettleRun } & ParsedSettleRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.StartRun } & ParsedStartRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ThrowCoins } & ParsedThrowCoinsInstruction<TProgram>)
-  | ({ instructionType: PawnboundInstruction.TickRun } & ParsedTickRunInstruction<TProgram>);
+  | ({ instructionType: PawnboundInstruction.TickRun } & ParsedTickRunInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>);
 
 export function parsePawnboundInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
 ): ParsedPawnboundInstruction<TProgram> {
   const instructionType = identifyPawnboundInstruction(instruction);
   switch (instructionType) {
+    case PawnboundInstruction.AskTide: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.AskTide,
+        ...parseAskTideInstruction(instruction),
+      };
+    }
     case PawnboundInstruction.Attack: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -502,6 +577,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
       return {
         instructionType: PawnboundInstruction.Borrow,
         ...parseBorrowInstruction(instruction),
+      };
+    }
+    case PawnboundInstruction.BrewPotion: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.BrewPotion,
+        ...parseBrewPotionInstruction(instruction),
       };
     }
     case PawnboundInstruction.ClaimHeller: {
@@ -574,6 +656,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseProcessUndelegationInstruction(instruction),
       };
     }
+    case PawnboundInstruction.ReadyRun: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.ReadyRun,
+        ...parseReadyRunInstruction(instruction),
+      };
+    }
     case PawnboundInstruction.SellDust: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -616,6 +705,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseTickRunInstruction(instruction),
       };
     }
+    case PawnboundInstruction.TurnTide: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.TurnTide,
+        ...parseTurnTideInstruction(instruction),
+      };
+    }
     default:
       throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, {
         instructionType: instructionType as string,
@@ -642,6 +738,10 @@ export type PawnboundPluginAccounts = {
 };
 
 export type PawnboundPluginInstructions = {
+  askTide: (
+    input: MakeOptional<AskTideInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getAskTideInstruction> & SelfPlanAndSendFunctions;
   attack: (
     input: AttackInput,
     config?: { programAddress?: Address | HasAddress },
@@ -654,6 +754,10 @@ export type PawnboundPluginInstructions = {
     input: BorrowInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getBorrowInstruction> & SelfPlanAndSendFunctions;
+  brewPotion: (
+    input: BrewPotionInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getBrewPotionInstruction> & SelfPlanAndSendFunctions;
   claimHeller: (
     input: MakeOptional<ClaimHellerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -694,6 +798,10 @@ export type PawnboundPluginInstructions = {
     input: MakeOptional<ProcessUndelegationAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getProcessUndelegationInstructionAsync> & SelfPlanAndSendFunctions;
+  readyRun: (
+    input: MakeOptional<ReadyRunInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getReadyRunInstruction> & SelfPlanAndSendFunctions;
   sellDust: (
     input: SellDustInput,
     config?: { programAddress?: Address | HasAddress },
@@ -718,6 +826,10 @@ export type PawnboundPluginInstructions = {
     input: TickRunInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getTickRunInstruction> & SelfPlanAndSendFunctions;
+  turnTide: (
+    input: TurnTideInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getTurnTideInstruction> & SelfPlanAndSendFunctions;
 };
 
 export type PawnboundPluginPdas = {
@@ -759,6 +871,14 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
           run: addSelfFetchFunctions(client, getRunCodec()),
         },
         instructions: {
+          askTide: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getAskTideInstruction(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           attack: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -777,6 +897,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getBorrowInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          brewPotion: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getBrewPotionInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
@@ -855,6 +982,14 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          readyRun: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getReadyRunInstruction(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           sellDust: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -897,6 +1032,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getTickRunInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          turnTide: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getTurnTideInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

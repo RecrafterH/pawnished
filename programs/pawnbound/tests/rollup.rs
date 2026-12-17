@@ -2,7 +2,7 @@ mod common;
 
 use {
     common::*,
-    pawnbound::{map::Map, EARLY_SLOTS, SLOTS_PER_SECOND, STEP_SLOTS},
+    pawnbound::{accounts, instruction as ix, map::Map, EARLY_SLOTS, SLOTS_PER_SECOND, STEP_SLOTS},
     Direction::{Down, Left, Right, Up},
 };
 
@@ -50,6 +50,68 @@ fn the_clock_waits_until_everyone_is_on_the_rollup() {
     fails_with(w.step(run, &host, Right, 1), "NotRunning");
     w.begin(run, &players).unwrap();
     fails_with(w.begin(run, &players), "NotStarting");
+}
+
+#[test]
+fn only_the_oracle_begins_a_run() {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let run = w.create(&host, RoomSize::Solo, PURSE).unwrap();
+    w.start(run, &host).unwrap();
+    let player = player_address(&run, &host.pubkey());
+    w.delegate(run, player).unwrap();
+
+    // Whoever could send the answer themselves could pick the lairs and the prices.
+    let forger = Keypair::new();
+    let begin = instruction(
+        accounts::BeginRun {
+            vrf_program_identity: forger.pubkey(),
+            run,
+            monsters: monsters_address(&run),
+        },
+        ix::BeginRun {
+            randomness: [0; 32],
+        },
+    );
+    fails_with(w.send_to(Ephemeral, begin, &[&forger]), "ConstraintAddress");
+    assert_eq!(w.read::<Run>(Ephemeral, &run).phase, Phase::Starting);
+
+    w.begin(run, &[player]).unwrap();
+    assert_eq!(w.read::<Run>(Ephemeral, &run).phase, Phase::Running);
+}
+
+#[test]
+fn the_first_answer_begins_the_run_and_the_others_change_nothing() {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let run = w.create(&host, RoomSize::Solo, PURSE).unwrap();
+    w.start(run, &host).unwrap();
+    let player = player_address(&run, &host.pubkey());
+    w.delegate(run, player).unwrap();
+
+    // Two pages ask in the same moment.
+    w.ready_run(run, &[player]).unwrap();
+    w.ready_run(run, &[player]).unwrap();
+    w.svm.set_vrf_randomness(Some([1; 32]));
+    let first = w.svm.warp_to_slot(w.slot() + 1);
+    assert_eq!(first.len(), 2);
+    let began: Run = w.read(Ephemeral, &run);
+    let woke = w.monsters(run);
+    assert_eq!(began.ends_at_slot, w.slot() + began.room.run_slots());
+
+    // And one more, late, with another answer.
+    w.svm.set_vrf_randomness(Some([2; 32]));
+    w.wait_slots(50);
+    fails_with(w.ready_run(run, &[player]), "NotStarting");
+    assert!(first.iter().all(|answer| answer.is_ok()));
+    assert_eq!(
+        w.read::<Run>(Ephemeral, &run).ends_at_slot,
+        began.ends_at_slot
+    );
+    assert_eq!(
+        w.monsters(run).list.map(|m| (m.x, m.y)),
+        woke.list.map(|m| (m.x, m.y))
+    );
 }
 
 #[test]

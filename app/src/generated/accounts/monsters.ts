@@ -31,6 +31,8 @@ import {
   getU16Encoder,
   getU32Decoder,
   getU32Encoder,
+  getU64Decoder,
+  getU64Encoder,
   getU8Decoder,
   getU8Encoder,
   transformEncoder,
@@ -55,12 +57,16 @@ import {
 import {
   getCollectorDecoder,
   getCollectorEncoder,
+  getDiceDecoder,
+  getDiceEncoder,
   getMarketDecoder,
   getMarketEncoder,
   getMonsterDecoder,
   getMonsterEncoder,
   type Collector,
   type CollectorArgs,
+  type Dice,
+  type DiceArgs,
   type Market,
   type MarketArgs,
   type Monster,
@@ -101,6 +107,13 @@ export type Monsters = {
   slainBy: Array<Option<number>>;
   /** The Merchant's price for dust lives here too: see `Market`. */
   market: Market;
+  /** The dust the monsters of this run have still to leave, at par. */
+  dustLeft: bigint;
+  /**
+   * Picks where the dead wake, and goes into what a kill leaves. The
+   * oracle starts it afresh with every mark of the tide.
+   */
+  dice: Dice;
   bump: number;
 };
 
@@ -129,6 +142,13 @@ export type MonstersArgs = {
   slainBy: Array<OptionOrNullable<number>>;
   /** The Merchant's price for dust lives here too: see `Market`. */
   market: MarketArgs;
+  /** The dust the monsters of this run have still to leave, at par. */
+  dustLeft: number | bigint;
+  /**
+   * Picks where the dead wake, and goes into what a kill leaves. The
+   * oracle starts it afresh with every mark of the tide.
+   */
+  dice: DiceArgs;
   bump: number;
 };
 
@@ -139,13 +159,15 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["run", getAddressEncoder()],
       ["ticks", getU32Encoder()],
-      ["list", getArrayEncoder(getMonsterEncoder(), { size: 32 })],
+      ["list", getArrayEncoder(getMonsterEncoder(), { size: 40 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["usurer", getCollectorEncoder()],
       ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
       ["market", getMarketEncoder()],
+      ["dustLeft", getU64Encoder()],
+      ["dice", getDiceEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MONSTERS_DISCRIMINATOR }),
@@ -158,13 +180,15 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["run", getAddressDecoder()],
     ["ticks", getU32Decoder()],
-    ["list", getArrayDecoder(getMonsterDecoder(), { size: 32 })],
+    ["list", getArrayDecoder(getMonsterDecoder(), { size: 40 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["usurer", getCollectorDecoder()],
     ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
     ["market", getMarketDecoder()],
+    ["dustLeft", getU64Decoder()],
+    ["dice", getDiceDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }

@@ -25,6 +25,13 @@ export function seatsOf(room: RoomSize): number {
   return { [RoomSize.Solo]: 1, [RoomSize.Duel]: 2, [RoomSize.Squad]: 4, [RoomSize.Full]: 8 }[room];
 }
 
+/** How many slimes a room starts with, as the program has it for its maps. */
+export function packOf(room: RoomSize): number {
+  return { [RoomSize.Solo]: 7, [RoomSize.Duel]: 7, [RoomSize.Squad]: 17, [RoomSize.Full]: 24 }[
+    room
+  ];
+}
+
 /** The wallets that sit in a room, in seat order. */
 export const seated = (run: Run) => run.seats.filter((wallet) => wallet !== EMPTY_SEAT);
 

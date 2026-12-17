@@ -6,9 +6,11 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./askTide";
 export * from "./attack";
 export * from "./beginRun";
 export * from "./borrow";
+export * from "./brewPotion";
 export * from "./claimHeller";
 export * from "./closePlayer";
 export * from "./createRun";
@@ -19,9 +21,11 @@ export * from "./leaveRun";
 export * from "./movePlayer";
 export * from "./openBank";
 export * from "./processUndelegation";
+export * from "./readyRun";
 export * from "./sellDust";
 export * from "./settlePlayer";
 export * from "./settleRun";
 export * from "./startRun";
 export * from "./throwCoins";
 export * from "./tickRun";
+export * from "./turnTide";

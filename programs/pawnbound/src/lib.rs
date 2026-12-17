@@ -1,26 +1,33 @@
 //! HELLER is a token with a fixed supply. `open_bank` ties the game to its
 //! mint once; `claim_heller` is the faucet for a wallet without a purse.
 //!
-//! A run starts as a lobby on Solana (`create_run`, `join_run`, `leave_lobby`),
-//! where every player puts the room's purse into the run's escrow.
-//! `start_run` and `delegate_player` move it to a MagicBlock rollup, where
-//! `begin_run` starts the clock and the game is played: players send
-//! `move_player` and `attack`, `tick_run` moves the monsters, `borrow` takes
-//! a loan from the Usurer that makes kills pay more, `sell_dust` turns what
-//! the monsters left into HELLER at the Merchant's price of the moment,
-//! `throw_coins` holds the Usurer off for a moment when he comes for a debt,
-//! and `leave_run` pays the toll at the gate. Whoever is still inside when time is up loses what
-//! a fallen hero loses. When it is over, `settle_run` and `settle_player`
-//! send everything back to Solana, where `close_player` pays each player out
-//! of the escrow and cleans up.
+//! A run starts as a lobby on Solana (`create_run`, `join_run`,
+//! `leave_lobby`), where every player puts the room's purse into the run's
+//! escrow. `start_run` and `delegate_player` move it to a MagicBlock rollup.
+//! There `ready_run` asks MagicBlock's oracle for a draw, and its answer,
+//! `begin_run`, wakes the slimes where the draw says and starts the clock.
+//! Then the game is played: players send `move_player` and `attack`,
+//! `tick_run` moves the monsters and wakes the dead ones again, sooner the
+//! more the room owes, `brew_potion` turns the fragments they leave into
+//! health, haste or strength, `borrow` takes a loan from the Usurer that
+//! makes kills pay more, `sell_dust` turns what the monsters left into HELLER
+//! at the Merchant's price of the moment, which heads wherever the oracle's
+//! answers to `ask_tide` send it, `throw_coins` holds the Usurer off for a
+//! moment when he comes for a debt, and `leave_run` pays the toll at the gate.
+//! Whoever is still inside when time is up loses what a fallen hero loses.
+//! When it is over, `settle_run` and `settle_player` send everything back to
+//! Solana, where `close_player` pays each player out of the escrow and cleans
+//! up.
 
 pub mod constants;
+pub mod dice;
 pub mod error;
 pub mod heller;
 pub mod instructions;
 pub mod map;
 pub mod market;
 pub mod monsters;
+pub mod oracle;
 pub mod state;
 
 use anchor_lang::prelude::*;
@@ -84,10 +91,16 @@ pub mod pawnbound {
         instructions::delegate_player::handle_delegate_player(ctx)
     }
 
-    /// Puts players and monsters on their spawns and starts the clock. Runs
-    /// on the rollup, like everything below.
-    pub fn begin_run<'info>(ctx: Context<'info, BeginRun<'info>>) -> Result<()> {
-        instructions::begin_run::handle_begin_run(ctx)
+    /// Puts the players on their spawns and asks the oracle for the draw the
+    /// run begins with. Runs on the rollup, like everything below.
+    pub fn ready_run<'info>(ctx: Context<'info, ReadyRun<'info>>) -> Result<()> {
+        instructions::ready_run::handle_ready_run(ctx)
+    }
+
+    /// The oracle's answer: wakes the slimes, sets the first prices and
+    /// starts the clock.
+    pub fn begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<()> {
+        instructions::begin_run::handle_begin_run(ctx, randomness)
     }
 
     /// Walks one tile. `number` goes up with every step or swing the client
@@ -116,6 +129,14 @@ pub mod pawnbound {
         instructions::sell_dust::handle_sell_dust(ctx, min_heller)
     }
 
+    /// Brews a potion from the fragments monsters leave, and drinks it.
+    pub fn brew_potion<'info>(
+        ctx: Context<'info, BrewPotion<'info>>,
+        potion: Potion,
+    ) -> Result<()> {
+        instructions::brew_potion::handle_brew_potion(ctx, potion)
+    }
+
     /// Throws coins in the way of the Usurer, who is after this hero.
     pub fn throw_coins(ctx: Context<ThrowCoins>) -> Result<()> {
         instructions::throw_coins::handle_throw_coins(ctx)
@@ -124,6 +145,16 @@ pub mod pawnbound {
     /// Leaves through the gate once it is open, for the toll and the debt.
     pub fn leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
         instructions::leave_run::handle_leave_run(ctx, min_home)
+    }
+
+    /// Asks the oracle where the price of dust heads after its next mark.
+    pub fn ask_tide(ctx: Context<AskTide>) -> Result<()> {
+        instructions::ask_tide::handle_ask_tide(ctx)
+    }
+
+    /// The oracle's answer: the next mark of the tide.
+    pub fn turn_tide(ctx: Context<TurnTide>, randomness: [u8; 32]) -> Result<()> {
+        instructions::turn_tide::handle_turn_tide(ctx, randomness)
     }
 
     /// Lets the monsters act for the time that has passed.

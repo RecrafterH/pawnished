@@ -1,6 +1,6 @@
 import { isSome } from "@solana/kit";
 import Phaser from "phaser";
-import { Direction, type Monster, type PlayerState } from "../generated";
+import { Direction, Kind, type Monster, type PlayerState } from "../generated";
 import { TILE } from "./dungeon";
 import { SEAT_COLOURS } from "./seats";
 
@@ -24,9 +24,25 @@ const ATTACK_CLIPS: Record<string, Clip> = {
   pounce: { from: 2, to: 7, ms: 70 },
 };
 
+/** A monster rising out of the floor: one row, ending on the first frame of its idle clip. */
+const RISE = { frames: 6, ms: 80 };
+
 const HERO = "knight";
 const SLIME = "gilded_slime";
-const SLIME_ATTACK = "gilded_slime_attack";
+const HOARDER = "hoarder";
+/**
+ * What shows on a hero while a potion works, on the hero's own cell and
+ * under their feet: streaks behind them under haste, a row per facing, and
+ * a ring around them under strength.
+ */
+const HASTE = { sheet: "haste_trail", frames: 4, ms: 80 };
+const STRENGTH = { sheet: "strength_aura", frames: 4, ms: 120 };
+
+/** Each monster's sheet, and the file it rises out of the floor in. */
+const MONSTERS = [
+  { sheet: SLIME, rise: "fx/slime_rise_48.png" },
+  { sheet: HOARDER, rise: "fx/hoarder_rise_48.png" },
+];
 
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   const sheet = (key: string, size: number) =>
@@ -35,8 +51,20 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
       frameHeight: size,
     });
   sheet(HERO, CELL.size);
-  sheet(SLIME, CELL.size);
-  sheet(SLIME_ATTACK, ATTACK_CELL.size);
+  for (const monster of MONSTERS) {
+    sheet(monster.sheet, CELL.size);
+    sheet(`${monster.sheet}_attack`, ATTACK_CELL.size);
+    loader.spritesheet(`${monster.sheet}_rise`, `assets/${monster.rise}`, {
+      frameWidth: CELL.size,
+      frameHeight: CELL.size,
+    });
+  }
+  for (const mark of [HASTE, STRENGTH]) {
+    loader.spritesheet(mark.sheet, `assets/fx/${mark.sheet}_48.png`, {
+      frameWidth: CELL.size,
+      frameHeight: CELL.size,
+    });
+  }
   loader.image("shadow", "assets/fx/shadow.png");
 }
 
@@ -57,8 +85,32 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     }
   };
   add(HERO, CLIPS, COLUMNS);
-  add(SLIME, CLIPS, COLUMNS);
-  add(SLIME_ATTACK, ATTACK_CLIPS, ATTACK_CELL.columns, SLIME);
+  ROWS.forEach((facing, row) =>
+    anims.create({
+      key: `${HASTE.sheet}.${facing}`,
+      frames: anims.generateFrameNumbers(HASTE.sheet, {
+        start: row * HASTE.frames,
+        end: (row + 1) * HASTE.frames - 1,
+      }),
+      duration: HASTE.frames * HASTE.ms,
+      repeat: -1,
+    }),
+  );
+  anims.create({
+    key: STRENGTH.sheet,
+    frames: anims.generateFrameNumbers(STRENGTH.sheet),
+    duration: STRENGTH.frames * STRENGTH.ms,
+    repeat: -1,
+  });
+  for (const { sheet } of MONSTERS) {
+    add(sheet, CLIPS, COLUMNS);
+    add(`${sheet}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
+    anims.create({
+      key: `${sheet}.rise`,
+      frames: anims.generateFrameNumbers(`${sheet}_rise`),
+      duration: RISE.frames * RISE.ms,
+    });
+  }
 }
 
 /** Where on a sheet's frame the feet are, as a share of the frame. */
@@ -91,7 +143,7 @@ class Actor {
 
   constructor(
     protected readonly scene: Phaser.Scene,
-    private readonly sheet: string,
+    protected sheet: string,
     x: number,
     y: number,
   ) {
@@ -148,10 +200,23 @@ class Actor {
     this.loop(this.moving ? "walk" : "idle");
   }
 
-  /** A short red blink for a hit taken. */
-  protected wince(): void {
-    this.sprite.setTint(0xff5c5c);
-    this.scene.time.delayedCall(120, () => this.sprite.active && this.sprite.clearTint());
+  /** A short blink in a colour: red for a hit taken. */
+  protected blink(colour = 0xff5c5c, ms = 120): void {
+    this.sprite.setTint(colour);
+    this.scene.time.delayedCall(ms, () => this.sprite.active && this.sprite.clearTint());
+  }
+
+  /** Puts a figure that was hidden on a tile: it rises out of the floor there. */
+  protected rise(x: number, y: number): void {
+    const at = footing(x, y);
+    this.tile = { x, y };
+    this.scene.tweens.killTweensOf(this.sprite);
+    this.sprite.setPosition(at.x, at.y).setVisible(true);
+    this.shadow.setVisible(true);
+    this.settle();
+    this.busy = true;
+    this.after = () => this.rest();
+    this.sprite.play(`${this.sheet}.rise`);
   }
 
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
@@ -181,6 +246,8 @@ class Actor {
 /** The player's own hero. */
 export class HeroActor extends Actor {
   private fallen = false;
+  private trail?: Phaser.GameObjects.Sprite;
+  private aura?: Phaser.GameObjects.Sprite;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, HERO, x, y);
@@ -198,8 +265,42 @@ export class HeroActor extends Actor {
   }
 
   hurt(): void {
-    this.wince();
+    this.blink();
     this.act("hit");
+  }
+
+  /** A long rose blink for health that came back. */
+  mend(): void {
+    this.blink(0xffb3c7, 350);
+  }
+
+  /** Shows which potions work on the hero right now, for everyone to see. */
+  under(hasted: boolean, strong: boolean): void {
+    this.trail = this.mark(this.trail, hasted, HASTE.sheet, `${HASTE.sheet}.${this.facing}`);
+    this.aura = this.mark(this.aura, strong, STRENGTH.sheet, STRENGTH.sheet);
+  }
+
+  /** Keeps one of the marks under the hero's feet, or takes it away. */
+  private mark(
+    mark: Phaser.GameObjects.Sprite | undefined,
+    shown: boolean,
+    sheet: string,
+    clip: string,
+  ): Phaser.GameObjects.Sprite | undefined {
+    if (!shown || !this.sprite.visible) {
+      mark?.destroy();
+      return undefined;
+    }
+    mark ??= this.scene.add
+      .sprite(0, 0, sheet)
+      .setOrigin(CELL.feet.x / CELL.size, CELL.feet.y / CELL.size);
+    mark.play(clip, true);
+    return mark.setPosition(this.sprite.x, this.sprite.y).setDepth(this.sprite.y - 0.5);
+  }
+
+  destroy(): void {
+    this.under(false, false);
+    super.destroy();
   }
 
   fall(): void {
@@ -253,7 +354,7 @@ export class RivalActor extends HeroActor {
 }
 
 /** What a slime did since the last look, for the scene to put a sound or an effect to. */
-export type SlimeEvent = "windup" | "hit" | "death";
+export type SlimeEvent = "windup" | "hit" | "death" | "woke";
 
 /** A Gilded Slime, drawn from what the chain says about it. */
 export class SlimeActor extends Actor {
@@ -261,14 +362,22 @@ export class SlimeActor extends Actor {
   private aiming = false;
 
   constructor(scene: Phaser.Scene, monster: Monster) {
-    super(scene, SLIME, monster.x, monster.y);
+    super(scene, monster.kind === Kind.Hoarder ? HOARDER : SLIME, monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
   }
 
   /** Brings the picture in line with the monster and says what happened to it. */
   update(monster: Monster, ms: number): SlimeEvent | undefined {
-    if (this.health === 0) return undefined;
+    if (this.health === 0) {
+      if (monster.health === 0) return undefined;
+      // Awake again, somewhere else.
+      this.health = monster.health;
+      this.aiming = false;
+      this.sheet = monster.kind === Kind.Hoarder ? HOARDER : SLIME;
+      this.rise(monster.x, monster.y);
+      return "woke";
+    }
     const from = { x: this.sprite.x, y: this.sprite.y };
     const wasAiming = this.aiming;
     const struck = monster.health < this.health;
@@ -283,7 +392,7 @@ export class SlimeActor extends Actor {
     let event: SlimeEvent | undefined;
     if (struck) {
       // Knocked back: it slides away still facing the hero.
-      this.wince();
+      this.blink();
       this.act("hit");
       event = "hit";
     } else if (moved) {

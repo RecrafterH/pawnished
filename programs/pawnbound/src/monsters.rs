@@ -1,6 +1,7 @@
 //! The monsters of a run and what they do to its players: Gilded Slimes,
-//! which hop after the nearest player and pounce, and the Usurer, who comes
-//! for whoever's debt has crossed the red line.
+//! which hop after the nearest player and pounce and wake again after they
+//! die, the Hoarder, a fat one that shows up once a minute, and the Usurer,
+//! who comes for whoever's debt has crossed the red line.
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -8,20 +9,38 @@ use anchor_lang::prelude::*;
 
 use crate::{
     constants::*,
+    dice::Dice,
     error::PawnError,
     map::Map,
     market::Market,
-    state::{Direction, PlayerState, Run},
+    state::{Direction, PlayerState, Potion, Run},
 };
+
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum Kind {
+    #[default]
+    Slime,
+    Hoarder,
+}
+
+/// What a swing did to a monster.
+pub struct Blow {
+    pub killed: bool,
+    /// The fragment it left behind, by what its colour brews.
+    pub fragment: Option<Potion>,
+}
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
 pub struct Monster {
+    pub kind: Kind,
     pub x: u8,
     pub y: u8,
     /// Hits it can still take. Zero means dead, or a slot never used.
     pub health: u8,
     /// Ticks until its wind-up is over, or until it has rested after a
-    /// pounce or shaken off a hit.
+    /// pounce or shaken off a hit. For a dead one, until it wakes again.
     pub wait: u8,
     /// Set while it winds up: the direction it will pounce in.
     pub aim: Option<Direction>,
@@ -64,6 +83,11 @@ pub struct Monsters {
     pub slain_by: [Option<u8>; MAX_SEATS],
     /// The Merchant's price for dust lives here too: see `Market`.
     pub market: Market,
+    /// The dust the monsters of this run have still to leave, at par.
+    pub dust_left: u64,
+    /// Picks where the dead wake, and goes into what a kill leaves. The
+    /// oracle starts it afresh with every mark of the tide.
+    pub dice: Dice,
     pub bump: u8,
 }
 
@@ -71,9 +95,12 @@ pub struct Monsters {
 type Players<'a, 'info> = &'a [Account<'info, PlayerState>];
 
 impl Monsters {
-    /// Puts a slime on every slime spawn of the map.
-    pub fn place(&mut self, map: &Map) {
-        for (monster, &(x, y)) in self.list.iter_mut().zip(map.slimes()) {
+    /// Wakes the slimes of the map, each in a lair of its own that the dice
+    /// pick.
+    pub fn place(&mut self, map: &Map, dice: &mut Dice) {
+        let mut lairs = map.lairs().to_vec();
+        for monster in &mut self.list[..map.slimes()] {
+            let (x, y) = lairs.swap_remove(dice.below(lairs.len() as u64) as usize);
             *monster = Monster {
                 x,
                 y,
@@ -116,6 +143,7 @@ impl Monsters {
         let map = Map::of(run.room);
         let until = due.min(self.ticks + MAX_TICKS_PER_CALL);
         while self.ticks < until {
+            self.wake(run, map, players);
             if self.ticks >= CALM_TICKS {
                 for i in 0..MAX_MONSTERS {
                     self.act(map, players, i);
@@ -316,11 +344,23 @@ impl Monsters {
     /// A player's hit on monster `i`, struck in `direction`. A slime that
     /// lives is thrown one tile back and loses its wind-up. Returns whether
     /// it died.
-    pub fn hit(&mut self, map: &Map, players: Players, i: usize, direction: Direction) -> bool {
+    pub fn hit(
+        &mut self,
+        map: &Map,
+        players: Players,
+        i: usize,
+        direction: Direction,
+        power: u8,
+        dice: &mut Dice,
+    ) -> Blow {
         let mut slime = self.list[i];
-        slime.health -= 1;
-        if slime.health > 0 {
-            slime.aim = None;
+        let before = slime.health;
+        slime.health = before.saturating_sub(power);
+        let killed = slime.health == 0;
+        slime.aim = None;
+        if killed {
+            slime.wait = RESPAWN_TICKS;
+        } else {
             slime.wait = slime.wait.max(SLIME_WINDUP_TICKS);
             let (x, y) = direction.from(slime.x, slime.y);
             if self.is_free(map, players, x, y) {
@@ -328,7 +368,127 @@ impl Monsters {
             }
         }
         self.list[i] = slime;
-        slime.health == 0
+        // A Hoarder spills one whenever a third of its health is gone.
+        let thirds = |health: u8| (HOARDER_HEALTH - health) / (HOARDER_HEALTH / 3);
+        let spills = match slime.kind {
+            Kind::Slime => killed && dice.below(FRAGMENT_ONE_IN) == 0,
+            Kind::Hoarder => thirds(slime.health) > thirds(before),
+        };
+        let fragment = spills.then(|| Potion::ALL[dice.below(3) as usize]);
+        Blow { killed, fragment }
+    }
+
+    /// The dust a kill leaves a player who has borrowed this much: their
+    /// share of what the run's monsters have still to give. The first kill
+    /// of a run pays `Run::slime_drop` in full, and every one after it a
+    /// little less.
+    pub fn leave_dust(&mut self, run: &Run, borrowed: u64) -> u64 {
+        let dust = run.slime_drop(borrowed) * self.dust_left / run.dust_budget();
+        self.dust_left -= dust;
+        dust
+    }
+
+    /// How much faster than at the start the dead come back, in percent:
+    /// faster the more the heroes still inside owe, and twice as fast once
+    /// the gate is open.
+    pub fn stir(&self, run: &Run, players: Players) -> u64 {
+        let owed: u64 = players
+            .iter()
+            .filter(|p| !self.is_out(p))
+            .map(|p| p.borrowed)
+            .sum();
+        let most = players.len() as u64 * run.loan_limit();
+        let patience = if self.ticks >= run.gate_tick() {
+            100
+        } else {
+            0
+        };
+        owed * DEBT_STIR_PERCENT / most + patience
+    }
+
+    /// Wakes what is due at this tick: dead slimes whose rest is over, the
+    /// extra ones of the surge once the gate is open, and now and then the
+    /// Hoarder, who has the last place in the list to himself.
+    fn wake(&mut self, run: &Run, map: &Map, players: Players) {
+        let open = self.ticks >= run.gate_tick();
+        let pack = match open {
+            true => (map.slimes() * (100 + SURGE_PERCENT) / 100).min(MAX_MONSTERS - 1),
+            false => map.slimes(),
+        };
+        // A tick takes one off the rest of the dead, and the stir takes its
+        // share on top, spread evenly over the ticks.
+        let stir = self.stir(run, players);
+        let ticks = self.ticks as u64;
+        let rest = 1 + (ticks + 1) * stir / 100 - ticks * stir / 100;
+
+        // Worked out only if something wakes, which is rare.
+        let mut lairs: Option<Vec<(u8, u8)>> = None;
+        for i in 0..pack {
+            let slime = &mut self.list[i];
+            if slime.health > 0 {
+                continue;
+            }
+            slime.wait = slime.wait.saturating_sub(rest as u8);
+            if slime.wait == 0 {
+                let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+                self.rouse(i, Kind::Slime, free, |_| true);
+            }
+        }
+
+        let his = MAX_MONSTERS - 1;
+        let due = self.ticks > 0 && self.ticks.is_multiple_of(HOARDER_TICKS);
+        if due && !open && self.list[his].health == 0 {
+            let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+            let seats = run.room.seats();
+            self.rouse(his, Kind::Hoarder, free, |(x, y)| {
+                (0..seats).all(|seat| {
+                    let (sx, sy) = map.spawn(seat);
+                    x.abs_diff(sx) + y.abs_diff(sy) >= HOARDER_DISTANCE
+                })
+            });
+        }
+    }
+
+    /// The lairs something may wake in now: empty, with no hero near enough
+    /// to see it happen, and away from the gate.
+    fn free_lairs(&self, map: &Map, players: Players) -> Vec<(u8, u8)> {
+        let far = |x: u8, y: u8| {
+            players
+                .iter()
+                .all(|p| self.is_out(p) || x.abs_diff(p.x) + y.abs_diff(p.y) >= WAKE_DISTANCE)
+        };
+        let lairs = map.lairs().iter().copied();
+        lairs
+            .filter(|&(x, y)| {
+                map.from_gate(x, y) >= WAKE_DISTANCE && self.at(x, y).is_none() && far(x, y)
+            })
+            .collect()
+    }
+
+    /// Wakes a monster in one of the free lairs that will do. If none will,
+    /// it stays down and tries again at the next tick.
+    fn rouse(
+        &mut self,
+        i: usize,
+        kind: Kind,
+        free: &mut Vec<(u8, u8)>,
+        will_do: impl Fn((u8, u8)) -> bool,
+    ) {
+        let fitting: Vec<usize> = (0..free.len()).filter(|&at| will_do(free[at])).collect();
+        if fitting.is_empty() {
+            return;
+        }
+        let (x, y) = free.swap_remove(fitting[self.dice.below(fitting.len() as u64) as usize]);
+        self.list[i] = Monster {
+            kind,
+            x,
+            y,
+            health: match kind {
+                Kind::Slime => SLIME_HEALTH,
+                Kind::Hoarder => HOARDER_HEALTH,
+            },
+            ..Default::default()
+        };
     }
 }
 

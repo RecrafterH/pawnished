@@ -8,15 +8,23 @@
 
 import type { ReadonlyUint8Array } from "@solana/kit";
 
+export const ALCHEMIST_BREW_FRAGMENTS: number = 2;
+
+export const ALCHEMIST_MAX_POTIONS: number = 3;
+
 export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
+
+export const BREW_FRAGMENTS: number = 3;
 
 export const CALL_IN_PERCENT: bigint = 30n;
 
 export const CALM_TICKS: number = 12;
 
 export const DEATH_BURN_PERCENT: bigint = 10n;
+
+export const DEBT_STIR_PERCENT: bigint = 50n;
 
 export const EARLY_SLOTS: bigint = 10n;
 
@@ -28,11 +36,29 @@ export const FAUCET_HELLER: bigint = 50000000n;
 
 export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99, 101, 116]);
 
+export const FRAGMENT_ONE_IN: bigint = 2n;
+
 export const GATE_SALE_PERCENT: bigint = 80n;
+
+export const HASTE_SLOTS: bigint = 600n;
+
+export const HASTE_STEP_SLOTS: bigint = 15n;
+
+export const HEART_HEAL: number = 5;
+
+export const HEART_ONE_IN: bigint = 5n;
+
+export const HEART_SLOTS: bigint = 2500n;
 
 export const H_E_L_L_E_R: bigint = 1000000n;
 
 export const HELLER_DECIMALS: number = 6;
+
+export const HOARDER_DISTANCE: number = 8;
+
+export const HOARDER_HEALTH: number = 9;
+
+export const HOARDER_TICKS: number = 240;
 
 export const INTEREST_BPS_PER_SECOND: bigint = 20n;
 
@@ -52,6 +78,8 @@ export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
+export const MAX_POTIONS: number = 2;
+
 export const MAX_PRESSURE_BPS: bigint = 4000n;
 
 export const MAX_THROWS: number = 3;
@@ -70,11 +98,15 @@ export const PLAYER_HIT: number = 7;
 
 export const PLAYER_SEED: ReadonlyUint8Array = new Uint8Array([112, 108, 97, 121, 101, 114]);
 
+export const POTION_HEAL: number = 20;
+
 export const PRESSURE_EASE_BPS: bigint = 12n;
 
 export const PRICE_CEILING_BPS: bigint = 12500n;
 
 export const PRICE_FLOOR_BPS: bigint = 6000n;
+
+export const RESPAWN_TICKS: number = 80;
 
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
 
@@ -104,6 +136,8 @@ export const START_SECONDS: bigint = 60n;
 
 export const STEP_SLOTS: bigint = 20n;
 
+export const STRENGTH_SLOTS: bigint = 1000n;
+
 export const THROW_HOLD_TICKS: number = 4;
 
 export const THROW_PERCENT: bigint = 5n;
@@ -123,3 +157,5 @@ export const USURER_STEP_TICKS: number = 2;
 export const USURER_WARNING_TICKS: number = 8;
 
 export const VAULT_SEED: ReadonlyUint8Array = new Uint8Array([118, 97, 117, 108, 116]);
+
+export const WAKE_DISTANCE: number = 6;

@@ -7,8 +7,15 @@ import {
   LIQUIDATION_PERCENT,
   LOBBY_SECONDS,
   PLAYER_HEALTH,
+  Potion,
   RoomSize,
 } from "./generated";
+
+/** Set once the player has walked out of a run. Brewing is kept from them until then. */
+const ESCAPED_KEY = "pawnbound.escaped";
+
+/** How long news of the dungeon stays on screen, in seconds. */
+const NEWS_SECONDS = 8;
 
 /** Health comes in tenths of a heart. */
 const HEARTS = PLAYER_HEALTH / 10;
@@ -117,6 +124,34 @@ function merchant(session: Session): string {
   return `Dust is at ${percent(session.price())}. ${trend} I pay ${running(paid)} HELLER for yours.`;
 }
 
+/** Where something is from the hero, as on a compass. */
+function compass(dx: number, dy: number): string {
+  const [far, wide] = [Math.abs(dy) > 2 * Math.abs(dx), Math.abs(dx) > 2 * Math.abs(dy)];
+  const [north, east] = [dy < 0 ? "north" : "south", dx > 0 ? "east" : "west"];
+  return far ? north : wide ? east : `${north}-${east}`;
+}
+
+/** The potions, with the key that brews each and the picture of its fragments. */
+const POTIONS = [
+  { potion: Potion.Healing, key: "f", name: "healing", icon: "icon_fragment_heal_14" },
+  { potion: Potion.Haste, key: "g", name: "haste", icon: "icon_fragment_haste_14" },
+  { potion: Potion.Strength, key: "h", name: "strength", icon: "icon_fragment_strength_14" },
+] as const;
+
+/**
+ * What a fragment's chip says: how long its potion still works, the key
+ * that brews it, or how many of what it takes are in the bag. Nothing if
+ * there is nothing to say.
+ */
+function chipText(session: Session, potion: Potion, key: string): string {
+  const bag = session.fragments();
+  if (!bag) return "";
+  const left = potion === Potion.Healing ? 0 : session.worksFor(potion);
+  if (left > 0) return `${Math.ceil(left)}s`;
+  if (session.canBrew(potion)) return key.toUpperCase();
+  return bag.potionsLeft > 0 && bag.held[potion] > 0 ? `${bag.held[potion]}/${bag.takes}` : "";
+}
+
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
 /**
@@ -223,12 +258,32 @@ export function showHud(session: Session, onEnter: () => void): void {
     element("trade-line"),
     element<HTMLButtonElement>("sell"),
   ];
-  const [dust, price] = [element("dust"), element("price")];
-  const way = element("way");
+  const [dust, price, drop] = [element("dust"), element("price"), element("drop")];
+  const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
+  const [brew, omen] = [element("brew"), element("omen")];
+  let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
+  /** When the Hoarder that is about was first seen, on the page's clock. */
+  let hoarderSince: number | undefined;
   let offered = "";
-  const heart = element<HTMLTemplateElement>("heart").content;
-  for (let i = 0; i < HEARTS; i++) hearts.append(heart.cloneNode(true));
+  for (let i = 0; i < HEARTS; i++) hearts.append(document.createElement("i"));
   let shown = -1;
+  // A chip for each colour of fragment: its picture and what there is to say about it.
+  const chips = POTIONS.map(({ potion, key, name, icon }) => {
+    const [chip, picture, says] = [
+      document.createElement("span"),
+      new Image(),
+      document.createElement("span"),
+    ];
+    picture.src = `/assets/ui/${icon}.png`;
+    picture.alt = `${name} fragments`;
+    chip.title = `${key.toUpperCase()} brews ${name}`;
+    chip.append(picture, says);
+    brew.append(chip);
+    return { potion, key, chip, says };
+  });
+  const spent = document.createElement("span");
+  spent.textContent = "no more potions";
+  brew.append(spent);
 
   rooms.firstElementChild!.append(
     ...ROOMS.map(([room, name]) => {
@@ -259,12 +314,15 @@ export function showHud(session: Session, onEnter: () => void): void {
     setTimeout(() => (invite.textContent = "Copy invitation"), 1500);
   });
   // A loan is signed with its number key or a click. E pays the toll at the
-  // gate and sells the dust at the Merchant's. Q throws coins at the Usurer.
+  // gate and sells the dust at the Merchant's. Q throws coins at the Usurer
+  // and F, G and H brew the potions.
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (repeat) return;
     const offer = session.offers()[Number(key) - 1];
     if (offer) session.borrow(offer.amount);
     if (key.toLowerCase() === "q") session.throwCoins();
+    const brews = POTIONS.find((potion) => potion.key === key.toLowerCase());
+    if (brews && escaped) session.brew(brews.potion);
     if (key.toLowerCase() !== "e") return;
     session.walkOut();
     session.sell();
@@ -310,6 +368,24 @@ export function showHud(session: Session, onEnter: () => void): void {
     pay.hidden = (session.wayOut()?.home ?? -1n) < 0n;
   };
 
+  /**
+   * News of the dungeon, one thing at a time: a Hoarder that woke, the
+   * Usurer's patience running out, or else what the room owes him.
+   */
+  const news = (): string => {
+    const hoarder = session.hoarder();
+    hoarderSince = hoarder ? (hoarderSince ?? performance.now()) : undefined;
+    if (hoarder && performance.now() - hoarderSince! < NEWS_SECONDS * 1000) {
+      const where = compass(hoarder.x - session.hero.x, hoarder.y - session.hero.y);
+      return `A Hoarder woke to the ${where}.${escaped ? " It sheds fragments." : ""}`;
+    }
+    if (session.gateOpensIn() === 0) {
+      return session.gateOpenFor() < NEWS_SECONDS ? "His patience is gone. The dungeon wakes." : "";
+    }
+    const owed = session.roomOwes();
+    return owed > 0n ? `The room owes ${coins(owed)}. The dungeon stirs.` : "";
+  };
+
   /** A square for each of the others: dim once they have fallen, hollow once they are out. */
   const others = () => {
     const rivals = session.rivals().map((rival) => ({
@@ -339,11 +415,14 @@ export function showHud(session: Session, onEnter: () => void): void {
       status.hidden = session.stage === "playing" && !out;
       write(status, out ? watching(session) : session.note);
       others();
-      const left = Math.ceil(session.health() / 10);
-      if (left !== shown) {
-        shown = left;
-        hearts.ariaLabel = `Health ${left} of ${HEARTS} hearts`;
-        [...hearts.children].forEach((child, i) => child.classList.toggle("lost", i >= left));
+      // Health is shown to the half heart, rounded up: nobody alive sees none.
+      const halves = Math.ceil(session.health() / 5);
+      if (halves !== shown) {
+        shown = halves;
+        hearts.ariaLabel = `Health ${halves / 2} of ${HEARTS} hearts`;
+        [...hearts.children].forEach((heart, i) => {
+          heart.className = halves >= 2 * i + 2 ? "" : halves === 2 * i + 1 ? "half" : "lost";
+        });
       }
       // The clock stops where the run ended.
       if (session.stage === "playing") {
@@ -354,6 +433,20 @@ export function showHud(session: Session, onEnter: () => void): void {
       write(purse, coins(session.carried()));
       const fetches = session.bid();
       write(dust, fetches > 0n ? `dust ${running(fetches)}` : "no dust");
+      write(drop, `kill +${running(session.killPays())}`);
+      patience.style.width = `${Math.round(session.patience() * 100)}%`;
+      const brews = escaped && session.stage === "playing" && !out;
+      for (const { potion, key, chip: shownAs, says } of chips) {
+        const text = brews ? chipText(session, potion, key) : "";
+        shownAs.hidden = text === "";
+        write(says, text);
+        shownAs.classList.toggle("ready", brews && session.canBrew(potion));
+      }
+      spent.hidden = !brews || (session.fragments()?.potionsLeft ?? 1) > 0;
+      brew.hidden = spent.hidden && chips.every(({ chip }) => chip.hidden);
+      const word = session.stage === "playing" ? news() : "";
+      omen.hidden = word === "";
+      write(omen, word);
       const rising = session.rising();
       write(price, `${percent(session.price())} ${rising ? "▲" : "▼"}`);
       price.className = rising ? "rising" : "falling";
@@ -387,6 +480,10 @@ export function showHud(session: Session, onEnter: () => void): void {
     } else {
       pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
+      if (over && session.paid && !escaped) {
+        escaped = true;
+        localStorage.setItem(ESCAPED_KEY, "1");
+      }
       rooms.hidden = session.stage !== "idle" && !over;
       door.hidden = !waiting;
       start.hidden = !session.canStart();

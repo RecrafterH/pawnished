@@ -1,11 +1,11 @@
 //! The dungeon floors. Each one is a text file that the compiler reads and
-//! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is
-//! where a slime waits, `u` is the floor in front of a stall of the Usurer,
-//! `m` the floor in front of the Merchant's and `g` the floor in front of
-//! the gate.
+//! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is a
+//! lair where a slime may wait, `u` is the floor in front of a stall of the
+//! Usurer, `m` the floor in front of the Merchant's and `g` the floor in front
+//! of the gate.
 
 use crate::{
-    constants::{MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
+    constants::{MAX_LAIRS, MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
     state::RoomSize,
 };
 
@@ -15,16 +15,20 @@ pub struct Map {
     /// The text file itself, one line per row.
     tiles: &'static [u8],
     spawns: [(u8, u8); MAX_SEATS],
-    slimes: [(u8, u8); MAX_MONSTERS],
-    slime_count: usize,
+    lairs: [(u8, u8); MAX_LAIRS],
+    lair_count: usize,
+    /// How many slimes a run wakes. There are more lairs than that, so no
+    /// two runs need look the same.
+    slimes: usize,
     stalls: [(u8, u8); MAX_STALLS],
     stall_count: usize,
     merchant: (u8, u8),
+    gate: (u8, u8),
 }
 
-static DUEL: Map = Map::parse(include_bytes!("../maps/old_mint_duel.txt"), 2);
-static SQUAD: Map = Map::parse(include_bytes!("../maps/old_mint_squad.txt"), 4);
-static FULL: Map = Map::parse(include_bytes!("../maps/old_mint_full.txt"), 8);
+static DUEL: Map = Map::parse(include_bytes!("../maps/old_mint_duel.txt"), 2, 7);
+static SQUAD: Map = Map::parse(include_bytes!("../maps/old_mint_squad.txt"), 4, 17);
+static FULL: Map = Map::parse(include_bytes!("../maps/old_mint_full.txt"), 8, 24);
 
 impl Map {
     pub fn of(room: RoomSize) -> &'static Map {
@@ -49,8 +53,17 @@ impl Map {
         self.spawns[seat]
     }
 
-    pub fn slimes(&self) -> &[(u8, u8)] {
-        &self.slimes[..self.slime_count]
+    pub fn lairs(&self) -> &[(u8, u8)] {
+        &self.lairs[..self.lair_count]
+    }
+
+    pub fn slimes(&self) -> usize {
+        self.slimes
+    }
+
+    /// How far a tile is from the gate, in steps.
+    pub fn from_gate(&self, x: u8, y: u8) -> u8 {
+        x.abs_diff(self.gate.0) + y.abs_diff(self.gate.1)
     }
 
     /// Whether a tile is right in front of the gate.
@@ -77,7 +90,7 @@ impl Map {
     }
 
     /// Runs in the compiler only, so a broken map file fails the build.
-    const fn parse(tiles: &'static [u8], seats: usize) -> Map {
+    const fn parse(tiles: &'static [u8], seats: usize, slimes: usize) -> Map {
         let mut width = 0;
         while tiles[width] != b'\n' {
             width += 1;
@@ -88,12 +101,12 @@ impl Map {
 
         let mut spawns = [(0, 0); MAX_SEATS];
         let mut found = 0;
-        let mut slimes = [(0, 0); MAX_MONSTERS];
-        let mut slime_count = 0;
+        let mut lairs = [(0, 0); MAX_LAIRS];
+        let mut lair_count = 0;
         let mut stalls = [(0, 0); MAX_STALLS];
         let mut stall_count = 0;
         let mut merchant = (0, 0);
-        let mut gate = false;
+        let mut gate = (0, 0);
         let mut i = 0;
         while i < tiles.len() {
             let (x, y) = (i % (width + 1), i / (width + 1));
@@ -104,11 +117,11 @@ impl Map {
                 _ if edge => panic!("the edge must be wall"),
                 b'.' => {}
                 b's' => {
-                    assert!(slime_count < MAX_MONSTERS, "too many monsters");
-                    slimes[slime_count] = (x as u8, y as u8);
-                    slime_count += 1;
+                    assert!(lair_count < MAX_LAIRS, "too many lairs");
+                    lairs[lair_count] = (x as u8, y as u8);
+                    lair_count += 1;
                 }
-                b'g' => gate = true,
+                b'g' => gate = (x as u8, y as u8),
                 b'm' => {
                     assert!(merchant.0 == 0, "one merchant per map");
                     merchant = (x as u8, y as u8);
@@ -129,19 +142,23 @@ impl Map {
             i += 1;
         }
         assert!(found == seats, "a seat has no spawn");
-        assert!(gate, "there is no way to the gate");
+        assert!(gate.0 != 0, "there is no way to the gate");
         assert!(merchant.0 != 0, "there is no merchant");
+        assert!(slimes <= MAX_MONSTERS, "too many monsters");
+        assert!(slimes <= lair_count, "a slime has no lair");
 
         Map {
             width: width as u8,
             height: height as u8,
             tiles,
             spawns,
+            lairs,
+            lair_count,
             slimes,
-            slime_count,
             stalls,
             stall_count,
             merchant,
+            gate,
         }
     }
 }

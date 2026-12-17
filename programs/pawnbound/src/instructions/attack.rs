@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters, state::*};
 
-/// Swings at the next tile, at a slime or at another hero. The player
+/// Swings at the next tile, at a monster or at another hero. The player
 /// accounts follow in seat order and are only read: the monsters catch up
 /// with the clock first, so a hit always lands on the dungeon as it is now,
 /// and a hero's wounds are kept with the monsters, not in their own account.
@@ -32,10 +32,30 @@ pub fn handle_attack<'info>(
 
     let player = &mut ctx.accounts.player;
     player.spend(monsters, number, slot, ATTACK_SLOTS)?;
+    // Haste is for running: a swing ends it.
+    player.hasted_until_slot = 0;
     let (x, y) = direction.from(player.x, player.y);
     if let Some(slime) = monsters.at(x, y) {
-        if monsters.hit(map, &players, slime, direction) {
-            player.dust += run.slime_drop(player.borrowed);
+        let power = if slot < player.strong_until_slot {
+            2
+        } else {
+            1
+        };
+        let mut dice = monsters.dice.for_kill(slot, &player.wallet, number);
+        let blow = monsters.hit(map, &players, slime, direction, power, &mut dice);
+        if let Some(potion) = blow.fragment {
+            let held = &mut player.fragments[potion as usize];
+            *held = held.saturating_add(1);
+        }
+        if blow.killed {
+            player.dust += monsters.leave_dust(run, player.borrowed);
+            // Now and then a kill gives a hurt hero half a heart back.
+            let wounds = &mut monsters.damage[player.seat as usize];
+            let due = *wounds > 0 && slot >= player.next_heart_slot;
+            if due && dice.below(HEART_ONE_IN) == 0 {
+                *wounds = wounds.saturating_sub(HEART_HEAL);
+                player.next_heart_slot = slot + HEART_SLOTS;
+            }
         }
         return Ok(());
     }
