@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "start": "concurrently --kill-others --names payer,game \"pnpm payer\" \"pnpm dev\"",
+    "start": "concurrently --kill-others --names payer,crank,game \"pnpm payer\" \"pnpm crank\" \"pnpm dev\"",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "payer": "tsx server/payer.ts",
+    "crank": "tsx server/crank.ts",
     "smoke": "tsx scripts/smoke.ts",
     "generate": "node scripts/generate.mjs",
     "format": "prettier --write .",

@@ -86,7 +86,7 @@ import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
 import type { Heller } from "./heller";
-import { asLobby, openLobby, packOf, seated, seatsOf } from "./lobbies";
+import { asLobby, openLobby, packOf, runSlots, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -107,10 +107,12 @@ const MS_PER_SLOT = 1000 / Number(SLOTS_PER_SECOND);
 /** How long we give the rollup and Solana to show an account. */
 const PATIENCE_MS = 60_000;
 /**
- * Our slot clock can be a few slots ahead of the rollup's. A tick sent that
- * early would find nothing to do, so ticks go out this much after they fall due.
+ * The crank keeps the monsters moving and asks the oracle for the tide. A
+ * page steps in only for a tick that is still missing this long after it
+ * fell due, and for a mark nobody has asked for this many ticks into a wave.
  */
-const TICK_MARGIN_SLOTS = 3;
+const LATE_TICK_SLOTS = 30;
+const LATE_ASK_TICKS = 4;
 /** A room that nobody else came to in this long is given up, and nobody is sent to one that old. */
 const LOBBY_PATIENCE_SECONDS = 300;
 /** How long a player has to follow their room to the rollup before someone else sends them. */
@@ -133,13 +135,9 @@ const PRICE_SWING_PERCENT =
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * How long a run lasts, how far into it the gate opens and how long it is
- * from one call on the loans to the next, as the program has them.
+ * How far into a run the gate opens and how long it is from one call on the
+ * loans to the next, as the program has them.
  */
-function runSlots(room: RoomSize): number {
-  const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;
-  return seconds * Number(SLOTS_PER_SECOND);
-}
 function gateSlots(room: RoomSize): number {
   const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
   return (runSlots(room) * percent) / 100;
@@ -1120,8 +1118,8 @@ export class Session {
       void this.attempt(() => this.wrapUp());
       return;
     }
-    // Until a crank does it, each player's page keeps the monsters moving.
-    const sinceBegin = rollup.slot() - TICK_MARGIN_SLOTS - this.beganAt(run);
+    // Without the crank, each player's page keeps the monsters moving.
+    const sinceBegin = rollup.slot() - LATE_TICK_SLOTS - this.beganAt(run);
     const due = Math.floor(sinceBegin / Number(TICK_SLOTS));
     if (due > Math.max(this.ticksSent, monsters.ticks)) {
       this.ticksSent = due;
@@ -1133,7 +1131,7 @@ export class Session {
     const [wave, into] = [Math.floor(due / TIDE_TICKS), due % TIDE_TICKS];
     if (
       wave > Math.max(this.waveAsked, monsters.market.asked) &&
-      into >= (this.player?.seat ?? 0)
+      into >= LATE_ASK_TICKS + (this.player?.seat ?? 0)
     ) {
       this.waveAsked = wave;
       rollup.send(this.askTide()).catch(() => {});
@@ -1240,7 +1238,10 @@ export class Session {
           mint: this.heller.mint,
           walletHeller,
         }),
-      ]);
+      ]).catch(async (error) => {
+        // The crank closes for whoever takes too long. Then it is done all the same.
+        if ((await this.atHome(player)).exists) throw error;
+      });
       this.broughtHome = (await this.count()) - before;
     }
     this.forget();

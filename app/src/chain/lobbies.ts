@@ -1,6 +1,7 @@
 import {
   getBase58Decoder,
   parseBase64RpcAccount,
+  type Account,
   type Address,
   type Base58EncodedBytes,
   type MaybeEncodedAccount,
@@ -14,6 +15,7 @@ import {
   Phase,
   RoomSize,
   RUN_DISCRIMINATOR,
+  SLOTS_PER_SECOND,
   type Run,
 } from "../generated";
 
@@ -32,6 +34,12 @@ export function packOf(room: RoomSize): number {
   ];
 }
 
+/** How long a run in a room lasts, in rollup slots, as the program has it. */
+export function runSlots(room: RoomSize): number {
+  const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;
+  return seconds * Number(SLOTS_PER_SECOND);
+}
+
 /** The wallets that sit in a room, in seat order. */
 export const seated = (run: Run) => run.seats.filter((wallet) => wallet !== EMPTY_SEAT);
 
@@ -47,20 +55,11 @@ export function asLobby(account: MaybeEncodedAccount): Run | undefined {
 }
 
 /**
- * The lobby a player who wants a room of this size and purse should go to:
- * the one that has waited longest, among those opened after `since` (in
- * seconds, as Solana counts time) that still have a seat. None if a new
- * room has to be opened.
- *
- * Runs that are being played belong to the rollup, so the ones our program
- * still holds on Solana are only the lobbies and the few on their way out.
+ * The runs our program holds, as one node sees them. On Solana those are
+ * the lobbies and the runs on their way out: a run that is being played
+ * belongs to its rollup, which lists it in turn.
  */
-export async function openLobby(
-  rpc: Rpc<SolanaRpcApi>,
-  room: RoomSize,
-  purse: bigint,
-  since: number,
-): Promise<Address | undefined> {
+export async function runsHeld(rpc: Rpc<SolanaRpcApi>): Promise<Account<Run>[]> {
   const held = await rpc
     .getProgramAccounts(PAWNBOUND_PROGRAM_ADDRESS, {
       encoding: "base64",
@@ -77,8 +76,22 @@ export async function openLobby(
       ],
     })
     .send();
-  const open = held
-    .map(({ pubkey, account }) => decodeRun(parseBase64RpcAccount(pubkey, account)))
+  return held.map(({ pubkey, account }) => decodeRun(parseBase64RpcAccount(pubkey, account)));
+}
+
+/**
+ * The lobby a player who wants a room of this size and purse should go to:
+ * the one that has waited longest, among those opened after `since` (in
+ * seconds, as Solana counts time) that still have a seat. None if a new
+ * room has to be opened.
+ */
+export async function openLobby(
+  rpc: Rpc<SolanaRpcApi>,
+  room: RoomSize,
+  purse: bigint,
+  since: number,
+): Promise<Address | undefined> {
+  const open = (await runsHeld(rpc))
     .filter(
       ({ data }) =>
         data.phase === Phase.Lobby &&

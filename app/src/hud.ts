@@ -34,6 +34,12 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const coins = (units: bigint) => String(Math.round((Number(units) / Number(HELLER)) * 100) / 100);
 
 /**
+ * HELLER at a glance, for the purse on the HUD: tenths at most, and never
+ * more than there is. The exact sum is on the receipt at the end of a run.
+ */
+const glance = (units: bigint) => String(Math.floor((Number(units) * 10) / Number(HELLER)) / 10);
+
+/**
  * HELLER in a figure that moves while it is read, like a falling toll or a
  * growing debt: always one decimal, so the line keeps its length and only
  * its last digit turns.
@@ -430,7 +436,10 @@ export function showHud(session: Session, onEnter: () => void): void {
         const opensIn = session.gateOpensIn();
         write(way, opensIn > 0 ? `gate in ${clock(opensIn)}` : `toll ${running(session.toll())}`);
       }
-      write(purse, coins(session.carried()));
+      write(purse, glance(session.carried()));
+      // Whoever wants it to the cent points at it.
+      const exact = `${coins(session.carried())} HELLER`;
+      if (purse.title !== exact) purse.title = exact;
       const fetches = session.bid();
       write(dust, fetches > 0n ? `dust ${running(fetches)}` : "no dust");
       write(drop, `kill +${running(session.killPays())}`);
