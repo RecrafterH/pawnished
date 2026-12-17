@@ -79,6 +79,10 @@ fn a_slime_a_chase_has_led_away_goes_straight_back() {
     let map = Map::of(RoomSize::Squad);
     assert!((21..=27).all(|x| !map.is_wall(x, 13)));
     w.set_monsters(run, |monsters| {
+        // Alone in the room, so nothing wanders into its way.
+        for other in &mut monsters.list[1..] {
+            (other.health, other.wait) = (0, u8::MAX);
+        }
         (monsters.list[0].x, monsters.list[0].y) = (21, 13);
         monsters.list[0].home = Some([27, 13]);
     });

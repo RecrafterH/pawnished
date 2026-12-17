@@ -600,15 +600,29 @@ export class Session {
     return (monsters && player && monsters.stolen[player.seat]) || 0n;
   }
 
+  /** What the Usurer took when the debt reached the red line. It settled the debt. */
+  collected(): bigint {
+    const { monsters, player } = this;
+    return (monsters && player && monsters.collected[player.seat]) || 0n;
+  }
+
+  /** The collection fees his imps have taken of the hero. */
+  fees(): bigint {
+    const { monsters, player } = this;
+    return (monsters && player && monsters.fees[player.seat]) || 0n;
+  }
+
   /**
    * What the hero carries: the purse, what their kills paid and what is left
-   * of a loan, less what they threw at the Usurer and what a Pinchbat has.
+   * of a loan, less what the Usurer and his imps collected, what they
+   * threw at him and what a Pinchbat has.
    */
   carried(): bigint {
     const { run, player } = this;
     if (!run || !player) return 0n;
     const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
-    return run.purse + player.heller + player.borrowed - fee - player.thrown - this.stolen();
+    const gone = player.thrown + this.collected() + this.fees() + this.stolen();
+    return run.purse + player.heller + player.borrowed - fee - gone;
   }
 
   /** What the hero owes the Usurer right now. */
@@ -617,8 +631,12 @@ export class Session {
     return run && player && rollup ? this.debtAt(run, player, rollup.slot()) : 0n;
   }
 
-  /** Interest until the gate opens. From then on the debt doubles at every call. */
+  /**
+   * Interest until the gate opens. From then on the debt doubles at every
+   * call. One the Usurer has collected is paid.
+   */
   private debtAt(run: Run, player: PlayerState, slot: number): bigint {
+    if (this.collected() > 0n) return 0n;
     const gate = this.gateOpensAt(run);
     const calls = Math.floor(Math.max(0, slot - gate) / callInSlots(run.room));
     return (
@@ -664,6 +682,13 @@ export class Session {
     return inside.reduce((owed, player) => owed + player.borrowed, 0n);
   }
 
+  /** Whether an imp is out while the hero owes: it is after them, or soon will be. */
+  dunned(): boolean {
+    const { monsters, player } = this;
+    if (!monsters || !player || player.borrowed === 0n || this.collected() > 0n) return false;
+    return monsters.list.some((m) => m.health > 0 && m.kind === Kind.Imp);
+  }
+
   /** The Hoarder, while one is about. */
   hoarder(): Monster | undefined {
     return this.monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Hoarder);
@@ -692,7 +717,7 @@ export class Session {
       : undefined;
   }
 
-  /** Whether the Usurer is out for this hero: their debt has crossed the red line. */
+  /** Whether the Usurer is out for this hero: he has collected, and now comes in person. */
   hunted(): boolean {
     const { monsters, player } = this;
     const prey = monsters?.usurer.prey;
@@ -719,9 +744,11 @@ export class Session {
       .finally(() => (this.throwing -= 1));
   }
 
-  /** Whether he caught them. */
-  seized(): boolean {
-    return !!this.player && !!this.monsters?.seized[this.player.seat];
+  /** How long he will still be after them, in seconds. */
+  chaseLeft(): number {
+    return this.hunted()
+      ? (this.monsters!.usurer.left * Number(TICK_SLOTS)) / Number(SLOTS_PER_SECOND)
+      : 0;
   }
 
   /** Whether the hero stands in front of the gate, as the chain has them. */
@@ -1215,13 +1242,11 @@ export class Session {
       note ??
       (this.player?.leftAtSlot
         ? "Out through the gate…"
-        : this.seized()
-          ? "The Usurer takes his due…"
-          : this.slain()
-            ? "A rival struck you down…"
-            : this.health() === 0
-              ? "You fell…"
-              : "The gate closes…");
+        : this.slain()
+          ? "A rival struck you down…"
+          : this.health() === 0
+            ? "You fell…"
+            : "The gate closes…");
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
@@ -1267,7 +1292,7 @@ export class Session {
         const fee = (borrowed * LOAN_FEE_PERCENT) / 100n;
         this.paid = {
           toll: this.tollAt(this.run, left),
-          loan: this.debtAt(this.run, this.player, left) - borrowed + fee,
+          loan: this.debtAt(this.run, this.player, left) + this.collected() - borrowed + fee,
         };
       }
       const before = await this.count();

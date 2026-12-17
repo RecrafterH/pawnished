@@ -20,6 +20,7 @@ export enum Kind {
   Hoarder,
   Pinchbat,
   Safeback,
+  Imp,
 }
 
 export type KindArgs = Kind;

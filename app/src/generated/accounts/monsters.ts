@@ -105,8 +105,15 @@ export type Monsters = {
    */
   fellAt: Array<number>;
   usurer: Collector;
-  /** The seats he has caught. They keep nothing. */
-  seized: Array<boolean>;
+  /**
+   * What he took of each seat's hero when their debt reached the red
+   * line. It settles the debt: from then on they owe him nothing.
+   */
+  collected: Array<bigint>;
+  /** The seats he has been after since, caught or not. */
+  chased: Array<boolean>;
+  /** The collection fees his imps have taken of each seat's hero. */
+  fees: Array<bigint>;
   /**
    * For each seat whose hero fell to another hero, the seat that struck
    * them down.
@@ -147,8 +154,15 @@ export type MonstersArgs = {
    */
   fellAt: Array<number>;
   usurer: CollectorArgs;
-  /** The seats he has caught. They keep nothing. */
-  seized: Array<boolean>;
+  /**
+   * What he took of each seat's hero when their debt reached the red
+   * line. It settles the debt: from then on they owe him nothing.
+   */
+  collected: Array<number | bigint>;
+  /** The seats he has been after since, caught or not. */
+  chased: Array<boolean>;
+  /** The collection fees his imps have taken of each seat's hero. */
+  fees: Array<number | bigint>;
   /**
    * For each seat whose hero fell to another hero, the seat that struck
    * them down.
@@ -179,7 +193,9 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["stolen", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["usurer", getCollectorEncoder()],
-      ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
+      ["collected", getArrayEncoder(getU64Encoder(), { size: 8 })],
+      ["chased", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
+      ["fees", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
       ["market", getMarketEncoder()],
       ["dustLeft", getU64Encoder()],
@@ -202,7 +218,9 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["stolen", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["usurer", getCollectorDecoder()],
-    ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
+    ["collected", getArrayDecoder(getU64Decoder(), { size: 8 })],
+    ["chased", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
+    ["fees", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
     ["market", getMarketDecoder()],
     ["dustLeft", getU64Decoder()],

@@ -39,7 +39,7 @@ pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
 
     player.heller += run.gate_sale(player.dust, &monsters.market, slot);
     player.dust = 0;
-    let owed = run.debt(player, slot) + run.toll(slot);
+    let owed = run.debt(player, monsters, slot) + run.toll(slot);
     let home = run
         .carried(player, monsters)
         .checked_sub(owed)

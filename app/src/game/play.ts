@@ -162,6 +162,7 @@ export class Play extends Phaser.Scene {
   private thrown = 0n;
   private collector?: Collector;
   private hunted = false;
+  private fees = 0n;
   private gateOpen = false;
   private debt = 0n;
   private left = false;
@@ -293,6 +294,7 @@ export class Play extends Phaser.Scene {
     this.potions = this.session.player?.potions ?? 0;
     this.heartAt = this.session.player?.nextHeartSlot ?? 0n;
     this.thrown = this.session.player?.thrown ?? 0n;
+    this.fees = this.session.fees();
     this.debt = this.session.debt();
     this.left = !!this.session.player?.leftAtSlot;
     if (this.left) this.hero.hide();
@@ -412,12 +414,12 @@ export class Play extends Phaser.Scene {
     }
   }
 
-  /** The Usurer comes out for whoever is over the line, and goes when he has them or lost them. */
+  /** The Usurer comes out for whoever he has collected from, and goes when he has them or lost them. */
   private chase(): void {
     const { session } = this;
     const usurer = session.monsters?.usurer;
     if (usurer && isSome(usurer.prey)) this.collector!.follow(usurer, USURER_STEP_TICKS * TICK_MS);
-    else this.collector!.leave(session.seized());
+    else this.collector!.leave(session.health() === 0);
 
     // Coins thrown in his way land a tile from the hero, on the side he comes from.
     const thrown = session.player?.thrown ?? 0n;
@@ -430,11 +432,19 @@ export class Play extends Phaser.Scene {
     }
     this.thrown = thrown;
 
+    // An imp's fee leaves the purse where the hero stands.
+    const fees = session.fees();
+    if (fees > this.fees) {
+      this.effect("coins", session.hero.x, session.hero.y);
+      this.sound.play("coin_pickup");
+    }
+    this.fees = fees;
+
     const hunted = session.hunted();
     if (hunted === this.hunted) return;
     this.hunted = hunted;
     if (hunted) this.sound.play("usurer_laugh");
-    else if (session.seized()) this.sound.play("chase_caught");
+    else if (session.health() === 0) this.sound.play("chase_caught");
     else if (session.health() > 0 && !session.player?.leftAtSlot) this.sound.play("chase_escaped");
   }
 

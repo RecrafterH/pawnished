@@ -121,7 +121,7 @@ fn the_usurer_stops_lending_when_the_gate_opens() {
         debt(LOAN, 1 + 210 * SLOTS_PER_SECOND)
     );
     assert_eq!(
-        state.debt(&player, state.gate_opens_at_slot() + 1),
+        state.debt(&player, &w.monsters(run), state.gate_opens_at_slot() + 1),
         debt(LOAN, 1)
     );
 }
@@ -177,7 +177,7 @@ fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
     let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
     // Interest ran until the gate opened and no longer.
     let owed = debt(LOAN, state.gate_opens_at_slot() - player.borrowed_at_slot);
-    assert_eq!(state.debt(&player, w.slot()), owed);
+    assert_eq!(state.debt(&player, &w.monsters(run), w.slot()), owed);
     let toll = state.toll(w.slot());
     let sold = state.gate_sale(player.dust, &w.monsters(run).market, w.slot());
     w.leave_run(run, &host, 0).unwrap();
@@ -203,10 +203,22 @@ fn a_called_in_debt_doubles_and_doubles_again() {
     let call = state.room.run_slots() * CALL_IN_PERCENT / 100;
     let owed = debt(LOAN, opens - player.borrowed_at_slot);
 
-    assert_eq!(state.debt(&player, opens + call - 1), owed);
-    assert_eq!(state.debt(&player, opens + call), 2 * owed);
-    assert_eq!(state.debt(&player, opens + 2 * call), 4 * owed);
-    assert_eq!(state.debt(&player, state.ends_at_slot), 4 * owed);
+    assert_eq!(
+        state.debt(&player, &w.monsters(run), opens + call - 1),
+        owed
+    );
+    assert_eq!(
+        state.debt(&player, &w.monsters(run), opens + call),
+        2 * owed
+    );
+    assert_eq!(
+        state.debt(&player, &w.monsters(run), opens + 2 * call),
+        4 * owed
+    );
+    assert_eq!(
+        state.debt(&player, &w.monsters(run), state.ends_at_slot),
+        4 * owed
+    );
 }
 
 #[test]
@@ -216,12 +228,15 @@ fn a_debtor_who_cannot_pay_is_not_let_out() {
     // Right after the first call the debt alone is more than the hero carries.
     wait_at_the_gate(&mut w, run, &host, 44);
     fails_with(w.leave_run(run, &host, 0), "CannotPay");
+    // The Usurer settles it at the next tick, and leaves them the rest.
+    w.ticks(run, 1);
+    let (state, monsters) = (w.run(run), w.monsters(run));
+    let left = state.carried(&w.player(run, &host), &monsters);
+    assert!(monsters.collected[0] > 0 && left > 0);
     w.run_out(run);
-    assert!(w.monsters(run).seized[0]);
     w.bring_home(run, &[host.pubkey()]);
 
-    // The Usurer came for them and took all there was.
-    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE);
+    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + left);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - FEE_BURNED);
 }
 
@@ -261,10 +276,19 @@ fn a_debt_can_eat_into_what_a_fallen_hero_keeps() {
     let fell_at = w.monsters(run).fell_at[0];
     // By then the gate had long opened, so the debt had stopped growing.
     assert!(fell_at as u64 * TICK_SLOTS > state.room.gate_slots());
+    // An imp may have been at their purse by then, and if its fees took
+    // the debt to the red line, the Usurer has had his share already.
+    let monsters = w.monsters(run);
+    let fees = monsters.fees[0];
+    let paid = match monsters.collected[0] {
+        0 => debt_of_the_fallen(&state, &player, fell_at),
+        collected => collected,
+    };
     w.bring_home(run, &[host.pubkey()]);
 
-    let left = PURSE + LOAN - FEE - debt_of_the_fallen(&state, &player, fell_at);
+    let left = PURSE + LOAN - FEE - fees - paid;
     assert!(left < PURSE * KEPT_ON_DEATH_PERCENT / 100);
+    let burned = FEE_BURNED + fees * pawnbound::COLLECTION_FEE_BURN_PERCENT / 100;
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + left);
-    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - FEE_BURNED);
+    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
 }

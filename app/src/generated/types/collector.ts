@@ -28,10 +28,12 @@ import {
 export type Collector = {
   x: number;
   y: number;
-  /** The seat he is after. None while everyone is on the right side of the line. */
+  /** The seat he is after. None while he has nobody to collect from. */
   prey: Option<number>;
   /** Ticks until he takes his next step. */
   wait: number;
+  /** Ticks until he gives this chase up. */
+  left: number;
   /** How often his prey has thrown coins in his way in this chase. */
   throws: number;
 };
@@ -39,10 +41,12 @@ export type Collector = {
 export type CollectorArgs = {
   x: number;
   y: number;
-  /** The seat he is after. None while everyone is on the right side of the line. */
+  /** The seat he is after. None while he has nobody to collect from. */
   prey: OptionOrNullable<number>;
   /** Ticks until he takes his next step. */
   wait: number;
+  /** Ticks until he gives this chase up. */
+  left: number;
   /** How often his prey has thrown coins in his way in this chase. */
   throws: number;
 };
@@ -53,6 +57,7 @@ export function getCollectorEncoder(): Encoder<CollectorArgs> {
     ["y", getU8Encoder()],
     ["prey", getOptionEncoder(getU8Encoder())],
     ["wait", getU8Encoder()],
+    ["left", getU8Encoder()],
     ["throws", getU8Encoder()],
   ]);
 }
@@ -63,6 +68,7 @@ export function getCollectorDecoder(): Decoder<Collector> {
     ["y", getU8Decoder()],
     ["prey", getOptionDecoder(getU8Decoder())],
     ["wait", getU8Decoder()],
+    ["left", getU8Decoder()],
     ["throws", getU8Decoder()],
   ]);
 }

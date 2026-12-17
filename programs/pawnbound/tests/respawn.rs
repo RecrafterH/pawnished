@@ -3,7 +3,7 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        monsters::{Kind, Monster},
+        monsters::{Kind, Monster, IMPS},
         DEBT_STIR_PERCENT, HEART_HEAL, HEART_SLOTS, HOARDER_DISTANCE, HOARDER_HEALTH,
         HOARDER_TICKS, LOAN_PURSES, MAX_MONSTERS, MAX_TICKS_PER_CALL, RESPAWN_TICKS,
         SLIME_DROP_PERCENT, SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
@@ -300,28 +300,30 @@ fn a_whole_hero_gets_no_heart() {
     assert_eq!(w.player(run, &host).next_heart_slot, 0);
 }
 
-/// The most a tick ever has to do: a full room after the surge, a late
-/// call, and half the pack waking in it.
+/// The most a tick ever has to do: a full room after the surge with
+/// an imp out for every hero, a late call, and half the pack waking in it.
 #[test]
 fn a_late_tick_after_the_surge_fits_the_budget() {
     let mut w = World::new();
     let everyone: Vec<_> = (0..8).map(|_| Keypair::new()).collect();
     let run = w.play(RoomSize::Full, &everyone);
+    for who in &everyone {
+        w.set_player(run, who, |player| player.borrowed = PURSE);
+    }
+    w.set_monsters(run, |monsters| monsters.health = [u16::MAX; 8]);
     let gate = w.run(run).gate_tick();
     w.ticks(run, gate + 1);
+    // The surge fills the list up to the imps' places.
     let pack = slimes_awake(&w, run);
-    assert_eq!(
-        pack,
-        Map::of(RoomSize::Full).slimes() * (100 + SURGE_PERCENT) / 100
-    );
+    assert_eq!(pack, IMPS + everyone.len());
 
     w.set_monsters(run, |monsters| {
-        for slime in monsters.list.iter_mut().step_by(2) {
+        for slime in monsters.list[..IMPS].iter_mut().step_by(2) {
             (slime.health, slime.wait) = (0, 1);
         }
     });
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
     assert_eq!(slimes_awake(&w, run), pack);
-    assert!(w.last_cost < 150_000, "{} units", w.last_cost);
+    assert!(w.last_cost < 200_000, "{} units", w.last_cost);
 }

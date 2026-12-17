@@ -22,6 +22,12 @@ export const CALL_IN_PERCENT: bigint = 30n;
 
 export const CALM_TICKS: number = 12;
 
+export const COLLECTION_FEE_BURN_PERCENT: bigint = 10n;
+
+export const COLLECTION_FEE_PERCENT: bigint = 2n;
+
+export const COLLECTION_TICKS: number = 60;
+
 export const DEATH_BURN_PERCENT: bigint = 10n;
 
 export const DEBT_STIR_PERCENT: bigint = 50n;
@@ -63,6 +69,16 @@ export const HOARDER_DISTANCE: number = 8;
 export const HOARDER_HEALTH: number = 9;
 
 export const HOARDER_TICKS: number = 240;
+
+export const IMP_HEALTH: number = 1;
+
+export const IMP_REST_TICKS: number = 4;
+
+export const IMP_SIGHT: number = 200;
+
+export const IMP_STEP_TICKS: number = 1;
+
+export const IMP_WINDUP_TICKS: number = 2;
 
 export const INTEREST_BPS_PER_SECOND: bigint = 20n;
 
@@ -166,6 +182,8 @@ export const SLIME_WINDUP_TICKS: number = 2;
 
 export const SLOTS_PER_SECOND: bigint = 100n;
 
+export const SOLO_COLLECTION_FEE_PERCENT: bigint = 3n;
+
 export const SOLO_TOLL_PERCENT: bigint = 50n;
 
 export const SOLO_WINDUP_TICKS: number = 3;
@@ -194,7 +212,7 @@ export const TOLL_END_PERCENT: bigint = 10n;
 
 export const TOLL_START_PERCENT: bigint = 160n;
 
-export const USURER_STEP_TICKS: number = 2;
+export const USURER_STEP_TICKS: number = 1;
 
 export const USURER_WARNING_TICKS: number = 8;
 

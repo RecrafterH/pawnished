@@ -24,16 +24,26 @@ const ATTACK_CLIPS: Record<string, Clip> = {
   windup: { from: 0, to: 1, ms: 250, loops: true },
   pounce: { from: 2, to: 7, ms: 70 },
 };
+/** The same two, cut from the attack frames of a monster's own sheet. */
+const PLAIN_ATTACK_CLIPS: Record<string, Clip> = {
+  windup: { from: 10, to: 11, ms: 250, loops: true },
+  pounce: { from: 12, to: 13, ms: 110 },
+};
 
 /** A monster rising out of the floor: one row, ending on the first frame of its idle clip. */
 const RISE = { frames: 6, ms: 80 };
 
-/** Each monster's sheet, and the file it rises out of the floor in. One without fades in. */
-const MONSTERS: Record<Kind, { sheet: string; rise?: string }> = {
+/**
+ * Each monster's sheet, and the file it rises out of the floor in. One
+ * without fades in. An imp has no sheet for its attack: it winds up and
+ * strikes on its own cells.
+ */
+const MONSTERS: Record<Kind, { sheet: string; rise?: string; plain?: true }> = {
   [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
   [Kind.Hoarder]: { sheet: "hoarder", rise: "fx/hoarder_rise_48.png" },
   [Kind.Pinchbat]: { sheet: "pinchbat" },
   [Kind.Safeback]: { sheet: "safeback" },
+  [Kind.Imp]: { sheet: "imp", plain: true },
 };
 /**
  * What shows on a hero while a potion works, on the hero's own cell and
@@ -54,9 +64,9 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
     });
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const one of TOWNSFOLK) sheet(one, CELL.size);
-  for (const { sheet: monster, rise } of Object.values(MONSTERS)) {
+  for (const { sheet: monster, rise, plain } of Object.values(MONSTERS)) {
     sheet(monster, CELL.size);
-    sheet(`${monster}_attack`, ATTACK_CELL.size);
+    if (!plain) sheet(`${monster}_attack`, ATTACK_CELL.size);
     if (!rise) continue;
     loader.spritesheet(`${monster}_rise`, `assets/${rise}`, {
       frameWidth: CELL.size,
@@ -107,9 +117,10 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     duration: STRENGTH.frames * STRENGTH.ms,
     repeat: -1,
   });
-  for (const { sheet, rise } of Object.values(MONSTERS)) {
+  for (const { sheet, rise, plain } of Object.values(MONSTERS)) {
     add(sheet, CLIPS, COLUMNS);
-    add(`${sheet}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
+    if (plain) add(sheet, PLAIN_ATTACK_CLIPS, COLUMNS);
+    else add(`${sheet}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
     if (!rise) continue;
     anims.create({
       key: `${sheet}.rise`,
@@ -223,8 +234,14 @@ class Actor {
     const clip = `${this.sheet}.rise`;
     if (!this.scene.anims.exists(clip)) {
       this.rest();
+      // Counted apart from the figure: its first step ends every tween on it.
       this.sprite.setAlpha(0);
-      this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: RISE.frames * RISE.ms });
+      this.scene.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: RISE.frames * RISE.ms,
+        onUpdate: (tween) => this.sprite.active && this.sprite.setAlpha(tween.getValue() ?? 1),
+      });
       return;
     }
     this.busy = true;

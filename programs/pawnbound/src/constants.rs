@@ -76,7 +76,7 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute: the heaviest four ticks of a full room take about 120,000
+/// of compute: the heaviest four ticks of a full room take about 145,000
 /// units. The next call does the rest.
 #[constant]
 pub const MAX_TICKS_PER_CALL: u32 = 4;
@@ -292,6 +292,43 @@ pub const SAFEBACK_REST_TICKS: u8 = 6;
 #[constant]
 pub const SAFEBACK_HIT: u16 = 15;
 
+/// One hit does for an imp. Another is sent once it has rested.
+#[constant]
+pub const IMP_HEALTH: u8 = 1;
+
+/// An imp knows where those who owe are, from one end of the largest
+/// map to the other. It has no eyes for anybody else.
+#[constant]
+pub const IMP_SIGHT: u8 = 200;
+
+/// It runs a tile every tick, four a second: a hero who runs gets away
+/// from it, but not by much.
+#[constant]
+pub const IMP_STEP_TICKS: u32 = 1;
+
+/// The warning before it reaches for the purse of whoever stands in front
+/// of it.
+#[constant]
+pub const IMP_WINDUP_TICKS: u8 = 2;
+
+/// After that it stands where it is for a second, hit or miss, before it
+/// comes on again.
+#[constant]
+pub const IMP_REST_TICKS: u8 = 4;
+
+/// An imp's blow takes this share of the HELLER a debtor carries as a
+/// collection fee, and no health. It pays nothing off the debt.
+#[constant]
+pub const COLLECTION_FEE_PERCENT: u64 = 2;
+
+/// Alone there is nobody else for it to go after, and no rival to fear.
+#[constant]
+pub const SOLO_COLLECTION_FEE_PERCENT: u64 = 3;
+
+/// This share of the collection fees is burned. The rest is the vault's.
+#[constant]
+pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
+
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.
 #[constant]
@@ -365,7 +402,8 @@ pub const INTEREST_BPS_PER_SECOND: u64 = 20;
 pub const CALL_IN_PERCENT: u64 = 30;
 
 /// The red line: when a debt reaches this share of what the hero carries,
-/// the Usurer comes to collect in person.
+/// the Usurer takes it out of that at once and comes for them in person.
+/// It is also the most he takes, so a debtor always keeps the rest.
 #[constant]
 pub const LIQUIDATION_PERCENT: u64 = 85;
 
@@ -373,10 +411,15 @@ pub const LIQUIDATION_PERCENT: u64 = 85;
 #[constant]
 pub const USURER_WARNING_TICKS: u8 = 8;
 
-/// He takes a step every other tick. Walls do not stop him, so he is slower
-/// than anyone who runs, and still gets there.
+/// He takes a step every tick, four a second, and walls do not stop him.
+/// A hero who keeps running stays ahead of him.
 #[constant]
-pub const USURER_STEP_TICKS: u8 = 2;
+pub const USURER_STEP_TICKS: u8 = 1;
+
+/// He is after a hero for fifteen seconds. Whoever he has not reached by
+/// then stays in the run.
+#[constant]
+pub const COLLECTION_TICKS: u8 = 60;
 
 /// Whoever he is after can throw coins in his way. A throw costs this share
 /// of the HELLER they carry, and never less than one coin.

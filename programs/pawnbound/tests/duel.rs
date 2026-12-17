@@ -129,7 +129,8 @@ fn the_usurer_is_paid_before_the_killer() {
 
     let (state, debtor): (Run, _) = (w.read(Ephemeral, &run), w.player(run, b));
     let fell_at = state.slot_of_tick(w.monsters(run).fell_at[1]);
-    let left = state.carried(&debtor, &w.monsters(run)) - state.debt(&debtor, fell_at);
+    let left =
+        state.carried(&debtor, &w.monsters(run)) - state.debt(&debtor, &w.monsters(run), fell_at);
     let spoils = w.player(run, a).heller;
     assert_eq!(spoils, (left - KEPT) * KILLER_PERCENT / 100);
     // None of the loan is among it: his fee and interest make a debtor worth

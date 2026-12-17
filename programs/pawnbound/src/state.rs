@@ -35,6 +35,14 @@ impl RoomSize {
         }
     }
 
+    /// The share of what a debtor carries that an imp's blow takes.
+    pub fn collection_fee_percent(self) -> u64 {
+        match self {
+            RoomSize::Solo => SOLO_COLLECTION_FEE_PERCENT,
+            _ => COLLECTION_FEE_PERCENT,
+        }
+    }
+
     /// How much of a run passes between two calls on the loans.
     pub fn call_in_slots(self) -> u64 {
         self.run_slots() * CALL_IN_PERCENT / 100
@@ -382,12 +390,15 @@ impl Run {
     }
 
     /// The HELLER a player carries: the purse, what they have won and what
-    /// is left of a loan after its fee, less what they threw at the Usurer
-    /// and what a Pinchbat has of theirs. Dust is not HELLER until it is sold.
+    /// is left of a loan after its fee, less what the Usurer and his
+    /// imps collected, what they threw at him and what a Pinchbat has of
+    /// theirs. Dust is not HELLER until it is sold.
     pub fn carried(&self, player: &PlayerState, monsters: &Monsters) -> u64 {
         self.purse + player.heller + player.borrowed
             - player.loan_fee()
             - player.thrown
+            - monsters.collected[player.seat as usize]
+            - monsters.fees[player.seat as usize]
             - monsters.stolen[player.seat as usize]
     }
 
@@ -404,13 +415,14 @@ impl Run {
         if self.ends_at_slot == 0 {
             return (self.purse, 0);
         }
-        let fee_burned = player.loan_fee() * LOAN_FEE_BURN_PERCENT / 100;
+        let fee_burned = player.loan_fee() * LOAN_FEE_BURN_PERCENT / 100
+            + monsters.fees[player.seat as usize] * COLLECTION_FEE_BURN_PERCENT / 100;
         let carried = self.carried(player, monsters);
 
         // Out through the gate: debt and toll as they stood at that moment.
         if player.left_at_slot != 0 {
             let toll = self.toll(player.left_at_slot);
-            let owed = self.debt(player, player.left_at_slot) + toll;
+            let owed = self.debt(player, monsters, player.left_at_slot) + toll;
             let burned = fee_burned + toll * TOLL_BURN_PERCENT / 100;
             return (carried.saturating_sub(owed), burned);
         }
@@ -432,13 +444,8 @@ impl Run {
         };
         let left = self
             .carried(player, monsters)
-            .saturating_sub(self.debt(player, lost_at));
-        // Whoever the Usurer caught keeps nothing at all.
-        let kept = if monsters.seized[player.seat as usize] {
-            0
-        } else {
-            left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100)
-        };
+            .saturating_sub(self.debt(player, monsters, lost_at));
+        let kept = left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100);
         (kept, left - kept)
     }
 
@@ -465,8 +472,12 @@ impl Run {
     }
 
     /// What a player owes at `slot`. Interest runs until the gate opens.
-    /// Then the loans are called in, and a debt doubles at every call.
-    pub fn debt(&self, player: &PlayerState, slot: u64) -> u64 {
+    /// Then the loans are called in, and a debt doubles at every call. One
+    /// the Usurer has collected is paid.
+    pub fn debt(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> u64 {
+        if monsters.collected[player.seat as usize] > 0 {
+            return 0;
+        }
         let gate = self.gate_opens_at_slot();
         let calls = slot.saturating_sub(gate) / self.room.call_in_slots();
         player.debt_at(slot.min(gate)) << calls
@@ -474,7 +485,7 @@ impl Run {
 
     /// Whether a player's debt has reached the red line at `slot`.
     pub fn is_over_the_line(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> bool {
-        let debt = self.debt(player, slot);
+        let debt = self.debt(player, monsters, slot);
         debt > 0 && debt * 100 >= self.carried(player, monsters) * LIQUIDATION_PERCENT
     }
 

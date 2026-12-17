@@ -71,6 +71,17 @@ impl Map {
         self.tile(x, y) == Some(b'g')
     }
 
+    /// Whether a tile is one a hero leaves from, or right next to one. No
+    /// monster steps there, so nothing can wall a hero out of the gate.
+    pub fn by_gate(&self, x: u8, y: u8) -> bool {
+        let around = [(x, y), (x + 1, y), (x, y + 1)];
+        let before = [(x.wrapping_sub(1), y), (x, y.wrapping_sub(1))];
+        around
+            .iter()
+            .chain(&before)
+            .any(|&(x, y)| self.at_gate(x, y))
+    }
+
     /// The floor in front of each of the Usurer's stalls.
     pub fn stalls(&self) -> &[(u8, u8)] {
         &self.stalls[..self.stall_count]

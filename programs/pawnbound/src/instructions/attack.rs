@@ -71,7 +71,7 @@ pub fn handle_attack<'info>(
                 let held = &mut player.fragments[potion as usize];
                 *held = held.saturating_add(1);
             }
-            if blow.killed {
+            if blow.pays {
                 player.dust += monsters.leave_dust(run, player.borrowed);
                 // Now and then a kill gives a hurt hero half a heart back.
                 let wounds = &mut monsters.damage[player.seat as usize];

@@ -171,3 +171,27 @@ fn whoever_is_still_inside_when_time_is_up_is_treated_as_fallen() {
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
     assert_eq!(w.heller(&vault_address()), VAULT + PURSE - kept - burned);
 }
+
+#[test]
+fn no_monster_steps_onto_the_tiles_by_the_gate() {
+    let (mut w, host, run) = alone();
+    let map = Map::of(RoomSize::Squad);
+    let (x, y) = gate(RoomSize::Squad);
+    walk_to(&mut w, run, &host, (x, y));
+    // A slime straight below them, with a clear way up.
+    assert!((1..=4).all(|far| !map.is_wall(x, y + far)));
+    w.set_monsters(run, |monsters| {
+        (monsters.list[0].x, monsters.list[0].y) = (x, y + 4)
+    });
+    w.catch_up(run);
+
+    // It comes as near as it may, and its leap still reaches them from there.
+    let hurt = w.monsters(run).damage[0];
+    for _ in 0..40 {
+        w.ticks(run, 1);
+        let list = w.monsters(run).list;
+        assert!(list.iter().all(|m| m.health == 0 || !map.by_gate(m.x, m.y)));
+    }
+    assert_eq!(slime(&w, run, 0), (x, y + 2));
+    assert!(w.monsters(run).damage[0] > hurt);
+}

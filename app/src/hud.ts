@@ -63,18 +63,25 @@ function verdict(session: Session): string {
   const { broughtHome: home, paid, run, player } = session;
   if (home === undefined || !run) return "";
   if (run.endsAtSlot === 0n) return "The room never got down. Your purse is back in your wallet.";
+  const fees = session.fees();
+  const imps = fees > 0n ? ` His imps took ${coins(fees)} in fees.` : "";
   if (paid) {
     const loan = paid.loan > 0n ? ` and the loan ${coins(paid.loan)}` : "";
-    return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.`;
+    return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.${imps}`;
   }
-  if (session.seized()) return "The Usurer caught you. He took everything.";
   const how = session.slain()
     ? "A rival struck you down"
     : session.health() > 0
       ? "The gate shut on you"
       : "You fell";
-  const usurer = player && player.borrowed > 0n ? " The Usurer was paid first." : "";
-  return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}`;
+  const collected = session.collected();
+  const usurer =
+    collected > 0n
+      ? ` The Usurer had collected ${coins(collected)}.`
+      : player && player.borrowed > 0n
+        ? " The Usurer was paid first."
+        : "";
+  return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}${imps}`;
 }
 
 /** Who is at the door of the room the player waits at, and what happens next. */
@@ -95,11 +102,9 @@ function atTheDoor(session: Session): string {
 function watching(session: Session): string {
   const how = session.player?.leftAtSlot
     ? "You are out"
-    : session.seized()
-      ? "The Usurer caught you"
-      : session.slain()
-        ? "A rival struck you down"
-        : "You fell";
+    : session.slain()
+      ? "A rival struck you down"
+      : "You fell";
   return `${how}. The others play on.`;
 }
 
@@ -109,6 +114,7 @@ function noLoan(session: Session): string {
   const call = session.nextCallIn();
   const doubles = call === undefined ? "" : ` It doubles in ${clock(call)}.`;
   if (debt > 0n) return `You owe me ${running(debt)} HELLER. I collect at the gate.${doubles}`;
+  if (session.collected() > 0n) return "I have collected. We are even, for this run.";
   return session.health() > 0 ? "My book is closed for this run." : "";
 }
 
@@ -332,6 +338,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
   /** When the Hoarder that is about was first seen, on the page's clock. */
   let hoarderSince: number | undefined;
+  /** When the first imp of this run was sent after the hero. */
+  let dunnedSince: number | undefined;
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
@@ -407,7 +415,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     const offers = session.offers();
     const words =
       offers.length > 0
-        ? `Short of coin? Sign here. When the gate opens I call it in, and from then it doubles every ${Math.round(session.callInEvery())} seconds.`
+        ? `Short of coin? Sign here. When the gate opens I call it in: my imps come for your purse, and the debt doubles every ${Math.round(session.callInEvery())} seconds.`
         : noLoan(session);
     pact.hidden = !session.atStall() || words === "";
     if (pact.hidden) return;
@@ -445,8 +453,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
 
   /**
    * News of the dungeon, one thing at a time: a Hoarder that woke, the
-   * Usurer's patience running out, coins a Pinchbat holds, or else what the
-   * room owes him.
+   * first imp sent after the hero, the Usurer's patience running out, coins a
+   * Pinchbat holds, or else what the room owes him.
    */
   const news = (): string => {
     const hoarder = session.hoarder();
@@ -455,7 +463,13 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       const where = compass(hoarder.x - session.hero.x, hoarder.y - session.hero.y);
       return `A Hoarder woke to the ${where}.${escaped ? " It sheds fragments." : ""}`;
     }
+    // Said once a run: the imps that follow the first are no news.
     const open = session.gateOpensIn() === 0;
+    if (!open) dunnedSince = undefined;
+    else if (session.dunned()) dunnedSince ??= performance.now();
+    if (dunnedSince !== undefined && performance.now() - dunnedSince < NEWS_SECONDS * 1000) {
+      return "The Usurer has sent an imp after you. Every blow it lands takes a fee.";
+    }
     if (open && session.gateOpenFor() < NEWS_SECONDS) {
       return "His patience is gone. The dungeon wakes.";
     }
@@ -528,18 +542,21 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       write(price, `${percent(session.price())} ${rising ? "▲" : "▼"}`);
       price.className = rising ? "rising" : "falling";
       const owes = session.debt();
-      debt.hidden = owes === 0n;
-      if (owes > 0n) {
-        const hunted = session.hunted();
-        const call = session.nextCallIn();
+      const hunted = session.hunted();
+      debt.hidden = owes === 0n && !hunted;
+      debt.classList.toggle("hunted", hunted);
+      if (hunted) {
+        // The debt is settled. What is left is to stay ahead of him.
         const throws = session.throwsLeft();
-        const next = hunted
-          ? ` · he is coming${throws > 0 ? ` · Q throws coins (${throws})` : ""}`
-          : call === undefined
-            ? ""
-            : ` · doubles in ${clock(call)}`;
+        const coinsLeft = throws > 0 ? ` · Q throws coins (${throws})` : "";
+        const left = clock(session.chaseLeft());
+        write(owed, `he took ${coins(session.collected())} · he is coming · ${left}${coinsLeft}`);
+        debt.classList.remove("calling");
+        bar.style.width = afterCall.style.width = "100%";
+      } else if (owes > 0n) {
+        const call = session.nextCallIn();
+        const next = call === undefined ? "" : ` · doubles in ${clock(call)}`;
         write(owed, `owes ${running(owes)}${next}`);
-        debt.classList.toggle("hunted", hunted);
         debt.classList.toggle("calling", call !== undefined && call <= CALL_WARNING_SECONDS);
         // The bar is the debt as a share of what the hero carries, and behind
         // it, fainter, where the next call will put it.
