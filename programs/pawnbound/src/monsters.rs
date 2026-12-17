@@ -1,7 +1,8 @@
 //! The monsters of a run and what they do to its players: Gilded Slimes,
-//! which hop after the nearest player and pounce and wake again after they
-//! die, the Hoarder, a fat one that shows up once a minute, and the Usurer,
-//! who comes for whoever's debt has crossed the red line.
+//! which wander about their lairs, hop after the nearest player and pounce,
+//! and wake again after they die, the Hoarder, a fat one that shows up once
+//! a minute, and the Usurer, who comes for whoever's debt has crossed the
+//! red line.
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -54,6 +55,9 @@ pub struct Monster {
     pub wait: u8,
     /// Set while it winds up: the direction it will pounce in.
     pub aim: Option<Direction>,
+    /// The tile it rose on, which it wanders about while nobody is in sight.
+    /// None for one that stays where it is, as the Hoarder does.
+    pub home: Option<[u8; 2]>,
 }
 
 /// The Usurer out collecting. He goes straight for his prey, through walls
@@ -117,6 +121,7 @@ impl Monsters {
                 x,
                 y,
                 health: SLIME_HEALTH,
+                home: Some([x, y]),
                 ..Default::default()
             };
         }
@@ -170,7 +175,7 @@ impl Monsters {
             self.wake(run, map, players);
             if self.ticks >= CALM_TICKS {
                 for i in 0..MAX_MONSTERS {
-                    self.act(map, players, i);
+                    self.act(run, map, players, i);
                 }
             }
             self.collect(run, map, players);
@@ -239,8 +244,8 @@ impl Monsters {
 
     /// One slime's turn. It pounces when its wind-up is over; otherwise it
     /// starts one if a player is in reach, or hops closer. After a pounce it
-    /// can wind up again on its next turn.
-    fn act(&mut self, map: &Map, players: Players, i: usize) {
+    /// can wind up again on its next turn. With nobody in sight it wanders.
+    fn act(&mut self, run: &Run, map: &Map, players: Players, i: usize) {
         let mut slime = self.list[i];
         if slime.health == 0 {
             return;
@@ -258,16 +263,38 @@ impl Monsters {
             match aim(map, slime, prey) {
                 Some(direction) if ready => {
                     slime.aim = Some(direction);
-                    slime.wait = SLIME_WINDUP_TICKS;
+                    slime.wait = run.room.windup_ticks();
                 }
                 // Hopping is slower than the clock: only every other tick.
                 None if self.ticks.is_multiple_of(SLIME_STEP_TICKS) => {
-                    (slime.x, slime.y) = self.approach(map, players, slime, prey)
+                    (slime.x, slime.y) = self.approach(map, players, slime, (prey.x, prey.y))
                 }
                 _ => {}
             }
+        } else if let Some(home) = slime.home {
+            // Each has its own tick for it, so they do not all step at once.
+            if (self.ticks + i as u32).is_multiple_of(ROAM_TICKS) {
+                (slime.x, slime.y) = self.roam(map, players, slime, home);
+            }
         }
         self.list[i] = slime;
+    }
+
+    /// One step of a slime that has nobody to go after. One a chase has led
+    /// away goes back toward its home. Near it, the dice pick a direction,
+    /// and the slime takes the step only if that keeps it near. Returns the
+    /// tile it ends on.
+    fn roam(&mut self, map: &Map, players: Players, slime: Monster, home: [u8; 2]) -> (u8, u8) {
+        let from_home = |x: u8, y: u8| x.abs_diff(home[0]) + y.abs_diff(home[1]);
+        if from_home(slime.x, slime.y) > ROAM_LEASH {
+            return self.approach(map, players, slime, (home[0], home[1]));
+        }
+        let (x, y) = Direction::ALL[self.dice.below(4) as usize].from(slime.x, slime.y);
+        if from_home(x, y) <= ROAM_LEASH && self.is_free(map, players, x, y) {
+            (x, y)
+        } else {
+            (slime.x, slime.y)
+        }
     }
 
     /// The closest player a slime can notice. The lower seat wins a tie.
@@ -311,20 +338,14 @@ impl Monsters {
         at
     }
 
-    /// One step toward a player: along the longer way first, and to the side
+    /// One step toward a tile: along the longer way first, and to the side
     /// when the way straight ahead is blocked. There is no path search, which
     /// keeps a tick cheap. Returns the tile the slime ends on.
-    fn approach(
-        &self,
-        map: &Map,
-        players: Players,
-        slime: Monster,
-        prey: &PlayerState,
-    ) -> (u8, u8) {
+    fn approach(&self, map: &Map, players: Players, slime: Monster, to: (u8, u8)) -> (u8, u8) {
         use Direction::*;
-        let across = if prey.x > slime.x { Right } else { Left };
-        let along = if prey.y > slime.y { Down } else { Up };
-        let (dx, dy) = (slime.x.abs_diff(prey.x), slime.y.abs_diff(prey.y));
+        let across = if to.0 > slime.x { Right } else { Left };
+        let along = if to.1 > slime.y { Down } else { Up };
+        let (dx, dy) = (slime.x.abs_diff(to.0), slime.y.abs_diff(to.1));
         let tries: &[Direction] = match (dx >= dy, dx.min(dy) > 0) {
             (true, true) => &[across, along],
             (false, true) => &[along, across],
@@ -508,6 +529,7 @@ impl Monsters {
             kind,
             x,
             y,
+            home: (kind == Kind::Slime).then_some([x, y]),
             health: match kind {
                 Kind::Slime => SLIME_HEALTH,
                 Kind::Hoarder => HOARDER_HEALTH,

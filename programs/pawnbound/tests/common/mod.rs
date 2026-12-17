@@ -468,7 +468,8 @@ impl World {
     }
 
     /// Moves the slimes of a run to where the tests expect them, in this
-    /// order. The oracle put them somewhere else.
+    /// order, and has them stay there until a hero comes by. The oracle put
+    /// them somewhere else, and left to themselves they would wander.
     pub fn line_up(&mut self, run: Pubkey) {
         let state: Run = self.read(Ephemeral, &run);
         let lairs: &[(u8, u8)] = match state.room {
@@ -507,6 +508,7 @@ impl World {
             for (slime, &(x, y)) in monsters.list.iter_mut().zip(lairs) {
                 assert!(Map::of(state.room).lairs().contains(&(x, y)));
                 (slime.x, slime.y) = (x, y);
+                slime.home = None;
             }
         });
     }

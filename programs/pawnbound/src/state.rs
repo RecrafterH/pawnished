@@ -27,6 +27,14 @@ impl RoomSize {
         }
     }
 
+    /// The warning before a slime's pounce lands, in ticks.
+    pub fn windup_ticks(self) -> u8 {
+        match self {
+            RoomSize::Solo => SOLO_WINDUP_TICKS,
+            _ => SLIME_WINDUP_TICKS,
+        }
+    }
+
     /// How much of a run passes between two calls on the loans.
     pub fn call_in_slots(self) -> u64 {
         self.run_slots() * CALL_IN_PERCENT / 100
@@ -187,6 +195,13 @@ pub enum Direction {
 }
 
 impl Direction {
+    pub const ALL: [Direction; 4] = [
+        Direction::Up,
+        Direction::Right,
+        Direction::Down,
+        Direction::Left,
+    ];
+
     pub fn opposite(self) -> Direction {
         match self {
             Direction::Up => Direction::Down,

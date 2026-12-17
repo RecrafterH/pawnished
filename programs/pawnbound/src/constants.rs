@@ -220,6 +220,21 @@ pub const SLIME_REACH: u8 = 2;
 #[constant]
 pub const SLIME_WINDUP_TICKS: u8 = 2;
 
+/// A hero who goes down alone has every slime to themselves, and gets a
+/// quarter of a second more to step out of a pounce.
+#[constant]
+pub const SOLO_WINDUP_TICKS: u8 = 3;
+
+/// A slime with nobody in sight takes a step every two seconds, any way the
+/// dice say.
+#[constant]
+pub const ROAM_TICKS: u32 = 8;
+
+/// It strays no further than this from where it rose, so the lairs of a
+/// map still say where its slimes are.
+#[constant]
+pub const ROAM_LEASH: u8 = 2;
+
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.
 #[constant]

@@ -8,6 +8,10 @@
 
 import {
   combineCodec,
+  fixDecoderSize,
+  fixEncoderSize,
+  getBytesDecoder,
+  getBytesEncoder,
   getOptionDecoder,
   getOptionEncoder,
   getStructDecoder,
@@ -19,6 +23,7 @@ import {
   type Encoder,
   type Option,
   type OptionOrNullable,
+  type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
   getDirectionDecoder,
@@ -44,6 +49,11 @@ export type Monster = {
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
   aim: Option<Direction>;
+  /**
+   * The tile it rose on, which it wanders about while nobody is in sight.
+   * None for one that stays where it is, as the Hoarder does.
+   */
+  home: Option<ReadonlyUint8Array>;
 };
 
 export type MonsterArgs = {
@@ -59,6 +69,11 @@ export type MonsterArgs = {
   wait: number;
   /** Set while it winds up: the direction it will pounce in. */
   aim: OptionOrNullable<DirectionArgs>;
+  /**
+   * The tile it rose on, which it wanders about while nobody is in sight.
+   * None for one that stays where it is, as the Hoarder does.
+   */
+  home: OptionOrNullable<ReadonlyUint8Array>;
 };
 
 export function getMonsterEncoder(): Encoder<MonsterArgs> {
@@ -69,6 +84,7 @@ export function getMonsterEncoder(): Encoder<MonsterArgs> {
     ["health", getU8Encoder()],
     ["wait", getU8Encoder()],
     ["aim", getOptionEncoder(getDirectionEncoder())],
+    ["home", getOptionEncoder(fixEncoderSize(getBytesEncoder(), 2))],
   ]);
 }
 
@@ -80,6 +96,7 @@ export function getMonsterDecoder(): Decoder<Monster> {
     ["health", getU8Decoder()],
     ["wait", getU8Decoder()],
     ["aim", getOptionDecoder(getDirectionDecoder())],
+    ["home", getOptionDecoder(fixDecoderSize(getBytesDecoder(), 2))],
   ]);
 }
 

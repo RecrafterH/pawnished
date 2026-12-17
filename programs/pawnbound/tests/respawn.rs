@@ -78,8 +78,9 @@ fn nothing_wakes_where_a_hero_would_see_it_or_by_the_gate() {
             w.set_monsters(run, |monsters| monsters.damage[0] = 0);
             w.ticks(run, 1);
         }
-        let back = w.monsters(run).list[NEAR];
-        let at = (back.x, back.y);
+        // Where it rose: it may have taken a step of its own since.
+        let [x, y] = w.monsters(run).list[NEAR].home.unwrap();
+        let at = (x, y);
         assert!(map.lairs().contains(&at));
         assert!(steps(at, position(&w, run, &host)) >= WAKE_DISTANCE);
         assert!(map.from_gate(at.0, at.1) >= WAKE_DISTANCE);

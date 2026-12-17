@@ -116,6 +116,10 @@ export const PRICE_FLOOR_BPS: bigint = 6000n;
 
 export const RESPAWN_TICKS: number = 80;
 
+export const ROAM_LEASH: number = 2;
+
+export const ROAM_TICKS: number = 8;
+
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
 
 export const SALE_PRESSURE_BPS: bigint = 2500n;
@@ -139,6 +143,8 @@ export const SLIME_WINDUP_TICKS: number = 2;
 export const SLOTS_PER_SECOND: bigint = 100n;
 
 export const SOLO_TOLL_PERCENT: bigint = 50n;
+
+export const SOLO_WINDUP_TICKS: number = 3;
 
 export const START_SECONDS: bigint = 60n;
 
