@@ -44,11 +44,15 @@ export const HASTE_SLOTS: bigint = 600n;
 
 export const HASTE_STEP_SLOTS: bigint = 15n;
 
+export const H_E_A_R_T: number = 10;
+
 export const HEART_HEAL: number = 5;
 
 export const HEART_ONE_IN: bigint = 5n;
 
 export const HEART_SLOTS: bigint = 2500n;
+
+export const HEAVY_BLOW: number = 2;
 
 export const H_E_L_L_E_R: bigint = 1000000n;
 
@@ -68,6 +72,8 @@ export const KILL_BURN_PERCENT: bigint = 5n;
 
 export const KILLER_PERCENT: bigint = 80n;
 
+export const LINE_REACH: number = 2;
+
 export const LIQUIDATION_PERCENT: bigint = 85n;
 
 export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
@@ -77,6 +83,8 @@ export const LOAN_FEE_PERCENT: bigint = 5n;
 export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
+
+export const MALLET_PUSH: number = 2;
 
 export const MAX_POTIONS: number = 2;
 
@@ -138,7 +146,11 @@ export const STEP_SLOTS: bigint = 20n;
 
 export const STRENGTH_SLOTS: bigint = 1000n;
 
+export const THROW_FAR: number = 4;
+
 export const THROW_HOLD_TICKS: number = 4;
+
+export const THROW_NEAR: number = 2;
 
 export const THROW_PERCENT: bigint = 5n;
 

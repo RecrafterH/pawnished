@@ -25,6 +25,16 @@ pub enum Kind {
     Hoarder,
 }
 
+/// A swing as it lands on a monster.
+#[derive(Clone, Copy)]
+pub struct Swing {
+    pub direction: Direction,
+    /// The health it takes.
+    pub power: u8,
+    /// The tiles it throws back a monster that lives.
+    pub push: u8,
+}
+
 /// What a swing did to a monster.
 pub struct Blow {
     pub killed: bool,
@@ -72,6 +82,8 @@ pub struct Monsters {
     /// The hit ledger: damage each seat has taken, in tenths of a heart. It
     /// lives here because a tick may not write to a player's own account.
     pub damage: [u16; MAX_SEATS],
+    /// The damage each seat's hero can take, set as the room goes down.
+    pub health: [u16; MAX_SEATS],
     /// How many ticks had been played when each seat's hero fell. Zero for
     /// the living: nothing attacks in the first ticks.
     pub fell_at: [u32; MAX_SEATS],
@@ -111,7 +123,7 @@ impl Monsters {
     }
 
     pub fn is_dead(&self, seat: u8) -> bool {
-        self.damage[seat as usize] >= PLAYER_HEALTH
+        self.damage[seat as usize] >= self.health[seat as usize]
     }
 
     /// Whether a player is no longer in the dungeon: fallen, or out through the gate.
@@ -126,12 +138,24 @@ impl Monsters {
             .position(|m| m.health > 0 && (m.x, m.y) == (x, y))
     }
 
-    /// The seat of the player on a tile, if they are still in the dungeon.
-    fn player_at(&self, players: Players, x: u8, y: u8) -> Option<u8> {
+    /// Whether monster `i` is winding up to pounce some other way than at
+    /// whoever strikes it in `direction`: it does not see the blow coming.
+    pub fn looks_away(&self, i: usize, direction: Direction) -> bool {
+        self.list[i]
+            .aim
+            .is_some_and(|aim| aim != direction.opposite())
+    }
+
+    /// The player on a tile, if they are still in the dungeon.
+    pub fn player_at<'a, 'info>(
+        &self,
+        players: Players<'a, 'info>,
+        x: u8,
+        y: u8,
+    ) -> Option<&'a Account<'info, PlayerState>> {
         players
             .iter()
             .find(|p| (p.x, p.y) == (x, y) && !self.is_out(p))
-            .map(|p| p.seat)
     }
 
     fn is_free(&self, map: &Map, players: Players, x: u8, y: u8) -> bool {
@@ -204,7 +228,7 @@ impl Monsters {
             }
             if usurer.x.abs_diff(prey.x) + usurer.y.abs_diff(prey.y) <= 1 {
                 let seat = prey.seat as usize;
-                self.damage[seat] = PLAYER_HEALTH;
+                self.damage[seat] = self.health[seat];
                 self.fell_at[seat] = self.ticks + 1;
                 self.seized[seat] = true;
                 usurer.prey = None;
@@ -272,7 +296,7 @@ impl Monsters {
         let mut at = (slime.x, slime.y);
         for _ in 0..SLIME_REACH {
             let (x, y) = direction.from(at.0, at.1);
-            if let Some(seat) = self.player_at(players, x, y) {
+            if let Some(seat) = self.player_at(players, x, y).map(|p| p.seat) {
                 self.damage[seat as usize] += SLIME_HIT;
                 if self.is_dead(seat) {
                     self.fell_at[seat as usize] = self.ticks + 1;
@@ -327,9 +351,9 @@ impl Monsters {
 
     /// One hero's blow on another, struck when `tick` ticks were due.
     /// Returns whether it felled them.
-    pub fn strike(&mut self, victim: u8, by: u8, tick: u32) -> bool {
+    pub fn strike(&mut self, victim: u8, by: u8, hit: u16, tick: u32) -> bool {
         let seat = victim as usize;
-        self.damage[seat] += PLAYER_HIT;
+        self.damage[seat] += hit;
         if !self.is_dead(victim) {
             return false;
         }
@@ -341,29 +365,30 @@ impl Monsters {
         true
     }
 
-    /// A player's hit on monster `i`, struck in `direction`. A slime that
-    /// lives is thrown one tile back and loses its wind-up. Returns whether
-    /// it died.
+    /// A player's hit on monster `i`. A monster that lives is thrown back as
+    /// far as there is room, and loses its wind-up.
     pub fn hit(
         &mut self,
         map: &Map,
         players: Players,
         i: usize,
-        direction: Direction,
-        power: u8,
+        swing: Swing,
         dice: &mut Dice,
     ) -> Blow {
         let mut slime = self.list[i];
         let before = slime.health;
-        slime.health = before.saturating_sub(power);
+        slime.health = before.saturating_sub(swing.power);
         let killed = slime.health == 0;
         slime.aim = None;
         if killed {
             slime.wait = RESPAWN_TICKS;
         } else {
             slime.wait = slime.wait.max(SLIME_WINDUP_TICKS);
-            let (x, y) = direction.from(slime.x, slime.y);
-            if self.is_free(map, players, x, y) {
+            for _ in 0..swing.push {
+                let (x, y) = swing.direction.from(slime.x, slime.y);
+                if !self.is_free(map, players, x, y) {
+                    break;
+                }
                 (slime.x, slime.y) = (x, y);
             }
         }

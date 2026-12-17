@@ -25,7 +25,7 @@
             />
           </svg>
           <span id="heller" class="figure"></span>
-          <div id="hearts" role="img"></div>
+          <div id="hearts" class="hearts" role="img"></div>
         </div>
         <div id="pouch" class="panel">
           <span id="dust"></span>
@@ -79,6 +79,18 @@
       <p id="pocket"></p>
       <div id="wallet" class="row" hidden></div>
       <div id="rooms" hidden>
+        <div id="debtor">
+          <button id="before" class="quiet" aria-label="The debtor before">◀</button>
+          <div class="pedestal"><i id="figure"></i></div>
+          <button id="after" class="quiet" aria-label="The next debtor">▶</button>
+          <div class="contract">
+            <p id="debtor-name"></p>
+            <div id="debtor-hearts" class="hearts" role="img"></div>
+            <p id="debtor-debt"></p>
+            <p id="debtor-weapon"></p>
+            <p id="debtor-says"></p>
+          </div>
+        </div>
         <div class="row"></div>
         <p id="stake"></p>
       </div>

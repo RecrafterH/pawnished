@@ -1,12 +1,14 @@
 import { seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
+import { DEBTORS } from "./heroes";
 import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
+  H_E_A_R_T as HEART,
+  Hero,
   LOBBY_SECONDS,
-  PLAYER_HEALTH,
   Potion,
   RoomSize,
 } from "./generated";
@@ -17,8 +19,8 @@ const ESCAPED_KEY = "pawnbound.escaped";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
 
-/** Health comes in tenths of a heart. */
-const HEARTS = PLAYER_HEALTH / 10;
+/** The debtor picked last, by their number in the program's `Hero`. */
+const HERO_KEY = "pawnbound.hero";
 
 /** The ways down, as the buttons name them. */
 const ROOMS: [RoomSize, string][] = [
@@ -223,6 +225,62 @@ function offerButton(offer: Offer, key: number): HTMLButtonElement {
   return button;
 }
 
+/**
+ * Shows health as a row of hearts, to the half heart and rounded up: nobody
+ * alive sees none. Does nothing while the row already shows it.
+ */
+function showHearts(row: HTMLElement, health: number, full: number): void {
+  const halves = Math.ceil((2 * health) / HEART);
+  const label = `Health ${halves / 2} of ${full / HEART} hearts`;
+  if (row.ariaLabel === label) return;
+  row.ariaLabel = label;
+  row.replaceChildren(
+    ...Array.from({ length: full / HEART }, (_, i) => {
+      const heart = document.createElement("i");
+      heart.className = halves >= 2 * i + 2 ? "" : halves === 2 * i + 1 ? "half" : "lost";
+      return heart;
+    }),
+  );
+}
+
+/**
+ * Puts the debtor who goes down next on the pedestal, with their contract
+ * beside them. The arrows on screen and on the keyboard go through the cast
+ * while the pedestal is in view, and the pick is kept for the next visit.
+ */
+function showDebtors(session: Session): void {
+  const [figure, name, hearts, debt, weapon, says] = [
+    element("figure"),
+    element("debtor-name"),
+    element("debtor-hearts"),
+    element("debtor-debt"),
+    element("debtor-weapon"),
+    element("debtor-says"),
+  ];
+  const pick = (hero: Hero) => {
+    const debtor = DEBTORS[hero];
+    session.chosen = hero;
+    localStorage.setItem(HERO_KEY, String(hero));
+    figure.style.backgroundImage = `url("/assets/sprites/${debtor.sheet}_48.png")`;
+    write(name, `${debtor.name}, ${debtor.calling}`);
+    showHearts(hearts, debtor.health, debtor.health);
+    write(debt, debtor.debt);
+    write(weapon, debtor.weapon);
+    write(says, `“${debtor.says}”`);
+  };
+  const cast = Object.keys(DEBTORS).length;
+  const turn = (by: number) => pick((session.chosen + by + cast) % cast);
+  element("before").addEventListener("click", () => turn(-1));
+  element("after").addEventListener("click", () => turn(1));
+  document.addEventListener("keydown", ({ key }) => {
+    if (element("rooms").hidden || element("gate").hidden) return;
+    if (key === "ArrowLeft") turn(-1);
+    if (key === "ArrowRight") turn(1);
+  });
+  const kept = Number(localStorage.getItem(HERO_KEY));
+  pick(kept in DEBTORS ? kept : Hero.Garrick);
+}
+
 /** Sets text only when it changed, so the page is not laid out every frame. */
 function write(target: HTMLElement, text: string): void {
   if (target.textContent !== text) target.textContent = text;
@@ -271,8 +329,6 @@ export function showHud(session: Session, onEnter: () => void): void {
   /** When the Hoarder that is about was first seen, on the page's clock. */
   let hoarderSince: number | undefined;
   let offered = "";
-  for (let i = 0; i < HEARTS; i++) hearts.append(document.createElement("i"));
-  let shown = -1;
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
     const [chip, picture, says] = [
@@ -291,7 +347,7 @@ export function showHud(session: Session, onEnter: () => void): void {
   spent.textContent = "no more potions";
   brew.append(spent);
 
-  rooms.firstElementChild!.append(
+  rooms.querySelector(".row")!.append(
     ...ROOMS.map(([room, name]) => {
       const button = document.createElement("button");
       button.textContent = name;
@@ -311,6 +367,7 @@ export function showHud(session: Session, onEnter: () => void): void {
     void session.start();
   });
   showWallet(session);
+  showDebtors(session);
   element("turn-back").addEventListener("click", () => void session.leaveLobby());
   invite.addEventListener("click", async () => {
     const link = new URL(location.href);
@@ -421,15 +478,7 @@ export function showHud(session: Session, onEnter: () => void): void {
       status.hidden = session.stage === "playing" && !out;
       write(status, out ? watching(session) : session.note);
       others();
-      // Health is shown to the half heart, rounded up: nobody alive sees none.
-      const halves = Math.ceil(session.health() / 5);
-      if (halves !== shown) {
-        shown = halves;
-        hearts.ariaLabel = `Health ${halves / 2} of ${HEARTS} hearts`;
-        [...hearts.children].forEach((heart, i) => {
-          heart.className = halves >= 2 * i + 2 ? "" : halves === 2 * i + 1 ? "half" : "lost";
-        });
-      }
+      showHearts(hearts, session.health(), session.fullHealth());
       // The clock stops where the run ended.
       if (session.stage === "playing") {
         write(time, clock(session.secondsLeft()));

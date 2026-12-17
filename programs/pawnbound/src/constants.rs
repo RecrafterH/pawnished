@@ -61,7 +61,8 @@ pub const SLOTS_PER_SECOND: u64 = 100;
 #[constant]
 pub const STEP_SLOTS: u64 = SLOTS_PER_SECOND / 5;
 
-/// A swing of the weapon takes as long as two steps.
+/// A swing of a sword takes as long as two steps. See `Hero::swing_slots`
+/// for the other weapons.
 #[constant]
 pub const ATTACK_SLOTS: u64 = 2 * STEP_SLOTS;
 
@@ -171,9 +172,33 @@ pub const HEART_SLOTS: u64 = 25 * SLOTS_PER_SECOND;
 /// The most stalls the Usurer can have on a map.
 pub const MAX_STALLS: usize = 4;
 
-/// Health is counted in tenths of a heart. Every hero has five hearts.
+/// Health is counted in tenths of a heart.
 #[constant]
-pub const PLAYER_HEALTH: u16 = 50;
+pub const HEART: u16 = 10;
+
+/// Most heroes have five hearts. See `Hero::health` for the two who differ.
+#[constant]
+pub const PLAYER_HEALTH: u16 = 5 * HEART;
+
+/// A glaive or a crook reaches this many tiles in a line.
+#[constant]
+pub const LINE_REACH: u8 = 2;
+
+/// A thrown vial breaks on the first thing this far away in a line: never
+/// on what stands next to the thrower.
+#[constant]
+pub const THROW_NEAR: u8 = 2;
+#[constant]
+pub const THROW_FAR: u8 = 4;
+
+/// What a blow does to a monster that never saw it coming, and under a
+/// potion of strength. The two do not add up.
+#[constant]
+pub const HEAVY_BLOW: u8 = 2;
+
+/// How far a mallet throws a monster back. Any other blow throws it one tile.
+#[constant]
+pub const MALLET_PUSH: u8 = 2;
 
 /// How many hits a Gilded Slime takes.
 #[constant]

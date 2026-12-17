@@ -3,6 +3,7 @@ import { isSome } from "@solana/kit";
 import type { Session, Stage } from "../chain/session";
 import {
   Direction,
+  Hero,
   Kind,
   Potion,
   RoomSize,
@@ -20,7 +21,6 @@ import {
   type SlimeEvent,
 } from "./actors";
 import { Dungeon, GATE_LIT, TILE } from "./dungeon";
-import { ahead } from "./floor";
 import { animateUsurer, Collector, loadUsurer, Usurer } from "./usurer";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -54,6 +54,8 @@ const WAKES = {
 const SOUNDS = [
   ...STEPS.takes,
   "swing_sword",
+  "swing_spear",
+  "swing_hammer",
   "sword_hit",
   "hero_hit",
   "monster_death",
@@ -79,9 +81,17 @@ const SOUNDS = [
   ...WAKES.takes,
   MUSIC.key,
 ];
-/** One-shot effects: a row of square frames each. */
+/** One-shot effects: a row of frames each, square unless they say how wide. */
+type Effect = { file: string; size: number; wide?: number; ms: number };
 const EFFECTS = {
   slash: { file: "fx/slash_48.png", size: 48, ms: 160 },
+  mallet: { file: "fx/mags_impact_48.png", size: 48, ms: 300 },
+  backstab: { file: "fx/kestrel_backstab_32.png", size: 32, ms: 240 },
+  cleave: { file: "fx/brannoc_axe_cleave_96.png", size: 96, ms: 280 },
+  glaive: { file: "fx/sylvae_glaive_thrust_96x32.png", size: 32, wide: 96, ms: 280 },
+  crook: { file: "fx/pell_crook_flick_96x32.png", size: 32, wide: 96, ms: 135 },
+  vial: { file: "fx/oswin_vial_16.png", size: 16, ms: 180 },
+  splash: { file: "fx/oswin_splash_32.png", size: 32, ms: 240 },
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
   fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
@@ -92,9 +102,26 @@ const EFFECTS = {
   potion_strength: { file: "fx/potion_strength_64.png", size: 64, ms: 350 },
   heart: { file: "fx/heart_drop_24.png", size: 24, ms: 640 },
   heal: { file: "fx/heal_32.png", size: 32, ms: 320 },
+} satisfies Record<string, Effect>;
+type EffectKey = keyof typeof EFFECTS;
+/**
+ * What a swing of each hero's weapon sounds and looks like. A weapon that
+ * sweeps is drawn once from the hero's own tile outward, turned the way they
+ * face. The others show on every tile they land on.
+ */
+const WEAPONS: Record<Hero, { sound: string; effect: EffectKey; sweeps?: boolean }> = {
+  [Hero.Garrick]: { sound: "swing_sword", effect: "slash" },
+  [Hero.Wren]: { sound: "swing_sword", effect: "slash" },
+  // His vial flies first, and this is where it breaks.
+  [Hero.Oswin]: { sound: "swing_spear", effect: "splash" },
+  [Hero.Brannoc]: { sound: "swing_hammer", effect: "cleave", sweeps: true },
+  [Hero.Sylvae]: { sound: "swing_spear", effect: "glaive", sweeps: true },
+  [Hero.Kestrel]: { sound: "swing_sword", effect: "slash" },
+  [Hero.Pell]: { sound: "swing_spear", effect: "crook", sweeps: true },
+  [Hero.Mags]: { sound: "swing_hammer", effect: "mallet" },
 };
 /** What is seen and heard of each potion, in the program's order: healing, haste, strength. */
-const POTIONS: { burst: keyof typeof EFFECTS; drink: keyof typeof EFFECTS; sound: string }[] = [
+const POTIONS: { burst: EffectKey; drink: EffectKey; sound: string }[] = [
   { burst: "fragment_heal", drink: "potion_heal", sound: "potion_brew" },
   { burst: "fragment_haste", drink: "potion_haste", sound: "potion_haste" },
   { burst: "fragment_strength", drink: "potion_strength", sound: "potion_strength" },
@@ -149,6 +176,8 @@ export class Play extends Phaser.Scene {
   private strike: Phaser.Input.Keyboard.Key[] = [];
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
+  /** Where our last blow landed: what a kill leaves comes out of there. */
+  private struck = { x: 0, y: 0 };
   private stage: Stage = "idle";
 
   constructor(private readonly session: Session) {
@@ -158,8 +187,11 @@ export class Play extends Phaser.Scene {
   preload(): void {
     loadActors(this.load);
     loadUsurer(this.load);
-    for (const [key, { file, size }] of Object.entries(EFFECTS)) {
-      this.load.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
+    for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
+      this.load.spritesheet(key, `assets/${file}`, {
+        frameWidth: wide ?? size,
+        frameHeight: size,
+      });
     }
     for (const key of SOUNDS) this.load.audio(key, `assets/sound/${key}.ogg`);
   }
@@ -280,7 +312,7 @@ export class Play extends Phaser.Scene {
   /** Puts the hero on the map as a run begins. The slimes follow with the first look at them. */
   private enter(): void {
     const { hero } = this.session;
-    this.hero = new HeroActor(this, hero.x, hero.y);
+    this.hero = new HeroActor(this, this.session.player!.hero, hero.x, hero.y);
     this.health = this.session.health();
     // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
@@ -335,7 +367,7 @@ export class Play extends Phaser.Scene {
     // drunk the moment it is brewed: the fragments it took say which one.
     const fragments = [...(session.player?.fragments ?? [])];
     const potions = session.player?.potions ?? 0;
-    const struck = ahead(session.hero.x, session.hero.y, session.facing);
+    const struck = this.struck;
     fragments.forEach((held, colour) => {
       const before = this.fragments[colour] ?? 0;
       if (held > before) {
@@ -473,16 +505,44 @@ export class Play extends Phaser.Scene {
   private command(): void {
     const { session } = this;
     if (this.strike.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
-      const swing = session.swing();
-      if (swing) {
-        this.hero!.swing();
-        this.sound.play("swing_sword");
-        const { x, y } = ahead(session.hero.x, session.hero.y, session.facing);
-        if (swing === "struck") this.effect("slash", x, y).setAngle(TURN[session.facing]);
-      }
+      const struck = session.swing();
+      if (struck) this.swing(struck);
     }
     const direction = this.heldDirection();
     if (direction !== undefined && session.step(direction)) this.footstep();
+  }
+
+  /** Shows and sounds a swing of our hero's weapon and where it landed. */
+  private swing(struck: { x: number; y: number }[]): void {
+    const { session } = this;
+    const { hero } = session.player!;
+    const { sound, effect, sweeps } = WEAPONS[hero];
+    const turn = TURN[session.facing];
+    this.hero!.swing();
+    this.sound.play(sound);
+    if (struck.length === 0) return;
+    this.struck = struck[0];
+    const { x, y } = session.hero;
+    if (sweeps) {
+      const sweep = this.effect(effect, x, y);
+      sweep.setOrigin(TILE / 2 / sweep.width, 0.5).setAngle(turn);
+    } else if (hero === Hero.Oswin) {
+      const [to] = struck;
+      this.tweens.add({
+        targets: this.effect("vial", x, y),
+        x: to.x * TILE + TILE / 2,
+        y: to.y * TILE + TILE / 2,
+        duration: EFFECTS.vial.ms,
+        onComplete: () => this.effect(effect, to.x, to.y),
+      });
+    } else {
+      for (const tile of struck) this.effect(effect, tile.x, tile.y).setAngle(turn);
+    }
+    // Kestrel's blades go deep into a monster that is winding up at something else.
+    const aim = session.monsterAt(struck[0].x, struck[0].y)?.aim;
+    // The directions go round like a clock, so two on is the one opposite.
+    const away = aim && isSome(aim) && aim.value !== (session.facing + 2) % 4;
+    if (hero === Hero.Kestrel && away) this.effect("backstab", struck[0].x, struck[0].y);
   }
 
   private footstep(): void {
@@ -510,7 +570,7 @@ export class Play extends Phaser.Scene {
   }
 
   /** Plays a one-shot effect over a tile. */
-  private effect(key: keyof typeof EFFECTS, x: number, y: number): Phaser.GameObjects.Sprite {
+  private effect(key: EffectKey, x: number, y: number): Phaser.GameObjects.Sprite {
     const sprite = this.add.sprite(x * TILE + TILE / 2, y * TILE + TILE / 2, key);
     sprite.setDepth((y + 2) * TILE).play(key);
     return sprite.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sprite.destroy());

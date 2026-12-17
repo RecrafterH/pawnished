@@ -1,6 +1,7 @@
 import { isSome } from "@solana/kit";
 import Phaser from "phaser";
-import { Direction, Kind, type Monster, type PlayerState } from "../generated";
+import { Direction, Kind, type Hero, type Monster, type PlayerState } from "../generated";
+import { DEBTORS } from "../heroes";
 import { TILE } from "./dungeon";
 import { SEAT_COLOURS } from "./seats";
 
@@ -27,7 +28,6 @@ const ATTACK_CLIPS: Record<string, Clip> = {
 /** A monster rising out of the floor: one row, ending on the first frame of its idle clip. */
 const RISE = { frames: 6, ms: 80 };
 
-const HERO = "knight";
 const SLIME = "gilded_slime";
 const HOARDER = "hoarder";
 /**
@@ -50,7 +50,7 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
       frameWidth: size,
       frameHeight: size,
     });
-  sheet(HERO, CELL.size);
+  for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const monster of MONSTERS) {
     sheet(monster.sheet, CELL.size);
     sheet(`${monster.sheet}_attack`, ATTACK_CELL.size);
@@ -84,7 +84,7 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
       );
     }
   };
-  add(HERO, CLIPS, COLUMNS);
+  for (const { sheet } of Object.values(DEBTORS)) add(sheet, CLIPS, COLUMNS);
   ROWS.forEach((facing, row) =>
     anims.create({
       key: `${HASTE.sheet}.${facing}`,
@@ -249,8 +249,8 @@ export class HeroActor extends Actor {
   private trail?: Phaser.GameObjects.Sprite;
   private aura?: Phaser.GameObjects.Sprite;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, HERO, x, y);
+  constructor(scene: Phaser.Scene, hero: Hero, x: number, y: number) {
+    super(scene, DEBTORS[hero].sheet, x, y);
   }
 
   update(x: number, y: number, facing: Direction, ms: number): void {
@@ -317,7 +317,7 @@ export class RivalActor extends HeroActor {
   private health: number;
 
   constructor(scene: Phaser.Scene, player: PlayerState, health: number) {
-    super(scene, player.x, player.y);
+    super(scene, player.hero, player.x, player.y);
     // The hero keeps their own colours. The seat's colour lies under their feet.
     this.shadow
       .setTint(SEAT_COLOURS[player.seat])

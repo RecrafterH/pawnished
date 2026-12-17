@@ -41,6 +41,11 @@ pub use {
     solana_signer::Signer,
 };
 
+/// The health of the two heroes the tests play: the host is Garrick and
+/// whoever joins is Wren.
+pub const HOST_HEALTH: u16 = Hero::Garrick.health();
+pub const GUEST_HEALTH: u16 = Hero::Wren.health();
+
 pub const PURSE: u64 = 25 * pawnbound::HELLER;
 
 /// What a wallet holds when it first sits down, enough for any purse.

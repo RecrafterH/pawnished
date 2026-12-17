@@ -3,8 +3,8 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, PLAYER_HEALTH, SLIME_DROP_PERCENT,
-        SLIME_HEALTH, SLIME_HIT, SLIME_REST_TICKS, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
+        ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, SLIME_HEALTH, SLIME_HIT,
+        SLIME_REST_TICKS, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
     },
     Direction::{Down, Left, Right, Up},
 };
@@ -143,9 +143,9 @@ fn a_slime_winds_up_and_pounces() {
     assert_eq!(w.monsters(run).damage[0], SLIME_HIT);
     w.ticks(run, 1);
     assert_eq!(w.monsters(run).damage[0], 2 * SLIME_HIT);
-    w.ticks(run, 3 * again);
+    w.ticks(run, 4 * again);
     let monsters = w.monsters(run);
-    assert_eq!(monsters.damage[0], PLAYER_HEALTH);
+    assert_eq!(monsters.damage[0], HOST_HEALTH);
     assert!(monsters.is_dead(0));
 
     // The dead do nothing, and the slime loses interest.
@@ -155,7 +155,7 @@ fn a_slime_winds_up_and_pounces() {
     for _ in 0..6 {
         w.ticks(run, 1);
         let monsters = w.monsters(run);
-        assert_eq!(monsters.damage[0], PLAYER_HEALTH);
+        assert_eq!(monsters.damage[0], HOST_HEALTH);
         assert_eq!(monsters.list[NEAR].aim, None);
         assert_eq!(slime(&w, run, NEAR), (8, 4));
     }

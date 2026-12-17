@@ -1,0 +1,184 @@
+import { ahead } from "./game/floor";
+import {
+  ATTACK_SLOTS,
+  Direction,
+  H_E_A_R_T as HEART,
+  Hero,
+  LINE_REACH,
+  PLAYER_HEALTH,
+  THROW_FAR,
+  THROW_NEAR,
+} from "./generated";
+
+type Tile = { x: number; y: number };
+
+/** What a weapon reaches, as the program's `Reach` has it. */
+type Reach = "front" | "line" | "sweep" | "thrown";
+
+/**
+ * One of the eight debtors. `reach`, `swingPercent` and `health` are the
+ * program's rules for them, kept here so that the page can show a swing
+ * before the chain has answered.
+ */
+export type Debtor = {
+  name: string;
+  calling: string;
+  /** The sheet they are drawn from. */
+  sheet: string;
+  /** What kind of debt they are in, and how they came by it. */
+  debt: string;
+  weapon: string;
+  says: string;
+  reach: Reach;
+  /** How long a swing takes, in percent of a sword's. */
+  swingPercent: bigint;
+  /** In tenths of a heart. */
+  health: number;
+};
+
+export const DEBTORS: Record<Hero, Debtor> = {
+  [Hero.Garrick]: {
+    name: "Sir Garrick",
+    calling: "Knight",
+    sheet: "knight",
+    debt: "Secured loan. He pawned his sword to pay his men.",
+    weapon: "Sword: the tile in front. His armour is worth a heart.",
+    says: "Put it on my account.",
+    reach: "front",
+    swingPercent: 100n,
+    health: PLAYER_HEALTH + HEART,
+  },
+  [Hero.Wren]: {
+    name: "Wren",
+    calling: "Thief",
+    sheet: "thief",
+    debt: "Gang debt. Her guild sold what she owed to the Usurer.",
+    weapon: "Dagger: the tile in front, and quick. A heart short.",
+    says: "Finders keepers.",
+    reach: "front",
+    swingPercent: 80n,
+    health: PLAYER_HEALTH - HEART,
+  },
+  [Hero.Oswin]: {
+    name: "Oswin",
+    calling: "Alchemist",
+    sheet: "alchemist",
+    debt: "Venture loan. He borrowed a fortune to make gold.",
+    weapon: `Vials: the first thing ${THROW_NEAR} to ${THROW_FAR} tiles away, slow, no use up close. Brews with fewer fragments, and one potion more.`,
+    says: "This time it'll work.",
+    reach: "thrown",
+    swingPercent: 180n,
+    health: PLAYER_HEALTH,
+  },
+  [Hero.Brannoc]: {
+    name: "Brannoc",
+    calling: "Dwarf",
+    sheet: "dwarf",
+    debt: "Foreclosure. He built the vaults, and lost the family mine.",
+    weapon: "Axe: the tile in front and the one on either side of it, slow.",
+    says: "I dug this. It's mine.",
+    reach: "sweep",
+    swingPercent: 160n,
+    health: PLAYER_HEALTH,
+  },
+  [Hero.Sylvae]: {
+    name: "Sylvae",
+    calling: "Elf",
+    sheet: "elf",
+    debt: "Passage bond. The Blackwood stands surety for her.",
+    weapon: `Glaive: ${LINE_REACH} tiles in a line, through whatever stands there.`,
+    says: "He'll give it back.",
+    reach: "line",
+    swingPercent: 130n,
+    health: PLAYER_HEALTH,
+  },
+  [Hero.Kestrel]: {
+    name: "Kestrel",
+    calling: "Assassin",
+    sheet: "assassin",
+    debt: "Indenture. The Usurer's collector, working off her own advance.",
+    weapon:
+      "Twin blades: the tile in front. Twice as deep into a monster that winds up at something else.",
+    says: "Nothing personal. It's business.",
+    reach: "front",
+    swingPercent: 100n,
+    health: PLAYER_HEALTH,
+  },
+  [Hero.Pell]: {
+    name: "Pell",
+    calling: "Satyr",
+    sheet: "satyr",
+    debt: "Sold royalties. Every tune he plays pays the Usurer.",
+    weapon: `Crook: ${LINE_REACH} tiles in a line, and quick. Half as hard on another hero.`,
+    says: "Every song I play, he gets paid.",
+    reach: "line",
+    swingPercent: 100n,
+    health: PLAYER_HEALTH,
+  },
+  [Hero.Mags]: {
+    name: "Mags",
+    calling: "Coiner",
+    sheet: "coiner",
+    debt: "A fine. Caught striking false HELLER in the Old Mint.",
+    weapon: "Mallet: the tile in front, a little slow. It throws a monster two tiles back.",
+    says: "Spot the difference.",
+    reach: "front",
+    swingPercent: 130n,
+    health: PLAYER_HEALTH,
+  },
+};
+
+/** The slots a swing takes a hero. */
+export function swingSlots(hero: Hero): bigint {
+  return (ATTACK_SLOTS * DEBTORS[hero].swingPercent) / 100n;
+}
+
+/** The two directions across one. */
+function sides(direction: Direction): [Direction, Direction] {
+  return direction === Direction.Up || direction === Direction.Down
+    ? [Direction.Left, Direction.Right]
+    : [Direction.Up, Direction.Down];
+}
+
+/**
+ * The tiles a hero's swing reaches, nearest first, as the program works
+ * them out. `taken` says whether a monster or a hero stands on a tile.
+ */
+export function reached(
+  hero: Hero,
+  from: Tile,
+  direction: Direction,
+  isWall: (tile: Tile) => boolean,
+  taken: (tile: Tile) => boolean,
+): Tile[] {
+  const front = ahead(from.x, from.y, direction);
+  // Nothing reaches through a wall.
+  if (isWall(front)) return [];
+  switch (DEBTORS[hero].reach) {
+    case "front":
+      return [front];
+    case "sweep":
+      return [front, ...sides(direction).map((side) => ahead(front.x, front.y, side))];
+    case "line": {
+      const tiles = [front];
+      while (tiles.length < LINE_REACH) {
+        const last = tiles[tiles.length - 1];
+        const next = ahead(last.x, last.y, direction);
+        if (isWall(next)) break;
+        tiles.push(next);
+      }
+      return tiles;
+    }
+    case "thrown": {
+      let at = front;
+      for (let far = 1; far <= THROW_FAR; far++) {
+        // What stands too close is in the way of the throw.
+        if (taken(at)) return far >= THROW_NEAR ? [at] : [];
+        const next = ahead(at.x, at.y, direction);
+        if (isWall(next)) break;
+        at = next;
+      }
+      return [];
+    }
+  }
+}

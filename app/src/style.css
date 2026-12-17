@@ -308,25 +308,28 @@ svg {
   flex-shrink: 0;
 }
 
-#hearts {
+.hearts {
   display: flex;
   gap: 3px;
+}
+
+#hearts {
   margin-left: auto;
 }
 
 /* A heart is one of three pictures in a row: whole, half and lost. */
-#hearts i {
+.hearts i {
   width: 28px;
   height: 28px;
   background: url("/assets/ui/hearts_14.png") 0 0 / 84px 28px;
   image-rendering: pixelated;
 }
 
-#hearts .half {
+.hearts .half {
   background-position-x: -28px;
 }
 
-#hearts .lost {
+.hearts .lost {
   background-position-x: -56px;
 }
 
@@ -344,6 +347,13 @@ svg {
 
 .crest {
   width: 168px;
+}
+
+/* On a low screen the crest makes way for the debtor. */
+@media (max-height: 760px) {
+  .crest {
+    display: none;
+  }
 }
 
 .wordmark {
@@ -380,6 +390,81 @@ svg {
   flex-direction: column;
   align-items: center;
   gap: 14px;
+}
+
+/* Who goes down: the debtor on a pedestal, and their contract beside them. */
+#debtor {
+  display: grid;
+  grid-template-columns: auto 144px auto 340px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+#debtor > button {
+  width: 34px;
+  padding: 0;
+}
+
+.pedestal {
+  display: grid;
+  place-items: center;
+  height: 168px;
+  background: radial-gradient(ellipse 60px 16px at 50% 132px, rgb(0 0 0 / 55%), transparent);
+}
+
+/* The first four frames of a sheet are the hero standing, facing us. */
+#figure {
+  width: 48px;
+  height: 48px;
+  scale: 3;
+  image-rendering: pixelated;
+  animation: stand 1s steps(4) infinite;
+}
+
+@keyframes stand {
+  to {
+    background-position-x: -192px;
+  }
+}
+
+.contract {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* As tall as the longest contract, so nothing jumps from one debtor to the next. */
+  height: 176px;
+  margin-left: 8px;
+}
+
+.contract p {
+  margin: 0;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#debtor-name {
+  color: inherit;
+  font-size: 18px;
+}
+
+#debtor-says {
+  margin-top: auto;
+  color: var(--amber);
+  font-style: italic;
+}
+
+@media (max-width: 620px) {
+  #debtor {
+    grid-template-columns: auto 144px auto;
+  }
+
+  .contract {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: center;
+    align-items: center;
+  }
 }
 
 .row {

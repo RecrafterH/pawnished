@@ -48,7 +48,7 @@ console.log(
 if (!player || player.x !== hero.x || player.y !== hero.y)
   throw new Error("the hero and the chain disagree");
 
-// Then stand and fight: turn to whatever slime comes next to the hero and strike.
+// Then stand and fight: strike at whatever slime comes next to the hero.
 const stage = () => session.stage as string;
 let swings = 0;
 while (stage() !== "over") {
@@ -59,8 +59,7 @@ while (stage() !== "over") {
     return session.monsterAt(tile.x, tile.y);
   });
   if (direction !== undefined && stage() === "playing") {
-    session.step(direction);
-    if (session.swing() === "struck") {
+    if (session.swing()?.length) {
       swings += 1;
       await sleep(300);
       const alive = session.monsters?.list.filter((m) => m.health > 0).length;

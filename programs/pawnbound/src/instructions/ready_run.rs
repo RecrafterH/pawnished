@@ -12,7 +12,7 @@ pub struct ReadyRun<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
     pub run: Account<'info, Run>,
-    #[account(has_one = run)]
+    #[account(mut, has_one = run)]
     pub monsters: Account<'info, Monsters>,
     /// CHECK: the oracle's queue on a rollup
     #[account(mut, address = oracle::QUEUE)]
@@ -29,6 +29,7 @@ pub fn handle_ready_run<'info>(ctx: Context<'info, ReadyRun<'info>>) -> Result<(
     let map = Map::of(run.room);
     for mut player in PlayerState::load_all(run, ctx.remaining_accounts)? {
         (player.x, player.y) = map.spawn(player.seat as usize);
+        ctx.accounts.monsters.health[player.seat as usize] = player.hero.health();
         player.exit(&crate::ID)?;
     }
 

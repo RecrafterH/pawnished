@@ -4,8 +4,7 @@ use {
     common::*,
     pawnbound::{
         ALCHEMIST_BREW_FRAGMENTS, ALCHEMIST_MAX_POTIONS, BREW_FRAGMENTS, HASTE_SLOTS,
-        HASTE_STEP_SLOTS, MAX_POTIONS, PLAYER_HEALTH, POTION_HEAL, SLIME_HEALTH, STEP_SLOTS,
-        STRENGTH_SLOTS,
+        HASTE_STEP_SLOTS, MAX_POTIONS, POTION_HEAL, SLIME_HEALTH, STEP_SLOTS, STRENGTH_SLOTS,
     },
     Potion::{Haste, Healing, Strength},
 };
@@ -159,7 +158,7 @@ fn the_alchemist_brews_with_less_and_once_more() {
 
 #[test]
 fn no_potion_brings_back_the_fallen() {
-    let (mut w, host, run) = carrying(BREW_FRAGMENTS, PLAYER_HEALTH);
+    let (mut w, host, run) = carrying(BREW_FRAGMENTS, HOST_HEALTH);
     fails_with(w.brew(run, &host, Healing), "Dead");
 }
 

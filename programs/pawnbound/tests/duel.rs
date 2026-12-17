@@ -3,8 +3,8 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES, PLAYER_HEALTH,
-        PLAYER_HIT, SLIME_SIGHT, TOLL_BURN_PERCENT,
+        KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES, PLAYER_HIT,
+        SLIME_SIGHT, TOLL_BURN_PERCENT,
     },
 };
 
@@ -62,7 +62,7 @@ fn whoever_strikes_a_hero_down_takes_most_of_what_they_lose() {
     let monsters = w.monsters(run);
     assert_eq!(
         monsters.damage[1],
-        PLAYER_HEALTH.div_ceil(PLAYER_HIT) * PLAYER_HIT
+        GUEST_HEALTH.div_ceil(PLAYER_HIT) * PLAYER_HIT
     );
     assert_eq!(monsters.slain_by[1], Some(0));
     assert!(monsters.fell_at[1] > 0);

@@ -72,7 +72,7 @@ export type ReadyRunInstruction<
         ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
-      TAccountMonsters extends string ? ReadonlyAccount<TAccountMonsters> : TAccountMonsters,
+      TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       TAccountOracleQueue extends string
         ? WritableAccount<TAccountOracleQueue>
         : TAccountOracleQueue,
@@ -193,7 +193,7 @@ export function getReadyRunInstruction<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
-    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: false },
+    monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     oracleQueue: { value: input.oracleQueue ?? null, isSigner: false, isWritable: true },
     programIdentity: { value: input.programIdentity ?? null, isSigner: false, isWritable: false },
     vrfProgram: { value: input.vrfProgram ?? null, isSigner: false, isWritable: false },

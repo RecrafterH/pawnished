@@ -81,7 +81,64 @@ pub enum Hero {
     Mags,
 }
 
+/// What a hero's own weapon reaches from where they stand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The tile in front.
+    Front,
+    /// The tiles in front, in a line.
+    Line,
+    /// The tile in front and the one on either side of it.
+    Sweep,
+    /// The first thing a few tiles away in a line.
+    Thrown,
+}
+
 impl Hero {
+    /// Garrick's armour is worth a heart, and Wren is a heart short for
+    /// being so light on her feet.
+    pub const fn health(self) -> u16 {
+        match self {
+            Hero::Garrick => PLAYER_HEALTH + HEART,
+            Hero::Wren => PLAYER_HEALTH - HEART,
+            _ => PLAYER_HEALTH,
+        }
+    }
+
+    /// Every hero fights with a weapon of their own: Garrick's sword,
+    /// Wren's dagger, Oswin's vials, Brannoc's axe, Sylvae's glaive,
+    /// Kestrel's twin blades, Pell's crook and Mags's mallet.
+    pub fn reach(self) -> Reach {
+        match self {
+            Hero::Garrick | Hero::Wren | Hero::Kestrel | Hero::Mags => Reach::Front,
+            Hero::Sylvae | Hero::Pell => Reach::Line,
+            Hero::Brannoc => Reach::Sweep,
+            Hero::Oswin => Reach::Thrown,
+        }
+    }
+
+    /// The slots a swing takes: the more a weapon reaches or the harder it
+    /// lands, the slower it is.
+    pub fn swing_slots(self) -> u64 {
+        let percent = match self {
+            Hero::Wren => 80,
+            Hero::Garrick | Hero::Kestrel | Hero::Pell => 100,
+            Hero::Sylvae | Hero::Mags => 130,
+            Hero::Brannoc => 160,
+            Hero::Oswin => 180,
+        };
+        ATTACK_SLOTS * percent / 100
+    }
+
+    /// What a blow costs another hero. Pell's crook is quick and far
+    /// reaching, and lands half as hard for it.
+    pub fn player_hit(self) -> u16 {
+        match self {
+            Hero::Pell => PLAYER_HIT / 2,
+            _ => PLAYER_HIT,
+        }
+    }
+
     /// The fragments a potion takes this hero.
     pub fn brew_fragments(self) -> u8 {
         match self {
@@ -130,6 +187,23 @@ pub enum Direction {
 }
 
 impl Direction {
+    pub fn opposite(self) -> Direction {
+        match self {
+            Direction::Up => Direction::Down,
+            Direction::Right => Direction::Left,
+            Direction::Down => Direction::Up,
+            Direction::Left => Direction::Right,
+        }
+    }
+
+    /// The two directions across this one.
+    pub fn sides(self) -> [Direction; 2] {
+        match self {
+            Direction::Up | Direction::Down => [Direction::Left, Direction::Right],
+            Direction::Left | Direction::Right => [Direction::Up, Direction::Down],
+        }
+    }
+
     /// The next tile in this direction. Only ask from a floor tile: the map's
     /// edge is all wall, so floor always has a neighbour.
     pub fn from(self, x: u8, y: u8) -> (u8, u8) {

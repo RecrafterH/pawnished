@@ -14,7 +14,6 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import {
-  ATTACK_SLOTS,
   CALL_IN_PERCENT,
   decodeMonsters,
   decodePlayerState,
@@ -66,7 +65,6 @@ import {
   PAWNBOUND_ERROR__TICKS_BEHIND,
   PAWNBOUND_PROGRAM_ADDRESS,
   Phase,
-  PLAYER_HEALTH,
   RoomSize,
   SLIME_DROP_PERCENT,
   SLOTS_PER_SECOND,
@@ -82,6 +80,7 @@ import {
   type Run,
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
+import { DEBTORS, reached, swingSlots } from "../heroes";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
@@ -195,6 +194,8 @@ export class Session {
   floor?: Floor;
   hero = { x: 0, y: 0 };
   facing = Direction.Down;
+  /** The hero the next run is played with. */
+  chosen = Hero.Garrick;
   /** The HELLER in the player's wallet, once it has been counted. */
   pocket?: bigint;
   /** What the last run paid back into the wallet, once it is closed. */
@@ -330,7 +331,7 @@ export class Session {
         room,
         region,
         purse: PURSE,
-        hero: Hero.Garrick,
+        hero: this.chosen,
         session: this.key.address,
         mint: this.heller.mint,
         walletHeller,
@@ -360,7 +361,7 @@ export class Session {
           wallet,
           run,
           walletHeller,
-          hero: Hero.Garrick,
+          hero: this.chosen,
           purse: PURSE,
           session: this.key.address,
         }),
@@ -538,12 +539,18 @@ export class Session {
 
   /** Our health left, in tenths of a heart. */
   health(): number {
-    return this.player ? this.healthOf(this.player) : PLAYER_HEALTH;
+    return this.player ? this.healthOf(this.player) : this.fullHealth();
+  }
+
+  /** The health a hero has when unhurt: ours, or that of someone else in the run. */
+  fullHealth(player = this.player): number {
+    return DEBTORS[player?.hero ?? this.chosen].health;
   }
 
   /** The health someone in the run has left. */
   healthOf(player: PlayerState): number {
-    return Math.max(0, PLAYER_HEALTH - (this.monsters?.damage[player.seat] ?? 0));
+    const wounds = this.monsters?.damage[player.seat] ?? 0;
+    return Math.max(0, this.fullHealth(player) - wounds);
   }
 
   /** Whether someone is still in the dungeon: neither fallen nor out through the gate. */
@@ -820,7 +827,7 @@ export class Session {
     const inside = this.stage === "playing" && !this.player?.leftAtSlot && health > 0;
     if (!bag || !inside || bag.held[potion] < bag.takes || bag.potionsLeft <= 0) return false;
     // Nor one that is still working.
-    return potion === Potion.Healing ? health < PLAYER_HEALTH : this.worksFor(potion) === 0;
+    return potion === Potion.Healing ? health < this.fullHealth() : this.worksFor(potion) === 0;
   }
 
   /** Brews a potion and drinks it. The chain says when it is done: `player.potions` goes up. */
@@ -913,20 +920,33 @@ export class Session {
   }
 
   /**
-   * Swings at the tile the hero faces. Says whether the swing struck a
-   * monster or a rival or missed, or nothing if the hero was not free to swing.
+   * Swings the hero's weapon the way they face, or if nothing is in reach
+   * there, the way something is: a hero whose weapon reaches far could not
+   * turn to a target otherwise without walking up to it. Returns the tiles
+   * on which the swing lands on a monster or a rival, none for a miss, or
+   * nothing if the hero was not free to swing.
    */
-  swing(): "struck" | "missed" | undefined {
+  swing(): { x: number; y: number }[] | undefined {
     if (!this.canAct()) return undefined;
-    const to = ahead(this.hero.x, this.hero.y, this.facing);
-    if (!this.monsterAt(to.x, to.y) && !this.rivalAt(to.x, to.y)) {
+    const { hero } = this.player!;
+    const taken = ({ x, y }: { x: number; y: number }) =>
+      !!this.monsterAt(x, y) || !!this.rivalAt(x, y);
+    const lands = (way: Direction) =>
+      reached(hero, this.hero, way, ({ x, y }) => this.floor!.isWall(x, y), taken).filter(taken);
+    let struck = lands(this.facing);
+    for (const way of [Direction.Up, Direction.Right, Direction.Down, Direction.Left]) {
+      if (struck.length > 0) break;
+      struck = lands(way);
+      if (struck.length > 0) this.facing = way;
+    }
+    if (struck.length === 0) {
       // A swing at nothing would be turned down, so it only costs the time.
-      this.readyAt = performance.now() + Number(ATTACK_SLOTS) * MS_PER_SLOT;
-      return "missed";
+      this.readyAt = performance.now() + Number(swingSlots(hero)) * MS_PER_SLOT;
+      return struck;
     }
     const { run, monsters, player } = this.at!;
     const direction = this.facing;
-    this.act(ATTACK_SLOTS, (number) => {
+    this.act(swingSlots(hero), (number) => {
       const attack = getAttackInstruction({
         session: this.key,
         run,
@@ -937,7 +957,7 @@ export class Session {
       });
       return { ...attack, accounts: [...attack.accounts, ...this.players(AccountRole.READONLY)] };
     });
-    return "struck";
+    return struck;
   }
 
   private canAct(): boolean {
