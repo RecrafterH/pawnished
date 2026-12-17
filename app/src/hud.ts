@@ -1,5 +1,5 @@
 import type { Offer, Session } from "./chain/session";
-import { H_E_L_L_E_R as HELLER, PLAYER_HEALTH } from "./generated";
+import { H_E_L_L_E_R as HELLER, LIQUIDATION_PERCENT, PLAYER_HEALTH } from "./generated";
 
 /** Health comes in tenths of a heart. */
 const HEARTS = PLAYER_HEALTH / 10;
@@ -23,6 +23,7 @@ function verdict(session: Session): string {
     const loan = paid.loan > 0n ? ` and the loan ${coins(paid.loan)}` : "";
     return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.`;
   }
+  if (session.seized()) return "The Usurer caught you. He took everything.";
   const how = session.health() > 0 ? "The gate shut on you" : "You fell";
   const usurer = player && player.borrowed > 0n ? " The Usurer was paid first." : "";
   return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}`;
@@ -80,6 +81,8 @@ export function showHud(session: Session, onEnter: () => void): void {
     element("status"),
   ];
   const [debt, owed, bar] = [element("debt"), element("owed"), element("debt-bar")];
+  const afterCall = element("debt-next");
+  element("debt-line").style.left = `${LIQUIDATION_PERCENT}%`;
   const [pact, line, loans] = [element("pact"), element("pact-line"), element("loans")];
   const [exit, toll, pay] = [
     element("exit"),
@@ -159,13 +162,21 @@ export function showHud(session: Session, onEnter: () => void): void {
       const owes = session.debt();
       debt.hidden = owes === 0n;
       if (owes > 0n) {
-        const call = session.gateOpensIn() > 0 ? undefined : session.nextCallIn();
-        write(
-          owed,
-          `owes ${coins(owes)}${call === undefined ? "" : ` · doubles in ${clock(call)}`}`,
-        );
-        const share = Math.min(1, Number(owes) / Number(session.carried()));
-        bar.style.width = `${Math.round(share * 100)}%`;
+        const hunted = session.hunted();
+        const call = session.nextCallIn();
+        const next = hunted
+          ? " · he is coming"
+          : call === undefined || session.gateOpensIn() > 0
+            ? ""
+            : ` · doubles in ${clock(call)}`;
+        write(owed, `owes ${coins(owes)}${next}`);
+        debt.classList.toggle("hunted", hunted);
+        // The bar is the debt as a share of what the hero carries, and behind
+        // it, fainter, where the next call will put it.
+        const share = (amount: bigint) =>
+          `${Math.round(Math.min(1, Number(amount) / Number(session.carried())) * 100)}%`;
+        bar.style.width = share(owes);
+        afterCall.style.width = share(call === undefined ? owes : 2n * owes);
       }
       deal();
       leave();

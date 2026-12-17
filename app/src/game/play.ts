@@ -1,10 +1,18 @@
 import Phaser from "phaser";
+import { isSome } from "@solana/kit";
 import type { Session, Stage } from "../chain/session";
-import { Direction, RoomSize, SLOTS_PER_SECOND, STEP_SLOTS, TICK_SLOTS } from "../generated";
+import {
+  Direction,
+  RoomSize,
+  SLOTS_PER_SECOND,
+  STEP_SLOTS,
+  TICK_SLOTS,
+  USURER_STEP_TICKS,
+} from "../generated";
 import { animateActors, HeroActor, loadActors, SlimeActor, type SlimeEvent } from "./actors";
 import { Dungeon, GATE_LIT, TILE } from "./dungeon";
 import { ahead } from "./floor";
-import { animateUsurer, loadUsurer, Usurer } from "./usurer";
+import { animateUsurer, Collector, loadUsurer, Usurer } from "./usurer";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -39,6 +47,9 @@ const SOUNDS = [
   "pact_signed",
   "gate_open",
   "call_in_alarm",
+  "usurer_laugh",
+  "chase_caught",
+  "chase_escaped",
   MUSIC.key,
 ];
 /** One-shot effects: a row of square frames each. */
@@ -75,6 +86,8 @@ export class Play extends Phaser.Scene {
   private usurers: Usurer[] = [];
   private atStall = false;
   private borrowed = 0n;
+  private collector?: Collector;
+  private hunted = false;
   private gateOpen = false;
   private debt = 0n;
   private left = false;
@@ -102,6 +115,7 @@ export class Play extends Phaser.Scene {
   create(): void {
     animateActors(this.anims);
     animateUsurer(this.anims);
+    this.collector = new Collector(this);
     for (const [key, { ms }] of Object.entries(EFFECTS)) {
       this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), duration: ms });
     }
@@ -146,6 +160,7 @@ export class Play extends Phaser.Scene {
     this.health = health;
     this.deal();
     this.gate();
+    this.chase();
 
     session.monsters?.list.forEach((monster, index) => {
       const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
@@ -194,6 +209,7 @@ export class Play extends Phaser.Scene {
     this.borrowed = this.session.player?.borrowed ?? 0n;
     this.debt = this.session.debt();
     this.left = false;
+    this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
@@ -246,6 +262,21 @@ export class Play extends Phaser.Scene {
       this.hero!.hide();
       this.sound.play("extraction");
     }
+  }
+
+  /** The Usurer comes out for whoever is over the line, and goes when he has them or lost them. */
+  private chase(): void {
+    const { session } = this;
+    const usurer = session.monsters?.usurer;
+    if (usurer && isSome(usurer.prey)) this.collector!.follow(usurer, USURER_STEP_TICKS * TICK_MS);
+    else this.collector!.leave(session.seized());
+
+    const hunted = session.hunted();
+    if (hunted === this.hunted) return;
+    this.hunted = hunted;
+    if (hunted) this.sound.play("usurer_laugh");
+    else if (session.seized()) this.sound.play("chase_caught");
+    else if (session.health() > 0 && !session.player?.leftAtSlot) this.sound.play("chase_escaped");
   }
 
   /** Takes the figures of the last run off the map. */

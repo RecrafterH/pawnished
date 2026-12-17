@@ -1,5 +1,6 @@
-//! The monsters of a run and what they do to its players. For now they are
-//! all Gilded Slimes: they hop after the nearest player and pounce.
+//! The monsters of a run and what they do to its players: Gilded Slimes,
+//! which hop after the nearest player and pounce, and the Usurer, who comes
+//! for whoever's debt has crossed the red line.
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -8,7 +9,7 @@ use anchor_lang::prelude::*;
 use crate::{
     constants::*,
     map::Map,
-    state::{Direction, PlayerState},
+    state::{Direction, PlayerState, Run},
 };
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
@@ -21,6 +22,18 @@ pub struct Monster {
     pub wait: u8,
     /// Set while it winds up: the direction it will pounce in.
     pub aim: Option<Direction>,
+}
+
+/// The Usurer out collecting. He goes straight for his prey, through walls
+/// and slimes alike.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Collector {
+    pub x: u8,
+    pub y: u8,
+    /// The seat he is after. None while everyone is on the right side of the line.
+    pub prey: Option<u8>,
+    /// Ticks until he takes his next step.
+    pub wait: u8,
 }
 
 /// Written by ticks and by attacks, never by a player walking, so walking
@@ -38,6 +51,9 @@ pub struct Monsters {
     /// How many ticks had been played when each seat's hero fell. Zero for
     /// the living: nothing attacks in the first ticks.
     pub fell_at: [u32; MAX_SEATS],
+    pub usurer: Collector,
+    /// The seats he has caught. They keep nothing.
+    pub seized: [bool; MAX_SEATS],
     pub bump: u8,
 }
 
@@ -86,7 +102,8 @@ impl Monsters {
     }
 
     /// Plays the ticks that are due. Calling this late or twice does no harm.
-    pub fn catch_up(&mut self, map: &Map, players: Players, due: u32) {
+    pub fn catch_up(&mut self, run: &Run, players: Players, due: u32) {
+        let map = Map::of(run.room);
         let until = due.min(self.ticks + MAX_TICKS_PER_CALL);
         while self.ticks < until {
             if self.ticks >= CALM_TICKS {
@@ -94,8 +111,67 @@ impl Monsters {
                     self.act(map, players, i);
                 }
             }
+            self.collect(run, map, players);
             self.ticks += 1;
         }
+    }
+
+    /// The Usurer's turn. He stays on his prey for as long as their debt is
+    /// over the line, and gives up the moment they pay at the gate or win
+    /// enough to get back under it. With nobody over the line he is not out
+    /// at all.
+    fn collect(&mut self, run: &Run, map: &Map, players: Players) {
+        let slot = run.slot_of_tick(self.ticks + 1);
+        let owes = |p: &PlayerState| !self.is_out(p) && run.is_over_the_line(p, slot);
+        let mut usurer = self.usurer;
+        let still_owes = |p: &&Account<PlayerState>| Some(p.seat) == usurer.prey && owes(p);
+        let Some(prey) = players.iter().find(still_owes) else {
+            // Someone new, the lowest seat first. He starts from the stall
+            // nearest to them and gloats before he sets off.
+            usurer.prey = None;
+            if let Some(prey) = players.iter().find(|p| owes(p)) {
+                let gap = |&&(x, y): &&(u8, u8)| x.abs_diff(prey.x) + y.abs_diff(prey.y);
+                if let Some(&(x, y)) = map.stalls().iter().min_by_key(gap) {
+                    usurer = Collector {
+                        x,
+                        y,
+                        prey: Some(prey.seat),
+                        wait: USURER_WARNING_TICKS,
+                    };
+                }
+            }
+            self.usurer = usurer;
+            return;
+        };
+
+        usurer.wait = usurer.wait.saturating_sub(1);
+        if usurer.wait == 0 {
+            usurer.wait = USURER_STEP_TICKS;
+            let (dx, dy) = (usurer.x.abs_diff(prey.x), usurer.y.abs_diff(prey.y));
+            if dx + dy > 1 {
+                if dx >= dy {
+                    usurer.x = if prey.x > usurer.x {
+                        usurer.x + 1
+                    } else {
+                        usurer.x - 1
+                    };
+                } else {
+                    usurer.y = if prey.y > usurer.y {
+                        usurer.y + 1
+                    } else {
+                        usurer.y - 1
+                    };
+                }
+            }
+            if usurer.x.abs_diff(prey.x) + usurer.y.abs_diff(prey.y) <= 1 {
+                let seat = prey.seat as usize;
+                self.damage[seat] = PLAYER_HEALTH;
+                self.fell_at[seat] = self.ticks + 1;
+                self.seized[seat] = true;
+                usurer.prey = None;
+            }
+        }
+        self.usurer = usurer;
     }
 
     /// One slime's turn. It pounces when its wind-up is over; otherwise it

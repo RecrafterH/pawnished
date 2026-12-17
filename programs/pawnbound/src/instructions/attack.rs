@@ -27,7 +27,7 @@ pub fn handle_attack<'info>(
     let map = Map::of(run.room);
     let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
     let monsters = &mut ctx.accounts.monsters;
-    monsters.catch_up(map, &players, run.ticks_at(slot));
+    monsters.catch_up(run, &players, run.ticks_at(slot));
 
     let player = &mut ctx.accounts.player;
     player.spend(monsters, number, slot, ATTACK_SLOTS)?;

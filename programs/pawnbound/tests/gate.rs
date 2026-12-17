@@ -133,13 +133,7 @@ fn the_monsters_lose_interest_in_those_who_left() {
     // No slime comes near the gate on its own, so the hero is marked as
     // gone where they stand: with a slime right below, about to wind up.
     let (mut w, host, run) = slime_at_their_feet();
-    let address = player_address(&run, &host.pubkey());
-    let mut account = w.svm.ephemeral().get_account(&address).unwrap();
-    // `left_at_slot` is the last field before the bump.
-    let at = account.data.len() - 9;
-    account.data[at..at + 8].copy_from_slice(&w.slot().to_le_bytes());
-    w.svm.ephemeral_mut().set_account(address, account).unwrap();
-    assert_eq!(w.player(run, &host).left_at_slot, w.slot());
+    w.spirit_away(run, &host);
 
     let slime_was = slime(&w, run, NEAR);
     w.ticks(run, 8);

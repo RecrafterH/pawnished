@@ -36,6 +36,8 @@ export const INTEREST_BPS_PER_SECOND: bigint = 20n;
 
 export const KEPT_ON_DEATH_PERCENT: bigint = 80n;
 
+export const LIQUIDATION_PERCENT: bigint = 85n;
+
 export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
 
 export const LOAN_FEE_PERCENT: bigint = 5n;
@@ -83,5 +85,9 @@ export const TOLL_BURN_PERCENT: bigint = 5n;
 export const TOLL_END_PERCENT: bigint = 10n;
 
 export const TOLL_START_PERCENT: bigint = 160n;
+
+export const USURER_STEP_TICKS: number = 2;
+
+export const USURER_WARNING_TICKS: number = 8;
 
 export const VAULT_SEED: ReadonlyUint8Array = new Uint8Array([118, 97, 117, 108, 116]);

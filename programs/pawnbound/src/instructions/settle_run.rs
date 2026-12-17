@@ -4,7 +4,7 @@ use ephemeral_rollups_sdk::{
     ephem::{FoldableIntentBuilder, MagicIntentBundleBuilder},
 };
 
-use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
 
 /// Ends a run and sends it back to Solana with its monsters. Anyone may send
 /// this once time is up or nobody is left inside, and for a run that never
@@ -37,7 +37,7 @@ pub fn handle_settle_run<'info>(ctx: Context<'info, SettleRun<'info>>) -> Result
             // The last ticks decide who is still alive, so they come first.
             let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
             let due = run.ticks_at(clock.slot);
-            monsters.catch_up(Map::of(run.room), &players, due);
+            monsters.catch_up(run, &players, due);
             // Once everyone has fallen or left, the ticks still owed change nothing.
             if !players.iter().all(|p| monsters.is_out(p)) {
                 require!(monsters.ticks == due, PawnError::TicksBehind);

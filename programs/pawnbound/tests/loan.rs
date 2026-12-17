@@ -209,16 +209,17 @@ fn a_called_in_debt_doubles_and_doubles_again() {
 }
 
 #[test]
-fn a_debtor_who_cannot_pay_stays_inside() {
+fn a_debtor_who_cannot_pay_is_not_let_out() {
     let (mut w, host, run) = at_the_stall();
     w.borrow(run, &host, LOAN).unwrap();
-    // After the first call the debt alone is more than the hero carries.
-    wait_at_the_gate(&mut w, run, &host, 50);
+    // Right after the first call the debt alone is more than the hero carries.
+    wait_at_the_gate(&mut w, run, &host, 44);
     fails_with(w.leave_run(run, &host, 0), "CannotPay");
     w.run_out(run);
+    assert!(w.monsters(run).seized[0]);
     w.bring_home(run, &[host.pubkey()]);
 
-    // The Usurer takes all there is. Nothing is left to keep.
+    // The Usurer came for them and took all there was.
     assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - FEE_BURNED);
 }

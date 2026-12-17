@@ -19,6 +19,8 @@ import {
   getAddressEncoder,
   getArrayDecoder,
   getArrayEncoder,
+  getBooleanDecoder,
+  getBooleanEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -46,7 +48,16 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
-import { getMonsterDecoder, getMonsterEncoder, type Monster, type MonsterArgs } from "../types";
+import {
+  getCollectorDecoder,
+  getCollectorEncoder,
+  getMonsterDecoder,
+  getMonsterEncoder,
+  type Collector,
+  type CollectorArgs,
+  type Monster,
+  type MonsterArgs,
+} from "../types";
 
 export const MONSTERS_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   194, 201, 121, 242, 229, 96, 219, 211,
@@ -72,6 +83,9 @@ export type Monsters = {
    * the living: nothing attacks in the first ticks.
    */
   fellAt: Array<number>;
+  usurer: Collector;
+  /** The seats he has caught. They keep nothing. */
+  seized: Array<boolean>;
   bump: number;
 };
 
@@ -90,6 +104,9 @@ export type MonstersArgs = {
    * the living: nothing attacks in the first ticks.
    */
   fellAt: Array<number>;
+  usurer: CollectorArgs;
+  /** The seats he has caught. They keep nothing. */
+  seized: Array<boolean>;
   bump: number;
 };
 
@@ -103,6 +120,8 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["list", getArrayEncoder(getMonsterEncoder(), { size: 32 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
+      ["usurer", getCollectorEncoder()],
+      ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: MONSTERS_DISCRIMINATOR }),
@@ -118,6 +137,8 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["list", getArrayDecoder(getMonsterDecoder(), { size: 32 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
+    ["usurer", getCollectorDecoder()],
+    ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["bump", getU8Decoder()],
   ]);
 }

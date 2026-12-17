@@ -1,0 +1,109 @@
+mod common;
+
+use {
+    common::*,
+    pawnbound::{
+        LIQUIDATION_PERCENT, LOAN_FEE_BURN_PERCENT, LOAN_FEE_PERCENT, LOAN_PURSES,
+        USURER_STEP_TICKS, USURER_WARNING_TICKS,
+    },
+};
+
+const LOAN: u64 = LOAN_PURSES * PURSE;
+const WARNING: u32 = USURER_WARNING_TICKS as u32;
+const STEP: u32 = USURER_STEP_TICKS as u32;
+
+/// One hero alone on the squad map borrows `loan`, walks to `wait_at` and
+/// stands there until one tick before the loans are called in.
+fn before_the_call(loan: u64, wait_at: (u8, u8)) -> (World, Keypair, Pubkey) {
+    let (mut w, host, run) = alone();
+    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    w.borrow(run, &host, loan).unwrap();
+    walk_to(&mut w, run, &host, wait_at);
+    let state: Run = w.read(Ephemeral, &run);
+    let call = state.gate_opens_at_slot() + state.room.call_in_slots();
+    w.svm.warp_to_slot(call - 1);
+    w.catch_up(run);
+    (w, host, run)
+}
+
+/// How far the Usurer is from a hero, in steps.
+fn gap(w: &World, run: Pubkey, who: &Keypair) -> u8 {
+    let (usurer, (x, y)) = (w.monsters(run).usurer, position(w, run, who));
+    usurer.x.abs_diff(x) + usurer.y.abs_diff(y)
+}
+
+#[test]
+fn the_usurer_stays_in_while_every_debt_is_under_the_line() {
+    let (w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
+    // The largest loan with all its interest is still short of the line.
+    let debt = state.debt(&player, w.slot());
+    assert!(debt * 100 < state.carried(&player) * LIQUIDATION_PERCENT);
+    assert_eq!(w.monsters(run).usurer.prey, None);
+}
+
+#[test]
+fn a_debt_over_the_line_brings_him_out_at_the_nearest_stall() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    w.ticks(run, 1);
+    let usurer = w.monsters(run).usurer;
+    assert_eq!(usurer.prey, Some(0));
+    assert_eq!((usurer.x, usurer.y), Map::of(RoomSize::Squad).stalls()[0]);
+
+    // He gloats first, then comes straight on, a step every other tick.
+    let far = gap(&w, run, &host);
+    w.ticks(run, WARNING - 1);
+    assert_eq!(gap(&w, run, &host), far);
+    w.ticks(run, 1);
+    assert_eq!(gap(&w, run, &host), far - 1);
+    w.ticks(run, 4 * STEP);
+    assert_eq!(gap(&w, run, &host), far - 5);
+}
+
+#[test]
+fn whoever_he_catches_keeps_nothing() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    w.ticks(run, 1);
+    let far = gap(&w, run, &host) as u32;
+    // The last step he does not need: next to them is close enough.
+    w.ticks(run, WARNING + (far - 2) * STEP - 1);
+    assert!(!w.monsters(run).is_dead(0));
+    w.ticks(run, 1);
+    let monsters = w.monsters(run);
+    assert!(monsters.is_dead(0) && monsters.seized[0]);
+    assert_eq!(monsters.fell_at[0], monsters.ticks);
+    assert_eq!(monsters.usurer.prey, None);
+    w.bring_home(run, &[host.pubkey()]);
+
+    let fee_burned = LOAN * LOAN_FEE_PERCENT / 100 * LOAN_FEE_BURN_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE);
+    assert_eq!(w.supply(), VAULT + FAUCET + POCKET - fee_burned);
+    assert_eq!(w.heller(&vault_address()), VAULT + PURSE - fee_burned);
+}
+
+#[test]
+fn he_gives_up_on_a_debtor_who_wins_enough() {
+    // A loan small enough that one kill brings the called-in debt back under the line.
+    // They wait a few steps from the nearest slime, out of its sight.
+    let (mut w, host, run) = before_the_call(PURSE * 3 / 5, (12, 4));
+    w.ticks(run, 1);
+    assert_eq!(w.monsters(run).usurer.prey, Some(0));
+
+    walk_to(&mut w, run, &host, (8, 3));
+    hunt(&mut w, run, &host, NEAR);
+    w.catch_up(run);
+    w.ticks(run, 1);
+    let monsters = w.monsters(run);
+    assert_eq!(monsters.usurer.prey, None);
+    assert!(!monsters.is_dead(0));
+}
+
+#[test]
+fn he_gives_up_on_a_debtor_who_has_left() {
+    let (mut w, host, run) = before_the_call(LOAN, gate(RoomSize::Squad));
+    w.ticks(run, 1);
+    assert_eq!(w.monsters(run).usurer.prey, Some(0));
+    w.spirit_away(run, &host);
+    w.ticks(run, 1);
+    assert_eq!(w.monsters(run).usurer.prey, None);
+}

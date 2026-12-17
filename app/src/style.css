@@ -108,20 +108,42 @@ svg {
 
 /* Violet is the colour of debt: the bar is the share of the coins carried that is owed. */
 #debt {
+  flex-direction: column;
+  align-items: stretch;
   color: var(--violet);
   font-weight: 700;
 }
 
 .bar {
-  flex: 1;
   height: 10px;
   background: var(--ink);
   border: 2px solid var(--slate);
+  position: relative;
+}
+
+.bar div {
+  position: absolute;
+  inset: 0 auto 0 0;
 }
 
 #debt-bar {
-  height: 100%;
   background: var(--violet);
+}
+
+#debt-next {
+  background: var(--violet);
+  opacity: 0.35;
+}
+
+/* The red line: a debt that reaches it brings the Usurer out. */
+#debt-line {
+  width: 2px;
+  inset-block: -3px;
+  background: var(--ember);
+}
+
+#debt.hunted {
+  color: var(--ember);
 }
 
 /* Someone to deal with and their terms, over the lower middle of the screen. */

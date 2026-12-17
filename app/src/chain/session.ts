@@ -2,6 +2,7 @@ import {
   AccountRole,
   createSolanaRpc,
   fetchEncodedAccount,
+  isSome,
   type AccountMeta,
   type Address,
   type Instruction,
@@ -316,6 +317,18 @@ export class Session {
       : undefined;
   }
 
+  /** Whether the Usurer is out for this hero: their debt has crossed the red line. */
+  hunted(): boolean {
+    const { monsters, player } = this;
+    const prey = monsters?.usurer.prey;
+    return !!player && !!prey && isSome(prey) && prey.value === player.seat;
+  }
+
+  /** Whether he caught them. */
+  seized(): boolean {
+    return !!this.player && !!this.monsters?.seized[this.player.seat];
+  }
+
   /** Whether the hero stands in front of the gate, as the chain has them. */
   atGate(): boolean {
     const { player, floor } = this;
@@ -571,7 +584,11 @@ export class Session {
   /** Ends the run on the rollup, waits for it on Solana and closes it there. */
   private async wrapUp(): Promise<void> {
     this.stage = "leaving";
-    this.note = this.player?.leftAtSlot ? "Out through the gate…" : "The gate closes…";
+    this.note = this.player?.leftAtSlot
+      ? "Out through the gate…"
+      : this.seized()
+        ? "The Usurer takes his due…"
+        : "The gate closes…";
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;

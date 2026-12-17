@@ -264,7 +264,12 @@ impl Run {
             ticks => self.slot_of_tick(ticks),
         };
         let left = carried.saturating_sub(self.debt(player, lost_at));
-        let kept = left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100);
+        // Whoever the Usurer caught keeps nothing at all.
+        let kept = if monsters.seized[player.seat as usize] {
+            0
+        } else {
+            left.min(self.purse * KEPT_ON_DEATH_PERCENT / 100)
+        };
         (kept, fee_burned + (left - kept) * DEATH_BURN_PERCENT / 100)
     }
 
@@ -280,6 +285,12 @@ impl Run {
         let gate = self.gate_opens_at_slot();
         let calls = slot.saturating_sub(gate) / self.room.call_in_slots();
         player.debt_at(slot.min(gate)) << calls
+    }
+
+    /// Whether a player's debt has reached the red line at `slot`.
+    pub fn is_over_the_line(&self, player: &PlayerState, slot: u64) -> bool {
+        let debt = self.debt(player, slot);
+        debt > 0 && debt * 100 >= self.carried(player) * LIQUIDATION_PERCENT
     }
 
     /// The toll for leaving at `slot`: it falls in a straight line from the
@@ -304,7 +315,7 @@ impl Run {
     }
 
     /// The rollup slot by which this many ticks were due.
-    fn slot_of_tick(&self, ticks: u32) -> u64 {
+    pub fn slot_of_tick(&self, ticks: u32) -> u64 {
         self.began_at_slot() + ticks as u64 * TICK_SLOTS
     }
 

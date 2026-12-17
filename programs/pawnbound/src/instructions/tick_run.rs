@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
+use crate::{error::PawnError, monsters::Monsters, state::*};
 
 /// Anyone may send this, as often as they like: it only moves the monsters
 /// from their last tick toward the clock. The player accounts follow in seat
@@ -17,8 +17,6 @@ pub fn handle_tick_run<'info>(ctx: Context<'info, TickRun<'info>>) -> Result<()>
     require!(run.phase == Phase::Running, PawnError::NotRunning);
     let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
     let due = run.ticks_at(Clock::get()?.slot);
-    ctx.accounts
-        .monsters
-        .catch_up(Map::of(run.room), &players, due);
+    ctx.accounts.monsters.catch_up(run, &players, due);
     Ok(())
 }

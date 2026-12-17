@@ -140,6 +140,20 @@ pub const INTEREST_BPS_PER_SECOND: u64 = 20;
 #[constant]
 pub const CALL_IN_PERCENT: u64 = 30;
 
+/// The red line: when a debt reaches this share of what the hero carries,
+/// the Usurer comes to collect in person.
+#[constant]
+pub const LIQUIDATION_PERCENT: u64 = 85;
+
+/// How long he gloats at his stall before he sets off: two seconds.
+#[constant]
+pub const USURER_WARNING_TICKS: u8 = 8;
+
+/// He takes a step every other tick. Walls do not stop him, so he is slower
+/// than anyone who runs, and still gets there.
+#[constant]
+pub const USURER_STEP_TICKS: u8 = 2;
+
 /// The toll at the gate, as a share of the purse: what it starts at when the
 /// gate opens and what it has fallen to when time is up.
 #[constant]

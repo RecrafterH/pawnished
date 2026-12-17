@@ -468,6 +468,20 @@ impl World {
         self.send_to(Ephemeral, leave, &[who])
     }
 
+    /// Marks a hero as gone through the gate, wherever they stand.
+    pub fn spirit_away(&mut self, run: Pubkey, who: &Keypair) {
+        let address = player_address(&run, &who.pubkey());
+        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
+        // `left_at_slot` is the last field before the bump.
+        let at = account.data.len() - 9;
+        account.data[at..at + 8].copy_from_slice(&self.slot().to_le_bytes());
+        self.svm
+            .ephemeral_mut()
+            .set_account(address, account)
+            .unwrap();
+        assert_eq!(self.player(run, who).left_at_slot, self.slot());
+    }
+
     pub fn tick(&mut self, run: Pubkey) -> Result<(), String> {
         let monsters = monsters_address(&run);
         let mut tick = instruction(accounts::TickRun { run, monsters }, ix::TickRun {});
