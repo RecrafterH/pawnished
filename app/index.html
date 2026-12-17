@@ -39,6 +39,7 @@
       <div class="panel clock">
         <span id="time" class="figure"></span>
         <span id="way"></span>
+        <div id="roster"></div>
       </div>
       <p id="status" class="panel" hidden></p>
     </div>
@@ -61,7 +62,15 @@
       <img class="wordmark" src="/assets/logo/pawnbound_wordmark_x2.png" alt="Pawnbound" />
       <p id="note"></p>
       <p id="pocket"></p>
-      <button id="enter" hidden>Enter the Old Mint</button>
+      <div id="rooms" hidden>
+        <div class="row"></div>
+        <p id="stake"></p>
+      </div>
+      <div id="door" class="row" hidden>
+        <button id="start">Go down now</button>
+        <button id="invite" class="quiet">Copy invitation</button>
+        <button id="turn-back" class="quiet">Leave</button>
+      </div>
       <p id="keys">
         Arrows or WASD to walk · Space or J to strike · 1 or 2 to borrow at a stall · E to pay the
         toll at the gate

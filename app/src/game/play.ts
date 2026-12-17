@@ -9,13 +9,23 @@ import {
   TICK_SLOTS,
   USURER_STEP_TICKS,
 } from "../generated";
-import { animateActors, HeroActor, loadActors, SlimeActor, type SlimeEvent } from "./actors";
+import {
+  animateActors,
+  HeroActor,
+  loadActors,
+  RivalActor,
+  SlimeActor,
+  type SlimeEvent,
+} from "./actors";
 import { Dungeon, GATE_LIT, TILE } from "./dungeon";
 import { ahead } from "./floor";
 import { animateUsurer, Collector, loadUsurer, Usurer } from "./usurer";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
+
+/** How long the camera stays on a hero who is out before it goes with someone else. */
+const LINGER_MS = 2000;
 
 /** The art is made for a screen this high and is only ever scaled in whole steps. */
 const NATIVE_HEIGHT = 270;
@@ -82,6 +92,9 @@ export class Play extends Phaser.Scene {
   private room?: RoomSize;
   private dungeon?: Dungeon;
   private hero?: HeroActor;
+  private rivals = new Map<number, RivalActor>();
+  private outSince?: number;
+  private watched?: RivalActor;
   private slimes: SlimeActor[] = [];
   private usurers: Usurer[] = [];
   private atStall = false;
@@ -140,7 +153,7 @@ export class Play extends Phaser.Scene {
       this.stage = session.stage;
     }
     if (session.room !== undefined && session.room !== this.room) this.build(session.room);
-    if (!this.dungeon || session.stage === "idle" || session.stage === "entering") return;
+    if (!this.dungeon || !["playing", "leaving", "over"].includes(session.stage)) return;
     if (!this.hero) {
       if (session.stage !== "playing") return;
       this.enter();
@@ -161,6 +174,13 @@ export class Play extends Phaser.Scene {
     this.deal();
     this.gate();
     this.chase();
+    for (const rival of session.rivals()) {
+      const health = session.healthOf(rival);
+      let actor = this.rivals.get(rival.seat);
+      if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
+      actor.see(rival, health, STEP_MS);
+    }
+    this.watch(time);
 
     session.monsters?.list.forEach((monster, index) => {
       const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
@@ -208,7 +228,10 @@ export class Play extends Phaser.Scene {
     // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
     this.debt = this.session.debt();
-    this.left = false;
+    this.left = !!this.session.player?.leftAtSlot;
+    if (this.left) this.hero.hide();
+    else if (this.health === 0) this.hero.fall();
+    this.outSince = this.watched = undefined;
     this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
@@ -279,10 +302,25 @@ export class Play extends Phaser.Scene {
     else if (session.health() > 0 && !session.player?.leftAtSlot) this.sound.play("chase_escaped");
   }
 
+  /** Once our hero is out, the camera goes with the first of the others who is still inside. */
+  private watch(time: number): void {
+    const { session } = this;
+    if (!session.isWatching()) return;
+    this.outSince ??= time;
+    if (time - this.outSince < LINGER_MS) return;
+    const inside = session.rivals().find((rival) => session.isInside(rival));
+    const rival = inside && this.rivals.get(inside.seat);
+    if (!rival || rival === this.watched) return;
+    this.watched = rival;
+    this.cameras.main.startFollow(rival.sprite, true, 0.2, 0.2);
+  }
+
   /** Takes the figures of the last run off the map. */
   private clear(): void {
     this.hero?.destroy();
     this.hero = undefined;
+    this.rivals.forEach((rival) => rival.destroy());
+    this.rivals.clear();
     this.slimes.forEach((slime) => slime.destroy());
     this.slimes = [];
   }

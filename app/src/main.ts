@@ -35,7 +35,12 @@ try {
   showHud(session, () => {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
-  void session.resume();
+  // An invitation to a room comes as a link, and counts once.
+  const link = new URL(location.href);
+  const invited = link.searchParams.get("room");
+  link.searchParams.delete("room");
+  history.replaceState(null, "", link);
+  void session.resume(invited && isAddress(invited) ? invited : undefined);
 } catch (error) {
   console.error(error);
   const reason = error instanceof Error ? error.message : String(error);

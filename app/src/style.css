@@ -42,6 +42,8 @@ svg {
 }
 
 #gate[hidden],
+#rooms[hidden],
+#door[hidden],
 #hud[hidden],
 #status[hidden],
 #debt[hidden],
@@ -98,6 +100,31 @@ svg {
 #way {
   color: var(--amber);
   font-weight: 700;
+}
+
+/* Who else is in the run: a square in each one's colour, dim once they have fallen, hollow once they are out. */
+#roster {
+  display: flex;
+  gap: 6px;
+}
+
+#roster:empty {
+  display: none;
+}
+
+#roster i {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--seat);
+  background: var(--seat);
+}
+
+#roster .fallen {
+  opacity: 0.3;
+}
+
+#roster .gone {
+  background: none;
 }
 
 .carried {
@@ -262,6 +289,25 @@ svg {
   color: var(--amber);
 }
 
+#rooms {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+#stake {
+  margin: 0;
+  color: var(--mist);
+}
+
 #keys {
   margin: 6px 0 0;
   color: var(--mist);
@@ -288,6 +334,28 @@ button:hover,
 button:focus-visible {
   background: #7cc7bb;
   outline: none;
+}
+
+/* A button for what is not the main thing to do. */
+button.quiet {
+  background: var(--slate);
+  color: var(--bone);
+  box-shadow:
+    inset 0 3px 0 #3a565c,
+    inset 0 -4px 0 #1d2d32,
+    0 5px 0 var(--ink);
+}
+
+button.quiet:hover,
+button.quiet:focus-visible {
+  background: #3a565c;
+}
+
+button.quiet:active {
+  box-shadow:
+    inset 0 3px 0 #3a565c,
+    inset 0 -4px 0 #1d2d32,
+    0 2px 0 var(--ink);
 }
 
 button:active {

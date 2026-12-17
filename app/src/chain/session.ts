@@ -2,6 +2,7 @@ import {
   AccountRole,
   createSolanaRpc,
   fetchEncodedAccount,
+  fetchEncodedAccounts,
   isSome,
   type AccountMeta,
   type Address,
@@ -16,6 +17,7 @@ import {
   decodePlayerState,
   decodeRun,
   Direction,
+  fetchPlayerState,
   findMonstersPda,
   findPlayerPda,
   findRunPda,
@@ -25,6 +27,8 @@ import {
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
+  getJoinRunInstructionAsync,
+  getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
   getMovePlayerInstruction,
   getSettlePlayerInstruction,
@@ -36,6 +40,8 @@ import {
   INTEREST_BPS_PER_SECOND,
   LOAN_FEE_PERCENT,
   LOAN_PURSES,
+  LOBBY_SECONDS,
+  PAWNBOUND_ERROR__ALREADY_STARTED,
   PAWNBOUND_ERROR__NOT_OVER,
   PAWNBOUND_ERROR__NOT_STARTING,
   PAWNBOUND_ERROR__TICKS_BEHIND,
@@ -46,6 +52,7 @@ import {
   SLIME_DROP_PERCENT,
   SLOTS_PER_SECOND,
   SOLO_TOLL_PERCENT,
+  START_SECONDS,
   STEP_SLOTS,
   TICK_SLOTS,
   TOLL_END_PERCENT,
@@ -59,16 +66,17 @@ import { ahead, type Floor } from "../game/floor";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import type { Heller } from "./heller";
+import { asLobby, openLobby, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
 import type { Sponsor } from "./sponsor";
 
-export type Stage = "idle" | "entering" | "playing" | "leaving" | "over";
+export type Stage = "idle" | "entering" | "waiting" | "playing" | "leaving" | "over";
 
 /** Remembers the run across a reload of the page. */
 export type Memory = { get(): Address | null; set(run: Address | null): void };
 
 /** What a run stakes. */
-const PURSE = 25n * HELLER;
+export const PURSE = 25n * HELLER;
 const MS_PER_SLOT = 1000 / Number(SLOTS_PER_SECOND);
 /** How long we give the rollup and Solana to show an account. */
 const PATIENCE_MS = 60_000;
@@ -77,6 +85,12 @@ const PATIENCE_MS = 60_000;
  * early would find nothing to do, so ticks go out this much after they fall due.
  */
 const TICK_MARGIN_SLOTS = 3;
+/** A room that nobody else came to in this long is given up, and nobody is sent to one that old. */
+const LOBBY_PATIENCE_SECONDS = 300;
+/** How long a player has to follow their room to the rollup before someone else sends them. */
+const STRAGGLER_MS = 5_000;
+/** A room that has not begun by now never will, and anyone may call it off. */
+const CALL_OFF_MS = (Number(START_SECONDS) + 5) * 1000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -125,10 +139,10 @@ export type WayOut = {
 };
 
 /**
- * One run as the player lives it: opening it on Solana, playing it on the
- * rollup and bringing it home. `run`, `monsters` and `player` are what the
- * chain says; `hero` is where the player sees themselves, which is one or
- * two steps ahead of it.
+ * One run as the player lives it: opening it on Solana or waiting at its
+ * door for others, playing it on the rollup and bringing it home. `run`,
+ * `monsters`, `player` and `party` are what the chain says; `hero` is where
+ * the player sees themselves, which is one or two steps ahead of it.
  */
 export class Session {
   stage: Stage = "idle";
@@ -137,6 +151,8 @@ export class Session {
   run?: Run;
   monsters?: Monsters;
   player?: PlayerState;
+  /** Everyone in the run, ourselves included, in seat order. */
+  party: PlayerState[] = [];
   room?: RoomSize;
   floor?: Floor;
   hero = { x: 0, y: 0 };
@@ -150,7 +166,8 @@ export class Session {
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
-  private at?: { run: Address; monsters: Address; player: Address };
+  /** Where the run's accounts are. `players` is everyone's, in seat order. */
+  private at?: { run: Address; monsters: Address; player: Address; players: Address[] };
   private beat?: ReturnType<typeof setInterval>;
   /** The number of our last step or swing. */
   private action = 0;
@@ -169,59 +186,233 @@ export class Session {
     private readonly floorOf: (room: RoomSize) => Floor,
   ) {}
 
-  /** Opens a solo run and walks in. */
-  async enter(): Promise<void> {
+  /**
+   * Goes down alone, or to the door of a room for more: one that is waiting
+   * for players if there is any, a new one otherwise.
+   */
+  async enter(room: RoomSize): Promise<void> {
+    await this.setOut(async () => {
+      if (room !== RoomSize.Solo) {
+        this.note = "Looking for an open room…";
+        const since = Date.now() / 1000 - LOBBY_PATIENCE_SECONDS;
+        const open = await openLobby(this.solana, room, PURSE, since);
+        if (open && (await this.sit(open))) return this.wait(open);
+      }
+      await this.open(room);
+    });
+  }
+
+  /**
+   * Goes to the door of a room someone sent an invitation to. The address
+   * comes from a link, so it is only followed to a lobby of ours with the
+   * purse this page stakes.
+   */
+  async join(run: Address): Promise<void> {
+    await this.setOut(async () => {
+      const lobby = asLobby(await this.atHome(run));
+      if (lobby?.purse !== PURSE || !(await this.sit(run))) {
+        throw new Error("That room is full or has already gone down.");
+      }
+      await this.wait(run);
+    });
+  }
+
+  /** What comes before any run: the last one is brought home and the wallet holds a purse. */
+  private async setOut(onward: () => Promise<void>): Promise<void> {
     if (this.stage !== "idle" && this.stage !== "over") return;
     this.stage = "entering";
     await this.attempt(async () => {
       // A run that broke off has to be brought home before the next one.
       if (await this.pickUp()) return;
-
-      const payer = this.sponsor.signer;
       if ((await this.count()) < PURSE) {
         this.note = "The Usurer fronts you a purse…";
-        await this.sponsor.send(await this.heller.claim(payer, this.wallet));
+        await this.sponsor.send(await this.heller.claim(this.sponsor.signer, this.wallet));
         await this.count();
       }
+      await onward();
+    });
+  }
 
-      this.note = "Finding the nearest rollup…";
-      const region = await nearestRegion();
-      const runId = BigInt(Date.now());
-      const [run] = await findRunPda({ wallet: this.wallet.address, runId });
-      const [player] = await findPlayerPda({ run, wallet: this.wallet.address });
+  /** Opens a room. Alone it goes down at once, otherwise it waits for the others. */
+  private async open(room: RoomSize): Promise<void> {
+    const payer = this.sponsor.signer;
+    const alone = room === RoomSize.Solo;
+    this.note = alone ? "Finding the nearest rollup…" : "Opening a room…";
+    const region = await nearestRegion();
+    const runId = BigInt(Date.now());
+    const [run] = await findRunPda({ wallet: this.wallet.address, runId });
+    const [player] = await findPlayerPda({ run, wallet: this.wallet.address });
 
-      this.note = "Opening the Old Mint…";
-      // Remembered first: the page may be closed while the transaction is on its way.
-      this.memory.set(run);
+    if (alone) this.note = "Opening the Old Mint…";
+    // Remembered first: the page may be closed while the transaction is on its way.
+    this.memory.set(run);
+    const create = await getCreateRunInstructionAsync({
+      payer,
+      wallet: this.wallet,
+      runId,
+      room,
+      region,
+      purse: PURSE,
+      hero: Hero.Garrick,
+      mint: this.heller.mint,
+      walletHeller: await this.heller.accountOf(this.wallet.address),
+    });
+    if (!alone) {
+      await this.sponsor.send(create);
+      return this.wait(run);
+    }
+    await this.sponsor.send(
+      create,
+      await getStartRunInstructionAsync({ payer, caller: this.wallet, run }),
+      await getDelegatePlayerInstructionAsync({ payer, run, player }),
+    );
+    await this.play(run);
+  }
+
+  /** Takes a seat in a lobby. False if there was none left to take. */
+  private async sit(run: Address): Promise<boolean> {
+    this.note = "Taking a seat…";
+    this.memory.set(run);
+    try {
       await this.sponsor.send(
-        await getCreateRunInstructionAsync({
-          payer,
+        await getJoinRunInstructionAsync({
+          payer: this.sponsor.signer,
           wallet: this.wallet,
-          runId,
-          room: RoomSize.Solo,
-          region,
-          purse: PURSE,
-          hero: Hero.Garrick,
-          mint: this.heller.mint,
+          run,
           walletHeller: await this.heller.accountOf(this.wallet.address),
+          hero: Hero.Garrick,
         }),
+      );
+    } catch (error) {
+      // Full, gone down or closed in the meantime, unless the seat was taken after all.
+      const lobby = await this.atHome(run);
+      if (lobby.exists && seated(decodeRun(lobby).data).includes(this.wallet.address)) return true;
+      console.warn(error);
+      this.memory.set(null);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Stands at the door of a lobby until the room goes down or the player
+   * gives up the seat. A full room goes down by itself.
+   */
+  private async wait(run: Address): Promise<void> {
+    await this.locate(run);
+    this.stage = "waiting";
+    this.note = "";
+    while (this.stage === "waiting") {
+      const account = await this.atHome(run);
+      if (this.stage !== "waiting") return;
+      if (account.exists && account.programAddress !== PAWNBOUND_PROGRAM_ADDRESS) {
+        return this.play(run);
+      }
+      const lobby = asLobby(account);
+      if (!lobby || !seated(lobby).includes(this.wallet.address)) return this.turnBack();
+      this.run = lobby;
+      this.room = lobby.room;
+      this.floor = this.floorOf(lobby.room);
+
+      const here = seated(lobby).length;
+      const stale = Date.now() / 1000 > Number(lobby.openedAt) + LOBBY_PATIENCE_SECONDS;
+      if (here === seatsOf(lobby.room)) await this.start();
+      else if (here === 1 && stale) {
+        if (await this.leaveLobby()) this.note = "Nobody came. Your purse is back in your wallet.";
+      }
+      await sleep(1000);
+    }
+  }
+
+  /** Whether this player may send the room down now: the host at any time, anyone once it has waited. */
+  canStart(): boolean {
+    const { run } = this;
+    if (this.stage !== "waiting" || !run || this.signing) return false;
+    const waited = Date.now() / 1000 > Number(run.openedAt + LOBBY_SECONDS);
+    return run.host === this.wallet.address || waited;
+  }
+
+  /** Closes the lobby and sends the room down with whoever is there. */
+  async start(): Promise<void> {
+    if (this.signing || this.stage !== "waiting") return;
+    this.signing = true;
+    this.note = "";
+    const { run, player } = this.at!;
+    const payer = this.sponsor.signer;
+    try {
+      await this.sponsor.send(
         await getStartRunInstructionAsync({ payer, caller: this.wallet, run }),
         await getDelegatePlayerInstructionAsync({ payer, run, player }),
       );
-      await this.play(run);
-    });
+    } catch (error) {
+      // If someone else was quicker, the next look at the lobby shows the room has gone.
+      const quicker = error instanceof Refused && error.code === PAWNBOUND_ERROR__ALREADY_STARTED;
+      if (!quicker) this.note = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.signing = false;
+    }
+  }
+
+  /** Gives the seat up and takes the purse back. Says whether that worked. */
+  async leaveLobby(): Promise<boolean> {
+    const lobby = this.run;
+    if (this.signing || this.stage !== "waiting" || !lobby) return false;
+    this.signing = true;
+    const { run, player } = this.at!;
+    try {
+      const { rentPayer: playerRent } = (await fetchPlayerState(this.solana, player)).data;
+      await this.sponsor.send(
+        await getLeaveLobbyInstructionAsync({
+          wallet: this.wallet,
+          run,
+          playerRent,
+          runRent: lobby.rentPayer,
+          walletHeller: await this.heller.accountOf(this.wallet.address),
+        }),
+      );
+      await this.turnBack();
+      return true;
+    } catch (error) {
+      // The room may have gone down in that moment, which the next look at the lobby shows.
+      console.warn(error);
+      return false;
+    } finally {
+      this.signing = false;
+    }
+  }
+
+  /** Away from a door that is no longer ours. */
+  private async turnBack(): Promise<void> {
+    this.forget();
+    this.run = undefined;
+    this.stage = "idle";
+    this.note = "";
+    await this.count();
+  }
+
+  /** How many players are at the door of the room the player waits at. */
+  gathered(): number {
+    return this.stage === "waiting" && this.run ? seated(this.run).length : 0;
+  }
+
+  /** The address of the room the player waits at, to invite someone to. */
+  door(): Address | undefined {
+    return this.stage === "waiting" ? this.at?.run : undefined;
   }
 
   /**
    * For when the page opens: counts the wallet's HELLER and picks up the run
-   * the page was in before it was reloaded, if any.
+   * the page was in before it was reloaded. A player who was in none goes to
+   * the room they were invited to, if they came by an invitation.
    */
-  async resume(): Promise<void> {
+  async resume(invited?: Address): Promise<void> {
     if (this.stage !== "idle") return;
     this.stage = "entering";
     await this.attempt(async () => {
       await this.count();
-      if (!(await this.pickUp())) this.stage = "idle";
+      if (await this.pickUp()) return;
+      this.stage = "idle";
+      if (invited) await this.join(invited);
     });
   }
 
@@ -253,10 +444,29 @@ export class Session {
     );
   }
 
-  /** Health left, in tenths of a heart. */
+  /** Our health left, in tenths of a heart. */
   health(): number {
-    const taken = this.player && this.monsters ? this.monsters.damage[this.player.seat] : 0;
-    return Math.max(0, PLAYER_HEALTH - taken);
+    return this.player ? this.healthOf(this.player) : PLAYER_HEALTH;
+  }
+
+  /** The health someone in the run has left. */
+  healthOf(player: PlayerState): number {
+    return Math.max(0, PLAYER_HEALTH - (this.monsters?.damage[player.seat] ?? 0));
+  }
+
+  /** Whether someone is still in the dungeon: neither fallen nor out through the gate. */
+  isInside(player: PlayerState): boolean {
+    return player.leftAtSlot === 0n && this.healthOf(player) > 0;
+  }
+
+  /** The other players of the run. */
+  rivals(): PlayerState[] {
+    return this.party.filter((player) => player.seat !== this.player?.seat);
+  }
+
+  /** Whether our hero is out of a run that goes on for the others. */
+  isWatching(): boolean {
+    return this.stage === "playing" && !!this.player && !this.isInside(this.player);
   }
 
   /** What the hero carries: the purse, what their kills paid and what is left of a loan. */
@@ -448,8 +658,8 @@ export class Session {
   }
 
   private canAct(): boolean {
-    const inside = this.stage === "playing" && !this.player?.leftAtSlot;
-    return inside && this.health() > 0 && performance.now() >= this.readyAt;
+    const inside = this.stage === "playing" && !!this.player && this.isInside(this.player);
+    return inside && performance.now() >= this.readyAt;
   }
 
   /**
@@ -479,18 +689,23 @@ export class Session {
 
   /** The accounts of everyone in the run, in seat order, as the program wants them. */
   private players(role: AccountRole.READONLY | AccountRole.WRITABLE): AccountMeta[] {
-    // Solo for now, so the only player is ours.
-    return [{ address: this.at!.player, role }];
+    return this.at!.players.map((address) => ({ address, role }));
   }
 
-  /** Follows the run on its rollup, from wherever it has got to. */
-  private async play(run: Address): Promise<void> {
+  /** Works out where a run keeps its monsters and our player. */
+  private async locate(run: Address): Promise<void> {
     const [[monsters], [player]] = await Promise.all([
       findMonstersPda({ run }),
       findPlayerPda({ run, wallet: this.wallet.address }),
     ]);
-    this.at = { run, monsters, player };
+    this.at = { run, monsters, player, players: [] };
+  }
+
+  /** Follows the run from wherever it has got to: its lobby, its rollup or back home. */
+  private async play(run: Address): Promise<void> {
+    await this.locate(run);
     this.run = this.monsters = this.player = undefined;
+    this.party = [];
     this.broughtHome = this.paid = undefined;
     this.signing = false;
     this.ticksSent = this.readyAt = this.underway = 0;
@@ -501,9 +716,15 @@ export class Session {
       const account = await this.atHome(run);
       return account.exists ? account : undefined;
     });
-    const region = decodeRun(home).data.region;
-    this.rollup = await Rollup.open(ROLLUPS[region], this.wallet);
-    if (home.programAddress === PAWNBOUND_PROGRAM_ADDRESS) return this.wrapUp();
+    const atHome = home.programAddress === PAWNBOUND_PROGRAM_ADDRESS;
+    const left = decodeRun(home).data;
+    if (atHome && left.phase === Phase.Lobby) return this.wait(run);
+    // Solana keeps a run as it was when its lobby closed, so these are all its players.
+    this.at!.players = await Promise.all(
+      seated(left).map(async (wallet) => (await findPlayerPda({ run, wallet }))[0]),
+    );
+    this.rollup = await Rollup.open(ROLLUPS[left.region], this.wallet);
+    if (atHome) return this.wrapUp();
 
     this.note = "Walking down…";
     const rollup = this.rollup;
@@ -516,25 +737,23 @@ export class Session {
     this.room = arrived.room;
     this.floor = this.floorOf(arrived.room);
     if (arrived.phase === Phase.Ended) return this.wrapUp();
-    if (arrived.phase === Phase.Starting) {
-      const begin = getBeginRunInstruction({ run, monsters });
-      await this.eventually(() =>
-        rollup
-          .send({ ...begin, accounts: [...begin.accounts, ...this.players(AccountRole.WRITABLE)] })
-          .then(
-            () => true,
-            // Someone else was quicker, which is just as good.
-            (error) => error instanceof Refused && error.code === PAWNBOUND_ERROR__NOT_STARTING,
-          ),
-      );
+    if (arrived.phase === Phase.Starting && !(await this.begin())) {
+      return this.wrapUp("The room never got down. The purses go back…");
     }
 
+    const { monsters, player, players } = this.at!;
     rollup.watch(run, (account) => (this.run = decodeRun(account).data));
     rollup.watch(monsters, (account) => (this.monsters = decodeMonsters(account).data));
-    rollup.watch(player, (account) => (this.player = decodePlayerState(account).data));
-    const hero = await this.eventually(async () =>
-      this.run && this.monsters ? this.player : undefined,
+    players.forEach((address, i) =>
+      rollup.watch(address, (account) => {
+        this.party[i] = decodePlayerState(account).data;
+        if (address === player) this.player = this.party[i];
+      }),
     );
+    const hero = await this.eventually(async () => {
+      const everyone = players.every((_, i) => this.party[i]);
+      return this.run && this.monsters && everyone ? this.player : undefined;
+    });
 
     this.hero = { x: hero.x, y: hero.y };
     this.action = hero.lastAction;
@@ -543,16 +762,63 @@ export class Session {
     this.beat = setInterval(() => this.pulse(), 20);
   }
 
+  /**
+   * Gets everyone to the rollup and starts the clock there. False if the
+   * room is still not complete when its time to begin is over.
+   */
+  private async begin(): Promise<boolean> {
+    const { run, monsters } = this.at!;
+    const begin = getBeginRunInstruction({ run, monsters });
+    const everyone = {
+      ...begin,
+      accounts: [...begin.accounts, ...this.players(AccountRole.WRITABLE)],
+    };
+    const since = performance.now();
+    let down = false;
+    for (;;) {
+      const waited = performance.now() - since;
+      down ||= await this.sendDown(waited > STRAGGLER_MS);
+      const begun = await this.rollup!.send(everyone).then(
+        () => true,
+        // Someone else was quicker, which is just as good.
+        (error) => error instanceof Refused && error.code === PAWNBOUND_ERROR__NOT_STARTING,
+      );
+      if (begun) return true;
+      if (waited > CALL_OFF_MS) return false;
+      await sleep(300);
+    }
+  }
+
+  /**
+   * Sends our player after the run to its rollup, and with `stragglers` also
+   * anyone else who is still on Solana. Says whether everyone has left.
+   */
+  private async sendDown(stragglers: boolean): Promise<boolean> {
+    const { run, player, players } = this.at!;
+    const payer = this.sponsor.signer;
+    const accounts = await fetchEncodedAccounts(this.solana, players, { commitment: "confirmed" });
+    const behind = accounts.filter(
+      (account) => account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS,
+    );
+    for (const { address } of behind) {
+      if (address !== player && !stragglers) continue;
+      await this.sponsor
+        .send(await getDelegatePlayerInstructionAsync({ payer, run, player: address }))
+        // Their own page may have sent them in the same moment.
+        .catch(() => {});
+    }
+    return behind.length === 0;
+  }
+
   /** What has to happen on its own while a run is played. */
   private pulse(): void {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup || this.stage !== "playing") return;
-    // Alone down there, a hero who has fallen or walked out ends the run as well.
+    // It is over when time is up, or sooner when everyone has fallen or walked out.
     if (
       run.phase === Phase.Ended ||
       rollup.slot() >= Number(run.endsAtSlot) ||
-      this.health() === 0 ||
-      this.player?.leftAtSlot
+      !this.party.some((player) => this.isInside(player))
     ) {
       void this.attempt(() => this.wrapUp());
       return;
@@ -582,13 +848,15 @@ export class Session {
   }
 
   /** Ends the run on the rollup, waits for it on Solana and closes it there. */
-  private async wrapUp(): Promise<void> {
+  private async wrapUp(note?: string): Promise<void> {
     this.stage = "leaving";
-    this.note = this.player?.leftAtSlot
-      ? "Out through the gate…"
-      : this.seized()
-        ? "The Usurer takes his due…"
-        : "The gate closes…";
+    this.note =
+      note ??
+      (this.player?.leftAtSlot
+        ? "Out through the gate…"
+        : this.seized()
+          ? "The Usurer takes his due…"
+          : "The gate closes…");
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;

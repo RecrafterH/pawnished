@@ -1,8 +1,24 @@
-import type { Offer, Session } from "./chain/session";
-import { H_E_L_L_E_R as HELLER, LIQUIDATION_PERCENT, PLAYER_HEALTH } from "./generated";
+import { seatsOf } from "./chain/lobbies";
+import { PURSE, type Offer, type Session } from "./chain/session";
+import { SEAT_COLOURS } from "./game/seats";
+import {
+  H_E_L_L_E_R as HELLER,
+  LIQUIDATION_PERCENT,
+  LOBBY_SECONDS,
+  PLAYER_HEALTH,
+  RoomSize,
+} from "./generated";
 
 /** Health comes in tenths of a heart. */
 const HEARTS = PLAYER_HEALTH / 10;
+
+/** The ways down, as the buttons name them. */
+const ROOMS: [RoomSize, string][] = [
+  [RoomSize.Solo, "Alone"],
+  [RoomSize.Duel, "Duel"],
+  [RoomSize.Squad, "Squad of 4"],
+  [RoomSize.Full, "Room of 8"],
+];
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -19,6 +35,7 @@ const clock = (seconds: number) => {
 function verdict(session: Session): string {
   const { broughtHome: home, paid, run, player } = session;
   if (home === undefined || !run) return "";
+  if (run.endsAtSlot === 0n) return "The room never got down. Your purse is back in your wallet.";
   if (paid) {
     const loan = paid.loan > 0n ? ` and the loan ${coins(paid.loan)}` : "";
     return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.`;
@@ -27,6 +44,30 @@ function verdict(session: Session): string {
   const how = session.health() > 0 ? "The gate shut on you" : "You fell";
   const usurer = player && player.borrowed > 0n ? " The Usurer was paid first." : "";
   return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}`;
+}
+
+/** Who is at the door of the room the player waits at, and what happens next. */
+function atTheDoor(session: Session): string {
+  const { run } = session;
+  if (!run) return "";
+  const [here, seats] = [session.gathered(), seatsOf(run.room)];
+  const opensIn = Number(run.openedAt + LOBBY_SECONDS) - Date.now() / 1000;
+  const next = session.canStart()
+    ? "It goes down when it is full, or when you say so."
+    : opensIn > 0
+      ? `It goes down when it is full. Anyone may send it in ${clock(opensIn)}.`
+      : "Going down…";
+  return `${here} of ${seats} at the door. ${next}`;
+}
+
+/** What is said under the screen to a hero who is out while the others play on. */
+function watching(session: Session): string {
+  const how = session.player?.leftAtSlot
+    ? "You are out"
+    : session.seized()
+      ? "The Usurer caught you"
+      : "You fell";
+  return `${how}. The others play on.`;
 }
 
 /** What the Usurer says to a hero at his stall who is not offered a loan. */
@@ -68,10 +109,18 @@ function write(target: HTMLElement, text: string): void {
 
 /**
  * Keeps the bar on top and the gate screen in step with the session.
- * `onEnter` is called when the player presses the button.
+ * `onEnter` is called when the player picks a way down.
  */
 export function showHud(session: Session, onEnter: () => void): void {
-  const [hud, gate, enter] = [element("hud"), element("gate"), element<HTMLButtonElement>("enter")];
+  const [hud, gate, rooms, door] = [
+    element("hud"),
+    element("gate"),
+    element("rooms"),
+    element("door"),
+  ];
+  const [start, invite] = [element("start"), element("invite")];
+  const roster = element("roster");
+  let listed = "";
   const [hearts, time, purse, note, pocket, status] = [
     element("hearts"),
     element("time"),
@@ -95,9 +144,32 @@ export function showHud(session: Session, onEnter: () => void): void {
   for (let i = 0; i < HEARTS; i++) hearts.append(heart.cloneNode(true));
   let shown = -1;
 
-  enter.addEventListener("click", () => {
+  rooms.firstElementChild!.append(
+    ...ROOMS.map(([room, name]) => {
+      const button = document.createElement("button");
+      button.textContent = name;
+      button.addEventListener("click", () => {
+        onEnter();
+        void session.enter(room);
+      });
+      return button;
+    }),
+  );
+  write(
+    element("stake"),
+    `Every run stakes ${coins(PURSE)} HELLER. In a duel, a squad or a room of 8 you meet whoever else is waiting.`,
+  );
+  start.addEventListener("click", () => {
     onEnter();
-    void session.enter();
+    void session.start();
+  });
+  element("turn-back").addEventListener("click", () => void session.leaveLobby());
+  invite.addEventListener("click", async () => {
+    const link = new URL(location.href);
+    link.search = new URLSearchParams({ room: session.door() ?? "" }).toString();
+    await navigator.clipboard.writeText(link.href);
+    invite.textContent = "Copied";
+    setTimeout(() => (invite.textContent = "Copy invitation"), 1500);
   });
   // A loan is signed with its number key or a click, and the toll is paid with E.
   document.addEventListener("keydown", ({ key, repeat }) => {
@@ -138,14 +210,35 @@ export function showHud(session: Session, onEnter: () => void): void {
     pay.hidden = (session.wayOut()?.home ?? -1n) < 0n;
   };
 
+  /** A square for each of the others: dim once they have fallen, hollow once they are out. */
+  const others = () => {
+    const rivals = session.rivals().map((rival) => ({
+      colour: SEAT_COLOURS[rival.seat],
+      state: rival.leftAtSlot ? "gone" : session.healthOf(rival) === 0 ? "fallen" : "",
+    }));
+    const now = JSON.stringify(rivals);
+    if (now === listed) return;
+    listed = now;
+    roster.replaceChildren(
+      ...rivals.map(({ colour, state }) => {
+        const square = document.createElement("i");
+        square.className = state;
+        square.style.setProperty("--seat", `#${colour.toString(16)}`);
+        return square;
+      }),
+    );
+  };
+
   const draw = () => {
     // The run stays on screen while it is brought home, so the last blow can be seen.
     const inRun = session.stage === "playing" || session.stage === "leaving";
     hud.hidden = !inRun;
     gate.hidden = inRun;
     if (inRun) {
-      status.hidden = session.stage === "playing";
-      write(status, session.note);
+      const out = session.isWatching();
+      status.hidden = session.stage === "playing" && !out;
+      write(status, out ? watching(session) : session.note);
+      others();
       const left = Math.ceil(session.health() / 10);
       if (left !== shown) {
         shown = left;
@@ -178,14 +271,22 @@ export function showHud(session: Session, onEnter: () => void): void {
         bar.style.width = share(owes);
         afterCall.style.width = share(call === undefined ? owes : 2n * owes);
       }
-      deal();
-      leave();
+      // Nobody deals with a hero who is out.
+      if (out) pact.hidden = exit.hidden = true;
+      else {
+        deal();
+        leave();
+      }
     } else {
       pact.hidden = exit.hidden = true;
-      const over = session.stage === "over";
-      enter.hidden = session.stage !== "idle" && !over;
-      write(enter, over ? "Go down again" : "Enter the Old Mint");
-      write(note, over ? verdict(session) : session.note);
+      const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
+      rooms.hidden = session.stage !== "idle" && !over;
+      door.hidden = !waiting;
+      start.hidden = !session.canStart();
+      write(
+        note,
+        over ? verdict(session) : waiting && !session.note ? atTheDoor(session) : session.note,
+      );
       const held = session.pocket;
       write(pocket, held === undefined ? "" : `${coins(held)} HELLER in your wallet`);
     }

@@ -1,7 +1,8 @@
 import { isSome } from "@solana/kit";
 import Phaser from "phaser";
-import { Direction, type Monster } from "../generated";
+import { Direction, type Monster, type PlayerState } from "../generated";
 import { TILE } from "./dungeon";
+import { SEAT_COLOURS } from "./seats";
 
 /** Every hero and monster is drawn on one sheet of this shape: a row per facing. */
 const COLUMNS = 20;
@@ -82,7 +83,9 @@ function facingOf(dx: number, dy: number, otherwise: Direction): Direction {
 class Actor {
   readonly sprite: Phaser.GameObjects.Sprite;
   private readonly shadow: Phaser.GameObjects.Image;
-  private tile: { x: number; y: number };
+  protected tile: { x: number; y: number };
+  /** The colour the figure wears, if it is not drawn as it was painted. */
+  protected tint?: number;
   /** Set while a clip plays that has to finish before the figure walks or stands again. */
   private busy = false;
   private after = () => {};
@@ -150,7 +153,13 @@ class Actor {
   /** A short red blink for a hit taken. */
   protected wince(): void {
     this.sprite.setTint(0xff5c5c);
-    this.scene.time.delayedCall(120, () => this.sprite.active && this.sprite.clearTint());
+    this.scene.time.delayedCall(120, () => this.sprite.active && this.dress());
+  }
+
+  /** Puts the figure's own colour back on. */
+  protected dress(): void {
+    if (this.tint === undefined) this.sprite.clearTint();
+    else this.sprite.setTint(this.tint);
   }
 
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
@@ -206,6 +215,36 @@ export class HeroActor extends Actor {
     this.fallen = true;
     // The last frame stays: the hero lies where they fell.
     this.act("death", () => {});
+  }
+}
+
+/** Another player's hero, drawn from what the chain says about them. */
+export class RivalActor extends HeroActor {
+  private action: number;
+  private health: number;
+
+  constructor(scene: Phaser.Scene, player: PlayerState, health: number) {
+    super(scene, player.x, player.y);
+    this.tint = SEAT_COLOURS[player.seat];
+    this.dress();
+    this.action = player.lastAction;
+    this.health = health;
+    if (health === 0) this.fall();
+  }
+
+  /** Brings the picture in line with the player and the health they have left. */
+  see(player: PlayerState, health: number, ms: number): void {
+    if (player.leftAtSlot > 0n) return this.hide();
+    const [dx, dy] = [player.x - this.tile.x, player.y - this.tile.y];
+    this.update(player.x, player.y, facingOf(dx, dy, this.facing), ms);
+    // A step or swing was counted and they stand where they stood: it was a swing.
+    if (dx === 0 && dy === 0 && player.lastAction > this.action) this.swing();
+    this.action = player.lastAction;
+    if (health < this.health) {
+      this.hurt();
+      if (health === 0) this.fall();
+    }
+    this.health = health;
   }
 }
 

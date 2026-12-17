@@ -6,7 +6,7 @@ import { Heller } from "../src/chain/heller";
 import { Session } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
-import { Direction } from "../src/generated";
+import { Direction, RoomSize } from "../src/generated";
 
 const floor = new Floor(
   readFileSync(new URL("../../programs/pawnbound/maps/old_mint_duel.txt", import.meta.url), "utf8"),
@@ -23,7 +23,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const began = performance.now();
 const clock = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 
-await session.enter();
+await session.enter(RoomSize.Solo);
 if (session.stage !== "playing") throw new Error(`could not enter: ${session.note}`);
 console.log(`${clock()}: playing, hero on (${session.hero.x}, ${session.hero.y})`);
 
