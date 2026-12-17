@@ -54,6 +54,10 @@ export type Monster = {
    * None for one that stays where it is, as the Hoarder does.
    */
   home: Option<ReadonlyUint8Array>;
+  /** The way it looks. A Safeback's shell covers it from there. */
+  facing: Direction;
+  /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
+  robbed: Option<number>;
 };
 
 export type MonsterArgs = {
@@ -74,6 +78,10 @@ export type MonsterArgs = {
    * None for one that stays where it is, as the Hoarder does.
    */
   home: OptionOrNullable<ReadonlyUint8Array>;
+  /** The way it looks. A Safeback's shell covers it from there. */
+  facing: DirectionArgs;
+  /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
+  robbed: OptionOrNullable<number>;
 };
 
 export function getMonsterEncoder(): Encoder<MonsterArgs> {
@@ -85,6 +93,8 @@ export function getMonsterEncoder(): Encoder<MonsterArgs> {
     ["wait", getU8Encoder()],
     ["aim", getOptionEncoder(getDirectionEncoder())],
     ["home", getOptionEncoder(fixEncoderSize(getBytesEncoder(), 2))],
+    ["facing", getDirectionEncoder()],
+    ["robbed", getOptionEncoder(getU8Encoder())],
   ]);
 }
 
@@ -97,6 +107,8 @@ export function getMonsterDecoder(): Decoder<Monster> {
     ["wait", getU8Decoder()],
     ["aim", getOptionDecoder(getDirectionDecoder())],
     ["home", getOptionDecoder(fixDecoderSize(getBytesDecoder(), 2))],
+    ["facing", getDirectionDecoder()],
+    ["robbed", getOptionDecoder(getU8Decoder())],
   ]);
 }
 

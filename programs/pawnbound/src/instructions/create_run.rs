@@ -27,7 +27,8 @@ pub struct CreateRun<'info> {
         seeds = [MONSTERS_SEED, run.key().as_ref()],
         bump
     )]
-    pub monsters: Account<'info, Monsters>,
+    // On the heap: with it, the accounts would not fit this instruction's stack.
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(
         init,
         payer = payer,

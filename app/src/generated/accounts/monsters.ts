@@ -95,6 +95,11 @@ export type Monsters = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
+   * The HELLER a Pinchbat holds of each seat's hero. Only one bat ever
+   * holds a hero's coins, and they are theirs again when it dies.
+   */
+  stolen: Array<bigint>;
+  /**
    * How many ticks had been played when each seat's hero fell. Zero for
    * the living: nothing attacks in the first ticks.
    */
@@ -132,6 +137,11 @@ export type MonstersArgs = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
+   * The HELLER a Pinchbat holds of each seat's hero. Only one bat ever
+   * holds a hero's coins, and they are theirs again when it dies.
+   */
+  stolen: Array<number | bigint>;
+  /**
    * How many ticks had been played when each seat's hero fell. Zero for
    * the living: nothing attacks in the first ticks.
    */
@@ -166,6 +176,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["list", getArrayEncoder(getMonsterEncoder(), { size: 40 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["health", getArrayEncoder(getU16Encoder(), { size: 8 })],
+      ["stolen", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["fellAt", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["usurer", getCollectorEncoder()],
       ["seized", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
@@ -188,6 +199,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["list", getArrayDecoder(getMonsterDecoder(), { size: 40 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["health", getArrayDecoder(getU16Decoder(), { size: 8 })],
+    ["stolen", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["fellAt", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["usurer", getCollectorDecoder()],
     ["seized", getArrayDecoder(getBooleanDecoder(), { size: 8 })],

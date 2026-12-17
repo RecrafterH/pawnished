@@ -106,7 +106,9 @@ function watching(session: Session): string {
 /** What the Usurer says to a hero at his stall who is not offered a loan. */
 function noLoan(session: Session): string {
   const debt = session.debt();
-  if (debt > 0n) return `You owe me ${running(debt)} HELLER. I collect at the gate.`;
+  const call = session.nextCallIn();
+  const doubles = call === undefined ? "" : ` It doubles in ${clock(call)}.`;
+  if (debt > 0n) return `You owe me ${running(debt)} HELLER. I collect at the gate.${doubles}`;
   return session.health() > 0 ? "My book is closed for this run." : "";
 }
 
@@ -120,7 +122,7 @@ function tollkeeper(session: Session): string {
   const dust = out.dust > 0n ? ` I give you ${running(out.dust)} for your dust.` : "";
   const rest =
     out.home < 0n
-      ? ` You are ${running(-out.home)} short.`
+      ? ` You are ${running(-out.home)} short. Earn it from the slimes, or the gate stays shut.`
       : ` You walk out with ${running(out.home)}.`;
   return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${rest}`;
 }
@@ -214,6 +216,9 @@ function showWallet(session: Session): void {
   };
   draw();
 }
+
+/** The debt bar flashes for this long before a debt doubles. */
+const CALL_WARNING_SECONDS = 10;
 
 /** One loan as a button: what it is, and under it what it means in coins. */
 function offerButton(offer: Offer, key: number): HTMLButtonElement {
@@ -400,7 +405,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   /** The Usurer's panel, while the hero stands at his stall. */
   const deal = () => {
     const offers = session.offers();
-    const words = offers.length > 0 ? "Short of coin? Sign here." : noLoan(session);
+    const words =
+      offers.length > 0
+        ? `Short of coin? Sign here. When the gate opens I call it in, and from then it doubles every ${Math.round(session.callInEvery())} seconds.`
+        : noLoan(session);
     pact.hidden = !session.atStall() || words === "";
     if (pact.hidden) return;
     write(line, words);
@@ -437,7 +445,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
 
   /**
    * News of the dungeon, one thing at a time: a Hoarder that woke, the
-   * Usurer's patience running out, or else what the room owes him.
+   * Usurer's patience running out, coins a Pinchbat holds, or else what the
+   * room owes him.
    */
   const news = (): string => {
     const hoarder = session.hoarder();
@@ -446,9 +455,15 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       const where = compass(hoarder.x - session.hero.x, hoarder.y - session.hero.y);
       return `A Hoarder woke to the ${where}.${escaped ? " It sheds fragments." : ""}`;
     }
-    if (session.gateOpensIn() === 0) {
-      return session.gateOpenFor() < NEWS_SECONDS ? "His patience is gone. The dungeon wakes." : "";
+    const open = session.gateOpensIn() === 0;
+    if (open && session.gateOpenFor() < NEWS_SECONDS) {
+      return "His patience is gone. The dungeon wakes.";
     }
+    const stolen = session.stolen();
+    if (stolen > 0n) {
+      return `A Pinchbat has ${coins(stolen)} of your HELLER. Kill it to get them back.`;
+    }
+    if (open) return "";
     const owed = session.roomOwes();
     return owed > 0n ? `The room owes ${coins(owed)}. The dungeon stirs.` : "";
   };
@@ -520,11 +535,12 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
         const throws = session.throwsLeft();
         const next = hunted
           ? ` · he is coming${throws > 0 ? ` · Q throws coins (${throws})` : ""}`
-          : call === undefined || session.gateOpensIn() > 0
+          : call === undefined
             ? ""
             : ` · doubles in ${clock(call)}`;
         write(owed, `owes ${running(owes)}${next}`);
         debt.classList.toggle("hunted", hunted);
+        debt.classList.toggle("calling", call !== undefined && call <= CALL_WARNING_SECONDS);
         // The bar is the debt as a share of what the hero carries, and behind
         // it, fainter, where the next call will put it.
         const share = (amount: bigint) =>

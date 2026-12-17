@@ -23,6 +23,6 @@ pub fn handle_throw_coins(ctx: Context<ThrowCoins>) -> Result<()> {
     require!(run.in_play(Clock::get()?.slot), PawnError::NotRunning);
     player.check_present(monsters)?;
     monsters.hold_off(player.seat)?;
-    player.thrown += run.throw_cost(player);
+    player.thrown += run.throw_cost(player, monsters);
     Ok(())
 }

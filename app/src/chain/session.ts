@@ -594,12 +594,21 @@ export class Session {
     return this.stage === "playing" && !!this.player && !this.isInside(this.player);
   }
 
-  /** What the hero carries: the purse, what their kills paid and what is left of a loan. */
+  /** The HELLER a Pinchbat holds of the hero's. They are theirs again when it dies. */
+  stolen(): bigint {
+    const { monsters, player } = this;
+    return (monsters && player && monsters.stolen[player.seat]) || 0n;
+  }
+
+  /**
+   * What the hero carries: the purse, what their kills paid and what is left
+   * of a loan, less what they threw at the Usurer and what a Pinchbat has.
+   */
   carried(): bigint {
     const { run, player } = this;
     if (!run || !player) return 0n;
     const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
-    return run.purse + player.heller + player.borrowed - fee - player.thrown;
+    return run.purse + player.heller + player.borrowed - fee - player.thrown - this.stolen();
   }
 
   /** What the hero owes the Usurer right now. */
@@ -664,6 +673,11 @@ export class Session {
   toll(): bigint {
     const { run, rollup } = this;
     return run && rollup ? this.tollAt(run, rollup.slot()) : 0n;
+  }
+
+  /** How long the Usurer leaves between two calls on his loans, in seconds. */
+  callInEvery(): number {
+    return this.run ? callInSlots(this.run.room) / Number(SLOTS_PER_SECOND) : 0;
   }
 
   /** Seconds until a debt next doubles, if the Usurer calls again before time is up. */

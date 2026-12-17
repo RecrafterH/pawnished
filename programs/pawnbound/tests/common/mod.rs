@@ -21,7 +21,7 @@ use {
         vrf::consts::VRF_PROGRAM_ID,
     },
     magicsvm::MagicSVM,
-    pawnbound::{accounts, instruction as ix, oracle, CALM_TICKS, SLIME_SIGHT},
+    pawnbound::{accounts, instruction as ix, oracle, CALM_TICKS, PINCHBAT_SIGHT},
     solana_account::Account,
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
@@ -1025,7 +1025,7 @@ pub fn wait_at_the_gate(w: &mut World, run: Pubkey, who: &Keypair, percent: u64)
     w.catch_up(run);
 }
 
-/// Walks to the nearest tile that no slime can see from where it is now.
+/// Walks to the nearest tile that no monster can see from where it is now.
 pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
     let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
     let monsters = w.monsters(run);
@@ -1035,7 +1035,7 @@ pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
         !map.is_wall(tx, ty)
             && alive
                 .map(|m| m.x.abs_diff(tx) + m.y.abs_diff(ty))
-                .all(|gap| gap > SLIME_SIGHT)
+                .all(|gap| gap > PINCHBAT_SIGHT)
     };
     let target = (0..=u8::MAX)
         .flat_map(|ty| (0..=u8::MAX).map(move |tx| (tx, ty)))

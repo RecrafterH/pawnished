@@ -39,7 +39,7 @@ fn the_usurer_stays_in_while_every_debt_is_under_the_line() {
     let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
     // The largest loan with all its interest is still short of the line.
     let debt = state.debt(&player, w.slot());
-    assert!(debt * 100 < state.carried(&player) * LIQUIDATION_PERCENT);
+    assert!(debt * 100 < state.carried(&player, &w.monsters(run)) * LIQUIDATION_PERCENT);
     assert_eq!(w.monsters(run).usurer.prey, None);
 }
 
@@ -124,13 +124,13 @@ fn coins_thrown_in_his_way_hold_him_for_a_moment_and_are_gone() {
     w.ticks(run, WARNING + 1);
     let far = gap(&w, run, &host);
     let state: Run = w.read(Ephemeral, &run);
-    let carried = state.carried(&w.player(run, &host));
+    let carried = state.carried(&w.player(run, &host), &w.monsters(run));
 
     w.throw(run, &host).unwrap();
     let thrown = carried * THROW_PERCENT / 100;
     let player = w.player(run, &host);
     assert_eq!(player.thrown, thrown);
-    assert_eq!(state.carried(&player), carried - thrown);
+    assert_eq!(state.carried(&player, &w.monsters(run)), carried - thrown);
     // He stands still for as long as it takes him to pick them up.
     w.ticks(run, STEP - 1 + THROW_HOLD_TICKS as u32);
     assert_eq!(gap(&w, run, &host), far);

@@ -186,10 +186,13 @@ pub enum Phase {
     Ended,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
 pub enum Direction {
     Up,
     Right,
+    #[default]
     Down,
     Left,
 }
@@ -379,15 +382,18 @@ impl Run {
     }
 
     /// The HELLER a player carries: the purse, what they have won and what
-    /// is left of a loan after its fee, less what they threw at the Usurer.
-    /// Dust is not HELLER until it is sold.
-    pub fn carried(&self, player: &PlayerState) -> u64 {
-        self.purse + player.heller + player.borrowed - player.loan_fee() - player.thrown
+    /// is left of a loan after its fee, less what they threw at the Usurer
+    /// and what a Pinchbat has of theirs. Dust is not HELLER until it is sold.
+    pub fn carried(&self, player: &PlayerState, monsters: &Monsters) -> u64 {
+        self.purse + player.heller + player.borrowed
+            - player.loan_fee()
+            - player.thrown
+            - monsters.stolen[player.seat as usize]
     }
 
     /// What one throw of coins in the Usurer's way costs a player now.
-    pub fn throw_cost(&self, player: &PlayerState) -> u64 {
-        let carried = self.carried(player);
+    pub fn throw_cost(&self, player: &PlayerState, monsters: &Monsters) -> u64 {
+        let carried = self.carried(player, monsters);
         (carried * THROW_PERCENT / 100).max(HELLER).min(carried)
     }
 
@@ -399,7 +405,7 @@ impl Run {
             return (self.purse, 0);
         }
         let fee_burned = player.loan_fee() * LOAN_FEE_BURN_PERCENT / 100;
-        let carried = self.carried(player);
+        let carried = self.carried(player, monsters);
 
         // Out through the gate: debt and toll as they stood at that moment.
         if player.left_at_slot != 0 {
@@ -425,7 +431,7 @@ impl Run {
             ticks => self.slot_of_tick(ticks),
         };
         let left = self
-            .carried(player)
+            .carried(player, monsters)
             .saturating_sub(self.debt(player, lost_at));
         // Whoever the Usurer caught keeps nothing at all.
         let kept = if monsters.seized[player.seat as usize] {
@@ -467,9 +473,9 @@ impl Run {
     }
 
     /// Whether a player's debt has reached the red line at `slot`.
-    pub fn is_over_the_line(&self, player: &PlayerState, slot: u64) -> bool {
+    pub fn is_over_the_line(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> bool {
         let debt = self.debt(player, slot);
-        debt > 0 && debt * 100 >= self.carried(player) * LIQUIDATION_PERCENT
+        debt > 0 && debt * 100 >= self.carried(player, monsters) * LIQUIDATION_PERCENT
     }
 
     /// The toll for leaving at `slot`: it falls in a straight line from the

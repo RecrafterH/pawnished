@@ -18,6 +18,8 @@ import {
 export enum Kind {
   Slime,
   Hoarder,
+  Pinchbat,
+  Safeback,
 }
 
 export type KindArgs = Kind;

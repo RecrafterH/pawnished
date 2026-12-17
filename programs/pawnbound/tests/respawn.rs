@@ -53,7 +53,7 @@ fn at_their_feet(w: &mut World, run: Pubkey, slot: usize, kind: Kind, health: u8
 fn slimes_awake(w: &World, run: Pubkey) -> usize {
     let monsters = w.monsters(run);
     let awake = monsters.list.iter().filter(|m| m.health > 0);
-    awake.filter(|m| m.kind == Kind::Slime).count()
+    awake.filter(|m| m.kind != Kind::Hoarder).count()
 }
 
 #[test]
@@ -323,5 +323,5 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
     assert_eq!(slimes_awake(&w, run), pack);
-    assert!(w.last_cost < 200_000, "{} units", w.last_cost);
+    assert!(w.last_cost < 150_000, "{} units", w.last_cost);
 }

@@ -12,7 +12,7 @@ import {
   TICK_SLOTS,
   USURER_STEP_TICKS,
 } from "../generated";
-import { Bystander, HeroActor, RivalActor, SlimeActor, type SlimeEvent } from "./actors";
+import { Bystander, HeroActor, RivalActor, MonsterActor, type MonsterEvent } from "./actors";
 import { Dungeon, fitCamera, GATE_LIT, MAPS, MERCHANT_STALL, TILE } from "./dungeon";
 import { Collector, Usurer } from "./usurer";
 import { Walking } from "./walking";
@@ -41,6 +41,8 @@ const SOUNDS = [
   "monster_death",
   "death",
   "windup_pounce",
+  "windup_slam",
+  "pinchbat_steal",
   "coin_pickup",
   "extraction",
   "ui_confirm",
@@ -108,11 +110,15 @@ const POTIONS: { burst: EffectKey; drink: EffectKey; sound: string }[] = [
 ];
 /** A heart pops out of the monster and beats once, then flies to the hero in its last frames. */
 const HEART = { fliesAfterMs: 400, flightMs: 240 };
-const SLIME_SOUNDS: Partial<Record<SlimeEvent, string>> = {
+const MONSTER_SOUNDS: Partial<Record<MonsterEvent, string>> = {
   windup: "windup_pounce",
   hit: "sword_hit",
   death: "monster_death",
+  stole: "pinchbat_steal",
 };
+/** A Safeback winds up with a sound of its own, and a blow on its shell rings dull. */
+const SLAM_SOUND = "windup_slam";
+const SHELL = { sound: "sword_hit", detune: -900 };
 
 const TURN = {
   [Direction.Right]: 0,
@@ -143,7 +149,7 @@ export class Play extends Phaser.Scene {
   private rivals = new Map<number, RivalActor>();
   private outSince?: number;
   private watched?: RivalActor;
-  private slimes: SlimeActor[] = [];
+  private monsters: MonsterActor[] = [];
   private usurers: Usurer[] = [];
   private merchants: Bystander[] = [];
   private atStall = false;
@@ -235,10 +241,11 @@ export class Play extends Phaser.Scene {
     this.watch(time);
 
     session.monsters?.list.forEach((monster, index) => {
-      const slime = (this.slimes[index] ??= new SlimeActor(this, monster));
-      const event = slime.update(monster, TICK_MS);
+      const actor = (this.monsters[index] ??= new MonsterActor(this, monster));
+      const event = actor.update(monster, TICK_MS);
       if (!event) return;
-      const sound = SLIME_SOUNDS[event];
+      const slams = event === "windup" && monster.kind === Kind.Safeback;
+      const sound = slams ? SLAM_SOUND : MONSTER_SOUNDS[event];
       if (sound) this.sound.play(sound);
       if (event === "woke") this.woke(monster.kind === Kind.Hoarder, monster.x, monster.y);
       if (event === "hit") this.effect("hit", monster.x, monster.y);
@@ -274,7 +281,7 @@ export class Play extends Phaser.Scene {
     );
   }
 
-  /** Puts the hero on the map as a run begins. The slimes follow with the first look at them. */
+  /** Puts the hero on the map as a run begins. The monsters follow with the first look at them. */
   private enter(): void {
     const { hero } = this.session;
     this.hero = new HeroActor(this, this.session.player!.hero, hero.x, hero.y);
@@ -450,8 +457,8 @@ export class Play extends Phaser.Scene {
     this.hero = undefined;
     this.rivals.forEach((rival) => rival.destroy());
     this.rivals.clear();
-    this.slimes.forEach((slime) => slime.destroy());
-    this.slimes = [];
+    this.monsters.forEach((monster) => monster.destroy());
+    this.monsters = [];
   }
 
   /** Lets the music go once the run is over. */
@@ -503,10 +510,19 @@ export class Play extends Phaser.Scene {
     } else {
       for (const tile of struck) this.effect(effect, tile.x, tile.y).setAngle(turn);
     }
+    // A Safeback that has its shell turned to the hero takes nothing from the blow.
+    const opposite = (session.facing + 2) % 4;
+    session.monsters?.list.forEach((monster, index) => {
+      const hit = monster.health > 0 && struck.some((t) => t.x === monster.x && t.y === monster.y);
+      if (hit && monster.kind === Kind.Safeback && monster.facing === opposite) {
+        this.monsters[index]?.shrug();
+        this.sound.play(SHELL.sound, { detune: SHELL.detune });
+      }
+    });
     // Kestrel's blades go deep into a monster that is winding up at something else.
     const aim = session.monsterAt(struck[0].x, struck[0].y)?.aim;
     // The directions go round like a clock, so two on is the one opposite.
-    const away = aim && isSome(aim) && aim.value !== (session.facing + 2) % 4;
+    const away = aim && isSome(aim) && aim.value !== opposite;
     if (hero === Hero.Kestrel && away) this.effect("backstab", struck[0].x, struck[0].y);
   }
 

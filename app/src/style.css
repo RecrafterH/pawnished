@@ -250,6 +250,18 @@ svg {
   color: var(--ember);
 }
 
+/* The last seconds before a debt doubles. */
+#debt.calling {
+  animation: calling 0.5s steps(2, jump-none) infinite;
+}
+
+@keyframes calling {
+  to {
+    color: var(--ember);
+    border-color: var(--ember);
+  }
+}
+
 /* Someone to deal with and their terms, over the lower middle of the screen. */
 .counter {
   position: fixed;

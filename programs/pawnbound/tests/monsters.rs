@@ -3,8 +3,8 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT, SLIME_HEALTH, SLIME_HIT,
-        SLIME_REST_TICKS, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
+        monsters::Kind, ATTACK_SLOTS, CALM_TICKS, MAX_TICKS_PER_CALL, SLIME_DROP_PERCENT,
+        SLIME_HEALTH, SLIME_HIT, SLIME_REST_TICKS, SLIME_SIGHT, SLIME_WINDUP_TICKS, TICK_SLOTS,
     },
     Direction::{Down, Left, Right, Up},
 };
@@ -28,11 +28,20 @@ fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
         let map = Map::of(room);
         assert_eq!((map.slimes(), map.lairs().len()), (slimes, lairs));
 
-        // The slimes come first in the list, at full health, each in a lair
-        // of its own.
+        // The pack comes first in the list, at full health, each in a lair
+        // of its own. Its last places are for the Pinchbats and the
+        // Safebacks, one of each for every seven it has room for.
         let monsters = w.monsters(run);
         let (awake, unused) = monsters.list.split_at(slimes);
-        assert!(awake.iter().all(|m| m.health == SLIME_HEALTH));
+        let of = |kind| awake.iter().filter(|m| m.kind == kind).count();
+        assert_eq!(
+            (of(Kind::Pinchbat), of(Kind::Safeback)),
+            (slimes / 7, slimes / 7)
+        );
+        assert!(awake[..slimes - 2 * (slimes / 7)]
+            .iter()
+            .all(|m| m.kind == Kind::Slime && m.health == SLIME_HEALTH));
+        assert!(awake.iter().all(|m| m.health > 0));
         assert!(unused.iter().all(|m| m.health == 0));
         let mut taken = lairs_taken(&w, run);
         assert!(taken.iter().all(|lair| map.lairs().contains(lair)));
@@ -403,14 +412,15 @@ fn a_dead_slime_leaves_dust_worth_a_share_of_the_purse() {
 #[test]
 fn a_late_tick_catches_up_a_few_ticks_at_a_time() {
     let (mut w, _, run) = alone();
-    w.wait_slots(20 * TICK_SLOTS + 3);
+    let late = 2 * MAX_TICKS_PER_CALL + 3;
+    w.wait_slots(late as u64 * TICK_SLOTS + 3);
     w.tick(run).unwrap();
     assert_eq!(w.monsters(run).ticks, MAX_TICKS_PER_CALL);
     w.tick(run).unwrap();
     assert_eq!(w.monsters(run).ticks, 2 * MAX_TICKS_PER_CALL);
     w.tick(run).unwrap();
     w.tick(run).unwrap();
-    assert_eq!(w.monsters(run).ticks, 20);
+    assert_eq!(w.monsters(run).ticks, late);
 }
 
 #[test]

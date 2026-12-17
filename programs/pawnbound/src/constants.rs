@@ -76,9 +76,10 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute. The next call does the rest.
+/// of compute: the heaviest four ticks of a full room take about 120,000
+/// units. The next call does the rest.
 #[constant]
-pub const MAX_TICKS_PER_CALL: u32 = 8;
+pub const MAX_TICKS_PER_CALL: u32 = 4;
 
 /// Nothing attacks in the first three seconds of a run.
 #[constant]
@@ -234,6 +235,62 @@ pub const ROAM_TICKS: u32 = 8;
 /// map still say where its slimes are.
 #[constant]
 pub const ROAM_LEASH: u8 = 2;
+
+/// Of the slimes a map has room for, one in this many is a Pinchbat and
+/// another one a Safeback.
+pub const PACK_SHARE: usize = 7;
+
+/// How many hits a Pinchbat takes.
+#[constant]
+pub const PINCHBAT_HEALTH: u8 = 2;
+
+/// A Pinchbat notices players this many steps away.
+#[constant]
+pub const PINCHBAT_SIGHT: u8 = 6;
+
+/// It flies a tile every tick, four a second: no hero outruns it for long.
+#[constant]
+pub const PINCHBAT_STEP_TICKS: u32 = 1;
+
+/// With a hero's coins in its claws it is heavy, and only makes two tiles
+/// a second. A hero who runs after it catches it.
+#[constant]
+pub const LADEN_STEP_TICKS: u32 = 2;
+
+/// After a swoop that missed it takes two seconds before it swoops again.
+#[constant]
+pub const PINCHBAT_REST_TICKS: u8 = 8;
+
+/// A Pinchbat's swoop takes this share of the HELLER a hero carries. It is
+/// small enough that one theft alone never puts a debt over the red line
+/// that was not close to it.
+#[constant]
+pub const PINCH_PERCENT: u64 = 8;
+
+/// How many hits a Safeback takes, none of them from the front.
+#[constant]
+pub const SAFEBACK_HEALTH: u8 = 4;
+
+/// A Safeback notices players this many steps away.
+#[constant]
+pub const SAFEBACK_SIGHT: u8 = 5;
+
+/// It crawls one tile a second.
+#[constant]
+pub const SAFEBACK_STEP_TICKS: u32 = 4;
+
+/// The warning before its slam: three quarters of a second to get out
+/// from beside it, or behind it.
+#[constant]
+pub const SAFEBACK_WINDUP_TICKS: u8 = 3;
+
+/// After a slam it sits for a second and a half without turning.
+#[constant]
+pub const SAFEBACK_REST_TICKS: u8 = 6;
+
+/// A Safeback's slam costs a heart and a half.
+#[constant]
+pub const SAFEBACK_HIT: u16 = 15;
 
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.

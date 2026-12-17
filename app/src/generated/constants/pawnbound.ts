@@ -72,6 +72,8 @@ export const KILL_BURN_PERCENT: bigint = 5n;
 
 export const KILLER_PERCENT: bigint = 80n;
 
+export const LADEN_STEP_TICKS: number = 2;
+
 export const LINE_REACH: number = 2;
 
 export const LIQUIDATION_PERCENT: bigint = 85n;
@@ -92,13 +94,23 @@ export const MAX_PRESSURE_BPS: bigint = 4000n;
 
 export const MAX_THROWS: number = 3;
 
-export const MAX_TICKS_PER_CALL: number = 8;
+export const MAX_TICKS_PER_CALL: number = 4;
 
 export const MERCHANT_FEE_PERCENT: bigint = 5n;
 
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,
 ]);
+
+export const PINCHBAT_HEALTH: number = 2;
+
+export const PINCHBAT_REST_TICKS: number = 8;
+
+export const PINCHBAT_SIGHT: number = 6;
+
+export const PINCHBAT_STEP_TICKS: number = 1;
+
+export const PINCH_PERCENT: bigint = 8n;
 
 export const PLAYER_HEALTH: number = 50;
 
@@ -121,6 +133,18 @@ export const ROAM_LEASH: number = 2;
 export const ROAM_TICKS: number = 8;
 
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
+
+export const SAFEBACK_HEALTH: number = 4;
+
+export const SAFEBACK_HIT: number = 15;
+
+export const SAFEBACK_REST_TICKS: number = 6;
+
+export const SAFEBACK_SIGHT: number = 5;
+
+export const SAFEBACK_STEP_TICKS: number = 4;
+
+export const SAFEBACK_WINDUP_TICKS: number = 3;
 
 export const SALE_PRESSURE_BPS: bigint = 2500n;
 

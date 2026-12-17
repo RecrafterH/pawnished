@@ -20,7 +20,8 @@ pub struct ClosePlayer<'info> {
         seeds = [MONSTERS_SEED, run.key().as_ref()],
         bump = monsters.bump
     )]
-    // On the heap: with it, the accounts would not fit this instruction's stack.
+    // On the heap, like the three token accounts: together they would not
+    // fit this instruction's stack.
     pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, close = player_rent, has_one = run)]
     pub player: Account<'info, PlayerState>,
@@ -31,11 +32,11 @@ pub struct ClosePlayer<'info> {
     #[account(mut, address = run.rent_payer @ PawnError::WrongRentPayer)]
     pub run_rent: UncheckedAccount<'info>,
     #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
-    pub escrow: Account<'info, TokenAccount>,
+    pub escrow: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = mint, token::authority = player.wallet)]
-    pub wallet_heller: Account<'info, TokenAccount>,
+    pub wallet_heller: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [VAULT_SEED], bump)]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = escrow.mint)]
     pub mint: Account<'info, Mint>,
     pub token_program: Program<'info, Token>,

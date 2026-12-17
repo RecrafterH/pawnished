@@ -28,8 +28,13 @@ const ATTACK_CLIPS: Record<string, Clip> = {
 /** A monster rising out of the floor: one row, ending on the first frame of its idle clip. */
 const RISE = { frames: 6, ms: 80 };
 
-const SLIME = "gilded_slime";
-const HOARDER = "hoarder";
+/** Each monster's sheet, and the file it rises out of the floor in. One without fades in. */
+const MONSTERS: Record<Kind, { sheet: string; rise?: string }> = {
+  [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
+  [Kind.Hoarder]: { sheet: "hoarder", rise: "fx/hoarder_rise_48.png" },
+  [Kind.Pinchbat]: { sheet: "pinchbat" },
+  [Kind.Safeback]: { sheet: "safeback" },
+};
 /**
  * What shows on a hero while a potion works, on the hero's own cell and
  * under their feet: streaks behind them under haste, a row per facing, and
@@ -41,12 +46,6 @@ const STRENGTH = { sheet: "strength_aura", frames: 4, ms: 120 };
 /** Those who stand about in town. They are drawn like heroes, and only ever stand. */
 const TOWNSFOLK = ["merchant", "tollkeeper"];
 
-/** Each monster's sheet, and the file it rises out of the floor in. */
-const MONSTERS = [
-  { sheet: SLIME, rise: "fx/slime_rise_48.png" },
-  { sheet: HOARDER, rise: "fx/hoarder_rise_48.png" },
-];
-
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   const sheet = (key: string, size: number) =>
     loader.spritesheet(key, `assets/sprites/${key}_${size}.png`, {
@@ -55,10 +54,11 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
     });
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const one of TOWNSFOLK) sheet(one, CELL.size);
-  for (const monster of MONSTERS) {
-    sheet(monster.sheet, CELL.size);
-    sheet(`${monster.sheet}_attack`, ATTACK_CELL.size);
-    loader.spritesheet(`${monster.sheet}_rise`, `assets/${monster.rise}`, {
+  for (const { sheet: monster, rise } of Object.values(MONSTERS)) {
+    sheet(monster, CELL.size);
+    sheet(`${monster}_attack`, ATTACK_CELL.size);
+    if (!rise) continue;
+    loader.spritesheet(`${monster}_rise`, `assets/${rise}`, {
       frameWidth: CELL.size,
       frameHeight: CELL.size,
     });
@@ -107,9 +107,10 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     duration: STRENGTH.frames * STRENGTH.ms,
     repeat: -1,
   });
-  for (const { sheet } of MONSTERS) {
+  for (const { sheet, rise } of Object.values(MONSTERS)) {
     add(sheet, CLIPS, COLUMNS);
     add(`${sheet}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
+    if (!rise) continue;
     anims.create({
       key: `${sheet}.rise`,
       frames: anims.generateFrameNumbers(`${sheet}_rise`),
@@ -219,9 +220,16 @@ class Actor {
     this.sprite.setPosition(at.x, at.y).setVisible(true);
     this.shadow.setVisible(true);
     this.settle();
+    const clip = `${this.sheet}.rise`;
+    if (!this.scene.anims.exists(clip)) {
+      this.rest();
+      this.sprite.setAlpha(0);
+      this.scene.tweens.add({ targets: this.sprite, alpha: 1, duration: RISE.frames * RISE.ms });
+      return;
+    }
     this.busy = true;
     this.after = () => this.rest();
-    this.sprite.play(`${this.sheet}.rise`);
+    this.sprite.play(clip);
   }
 
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
@@ -385,28 +393,34 @@ export class RivalActor extends HeroActor {
   }
 }
 
-/** What a slime did since the last look, for the scene to put a sound or an effect to. */
-export type SlimeEvent = "windup" | "hit" | "death" | "woke";
+/** What a monster did since the last look, for the scene to put a sound or an effect to. */
+export type MonsterEvent = "windup" | "hit" | "death" | "woke" | "stole";
 
-/** A Gilded Slime, drawn from what the chain says about it. */
-export class SlimeActor extends Actor {
+/** A monster, drawn from what the chain says about it. */
+export class MonsterActor extends Actor {
   private health: number;
   private aiming = false;
+  private laden = false;
 
   constructor(scene: Phaser.Scene, monster: Monster) {
-    super(scene, monster.kind === Kind.Hoarder ? HOARDER : SLIME, monster.x, monster.y);
+    super(scene, MONSTERS[monster.kind].sheet, monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
   }
 
+  /** A blow that did nothing: a glint of steel on the shell. */
+  shrug(): void {
+    this.blink(0xcfd8dc);
+  }
+
   /** Brings the picture in line with the monster and says what happened to it. */
-  update(monster: Monster, ms: number): SlimeEvent | undefined {
+  update(monster: Monster, ms: number): MonsterEvent | undefined {
     if (this.health === 0) {
       if (monster.health === 0) return undefined;
       // Awake again, somewhere else.
       this.health = monster.health;
-      this.aiming = false;
-      this.sheet = monster.kind === Kind.Hoarder ? HOARDER : SLIME;
+      this.aiming = this.laden = false;
+      this.sheet = MONSTERS[monster.kind].sheet;
       this.rise(monster.x, monster.y);
       return "woke";
     }
@@ -421,17 +435,25 @@ export class SlimeActor extends Actor {
       return "death";
     }
     const moved = this.walkTo(monster.x, monster.y, ms);
-    let event: SlimeEvent | undefined;
+    let event: MonsterEvent | undefined;
     if (struck) {
       // Knocked back: it slides away still facing the hero.
       this.blink();
       this.act("hit");
       event = "hit";
-    } else if (moved) {
-      const to = footing(monster.x, monster.y);
-      this.facing = facingOf(to.x - from.x, to.y - from.y, this.facing);
-      if (wasAiming) this.act("pounce");
+    } else {
+      if (moved) {
+        const to = footing(monster.x, monster.y);
+        this.facing = facingOf(to.x - from.x, to.y - from.y, this.facing);
+      }
+      // Its wind-up is over: a pounce, a swoop or a slam.
+      if (wasAiming && !this.aiming) this.act("pounce");
     }
+    // Where a Safeback's shell is turned matters, so the chain's word is taken for it.
+    if (monster.kind === Kind.Safeback) this.facing = monster.facing;
+    const laden = isSome(monster.robbed);
+    if (laden && !this.laden) event ??= "stole";
+    this.laden = laden;
     if (isSome(monster.aim) && !wasAiming) {
       this.facing = monster.aim.value;
       event ??= "windup";
