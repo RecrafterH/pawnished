@@ -14,7 +14,9 @@ pub struct ClaimHeller<'info> {
     /// Pays rent and fees. Can be the team's fee payer, so a player needs no SOL.
     #[account(mut)]
     pub payer: Signer<'info>,
-    pub wallet: Signer<'info>,
+    /// CHECK: whoever the coins are for. Nothing is taken from them, so they
+    /// need not sign.
+    pub wallet: UncheckedAccount<'info>,
     #[account(seeds = [BANK_SEED], bump = bank.bump, has_one = mint)]
     pub bank: Account<'info, Bank>,
     pub mint: Account<'info, Mint>,

@@ -8,11 +8,11 @@ use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
 /// when the run is over.
 #[derive(Accounts)]
 pub struct Borrow<'info> {
-    pub wallet: Signer<'info>,
+    pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(has_one = run)]
     pub monsters: Account<'info, Monsters>,
-    #[account(mut, has_one = run, has_one = wallet)]
+    #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
 

@@ -57,7 +57,18 @@ export function getPlayerStateDiscriminatorBytes(): ReadonlyUint8Array {
 export type PlayerState = {
   discriminator: ReadonlyUint8Array;
   run: Address;
+  /**
+   * Owns the hero: the purse comes out of this wallet and whatever the
+   * run pays goes back into it.
+   */
   wallet: Address;
+  /**
+   * Plays the hero: the only key that signs for them until the run is
+   * closed. It is the wallet itself, or a key the wallet named when it
+   * sat down, so that it is asked once and not at every step. All this key
+   * can ever put at risk is the purse of this one run.
+   */
+  session: Address;
   /** Gets the rent back. */
   rentPayer: Address;
   seat: number;
@@ -94,7 +105,18 @@ export type PlayerState = {
 
 export type PlayerStateArgs = {
   run: Address | HasAddress;
+  /**
+   * Owns the hero: the purse comes out of this wallet and whatever the
+   * run pays goes back into it.
+   */
   wallet: Address | HasAddress;
+  /**
+   * Plays the hero: the only key that signs for them until the run is
+   * closed. It is the wallet itself, or a key the wallet named when it
+   * sat down, so that it is asked once and not at every step. All this key
+   * can ever put at risk is the purse of this one run.
+   */
+  session: Address | HasAddress;
   /** Gets the rent back. */
   rentPayer: Address | HasAddress;
   seat: number;
@@ -136,6 +158,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["run", getAddressEncoder()],
       ["wallet", getAddressEncoder()],
+      ["session", getAddressEncoder()],
       ["rentPayer", getAddressEncoder()],
       ["seat", getU8Encoder()],
       ["hero", getHeroEncoder()],
@@ -161,6 +184,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["run", getAddressDecoder()],
     ["wallet", getAddressDecoder()],
+    ["session", getAddressDecoder()],
     ["rentPayer", getAddressDecoder()],
     ["seat", getU8Decoder()],
     ["hero", getHeroDecoder()],
@@ -242,5 +266,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 169;
+  return 201;
 }

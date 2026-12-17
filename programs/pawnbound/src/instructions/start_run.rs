@@ -12,6 +12,10 @@ pub struct StartRun<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
     pub caller: Signer<'info>,
+    /// The caller's seat, if they call as the key that plays a hero. Then
+    /// they speak for the wallet that owns it, which may be the host.
+    #[account(constraint = player.session == caller.key() @ PawnError::NotReady)]
+    pub player: Option<Account<'info, PlayerState>>,
     /// CHECK: ours until it starts, and loaded as a `Run` in the handler. It
     /// can't be typed here: Anchor would write to it after the handover.
     #[account(mut, del, owner = crate::ID @ PawnError::AlreadyStarted)]
@@ -30,7 +34,14 @@ pub struct StartRun<'info> {
 
 pub fn handle_start_run(ctx: Context<StartRun>) -> Result<()> {
     let mut run = Run::try_deserialize(&mut &ctx.accounts.run.try_borrow_data()?[..])?;
-    run.start(ctx.accounts.caller.key(), Clock::get()?.unix_timestamp)?;
+    let caller = match &ctx.accounts.player {
+        Some(player) => {
+            require_keys_eq!(player.run, ctx.accounts.run.key(), PawnError::WrongPlayers);
+            player.wallet
+        }
+        None => ctx.accounts.caller.key(),
+    };
+    run.start(caller, Clock::get()?.unix_timestamp)?;
     run.try_serialize(&mut &mut ctx.accounts.run.try_borrow_mut_data()?[..])?;
 
     let budget = run.drop_budget();

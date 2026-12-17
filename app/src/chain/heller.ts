@@ -40,7 +40,7 @@ export class Heller {
   }
 
   /** The faucet's hand-out to a wallet, paid for by `payer`. */
-  claim(payer: TransactionSigner, wallet: TransactionSigner) {
+  claim(payer: TransactionSigner, wallet: Address) {
     return getClaimHellerInstructionAsync({ payer, wallet, mint: this.mint });
   }
 }

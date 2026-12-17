@@ -61,6 +61,7 @@ pub fn handle_create_run(
     region: Region,
     purse: u64,
     hero: Hero,
+    session: Pubkey,
 ) -> Result<()> {
     require!(PURSES.contains(&purse), PawnError::BadPurse);
 
@@ -90,7 +91,15 @@ pub fn handle_create_run(
     monsters.run = run_key;
     monsters.bump = ctx.bumps.monsters;
 
-    let player = PlayerState::new(run_key, wallet, rent_payer, seat, hero, ctx.bumps.player);
+    let player = PlayerState::new(
+        run_key,
+        wallet,
+        session,
+        rent_payer,
+        seat,
+        hero,
+        ctx.bumps.player,
+    );
     ctx.accounts.player.set_inner(player);
 
     heller::send(

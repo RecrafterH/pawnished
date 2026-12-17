@@ -189,6 +189,7 @@ impl World {
         )
     }
 
+    /// The faucet's hand-out. Whoever it is for does not sign.
     pub fn claim(&mut self, who: &Keypair) -> Result<(), String> {
         self.send(
             accounts::ClaimHeller {
@@ -203,7 +204,7 @@ impl World {
                 system_program: system_program::ID,
             },
             ix::ClaimHeller {},
-            who,
+            &self.team.insecure_clone(),
         )
     }
 
@@ -253,6 +254,17 @@ impl World {
     }
 
     pub fn create(&mut self, host: &Keypair, room: RoomSize, purse: u64) -> Result<Pubkey, String> {
+        self.create_with(host, room, purse, host.pubkey())
+    }
+
+    /// Opens a lobby and names the key that will play the host's hero.
+    pub fn create_with(
+        &mut self,
+        host: &Keypair,
+        room: RoomSize,
+        purse: u64,
+        session: Pubkey,
+    ) -> Result<Pubkey, String> {
         let run = run_address(&host.pubkey(), 1);
         let wallet_heller = self.stock(&host.pubkey());
         self.send(
@@ -275,6 +287,7 @@ impl World {
                 region: Region::Europe,
                 purse,
                 hero: Hero::Garrick,
+                session,
             },
             host,
         )?;
@@ -287,6 +300,17 @@ impl World {
 
     /// Takes a seat, agreeing to this purse.
     pub fn join_for(&mut self, run: Pubkey, who: &Keypair, purse: u64) -> Result<(), String> {
+        self.join_with(run, who, purse, who.pubkey())
+    }
+
+    /// Takes a seat and names the key that will play the hero.
+    pub fn join_with(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        purse: u64,
+        session: Pubkey,
+    ) -> Result<(), String> {
         let wallet_heller = self.stock(&who.pubkey());
         self.send(
             accounts::JoinRun {
@@ -302,6 +326,7 @@ impl World {
             ix::JoinRun {
                 hero: Hero::Wren,
                 purse,
+                session,
             },
             who,
         )
@@ -318,7 +343,7 @@ impl World {
     /// The accounts for a wallet leaving the lobby, with all rent to one address.
     pub fn leaving(&self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> accounts::LeaveLobby {
         accounts::LeaveLobby {
-            wallet: *wallet,
+            leaver: *wallet,
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, wallet),
@@ -331,33 +356,35 @@ impl World {
     }
 
     pub fn start(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        self.send(self.starting(run, who.pubkey()), ix::StartRun {}, who)
+    }
+
+    /// The accounts for closing a lobby, called by a wallet in its own name.
+    pub fn starting(&self, run: Pubkey, caller: Pubkey) -> accounts::StartRun {
         let monsters = monsters_address(&run);
         let [buffer_run, delegation_record_run, delegation_metadata_run] = handover(&run);
         let [buffer_monsters, delegation_record_monsters, delegation_metadata_monsters] =
             handover(&monsters);
-        self.send(
-            accounts::StartRun {
-                payer: self.team.pubkey(),
-                caller: who.pubkey(),
-                buffer_run,
-                delegation_record_run,
-                delegation_metadata_run,
-                run,
-                buffer_monsters,
-                delegation_record_monsters,
-                delegation_metadata_monsters,
-                monsters,
-                bank: bank_address(),
-                vault: vault_address(),
-                escrow: escrow_address(&run),
-                token_program: token::ID,
-                owner_program: pawnbound::id(),
-                delegation_program: DELEGATION_PROGRAM_ID,
-                system_program: system_program::ID,
-            },
-            ix::StartRun {},
-            who,
-        )
+        accounts::StartRun {
+            payer: self.team.pubkey(),
+            caller,
+            player: None,
+            buffer_run,
+            delegation_record_run,
+            delegation_metadata_run,
+            run,
+            buffer_monsters,
+            delegation_record_monsters,
+            delegation_metadata_monsters,
+            monsters,
+            bank: bank_address(),
+            vault: vault_address(),
+            escrow: escrow_address(&run),
+            token_program: token::ID,
+            owner_program: pawnbound::id(),
+            delegation_program: DELEGATION_PROGRAM_ID,
+            system_program: system_program::ID,
+        }
     }
 
     /// The team moves a player to the rollup; the player signs nothing.
@@ -419,7 +446,7 @@ impl World {
     ) -> Result<(), String> {
         let step = instruction(
             accounts::MovePlayer {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -438,7 +465,7 @@ impl World {
     ) -> Result<(), String> {
         let mut attack = instruction(
             accounts::Attack {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -453,7 +480,7 @@ impl World {
     pub fn borrow(&mut self, run: Pubkey, who: &Keypair, amount: u64) -> Result<(), String> {
         let borrow = instruction(
             accounts::Borrow {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -466,7 +493,7 @@ impl World {
     pub fn sell(&mut self, run: Pubkey, who: &Keypair, min_heller: u64) -> Result<(), String> {
         let sell = instruction(
             accounts::SellDust {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -479,7 +506,7 @@ impl World {
     pub fn throw(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
         let throw = instruction(
             accounts::ThrowCoins {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -492,7 +519,7 @@ impl World {
     pub fn leave_run(&mut self, run: Pubkey, who: &Keypair, min_home: u64) -> Result<(), String> {
         let leave = instruction(
             accounts::LeaveRun {
-                wallet: who.pubkey(),
+                session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
@@ -507,7 +534,7 @@ impl World {
         let address = player_address(&run, &who.pubkey());
         let mut account = self.svm.ephemeral().get_account(&address).unwrap();
         // After the mark, three keys, the seat and the hero.
-        account.data[106..108].copy_from_slice(&[x, y]);
+        account.data[138..140].copy_from_slice(&[x, y]);
         self.svm
             .ephemeral_mut()
             .set_account(address, account)

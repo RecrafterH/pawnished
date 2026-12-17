@@ -21,6 +21,11 @@
     "@solana-program/token": "^0.18.0",
     "@solana/kit": "^8.6.0",
     "@solana/program-client-core": "^8.6.0",
+    "@solana/wallet-account-signer": "^8.6.0",
+    "@wallet-standard/app": "^1.1.1",
+    "@wallet-standard/base": "^1.1.1",
+    "@wallet-standard/features": "^1.1.1",
+    "@wallet-standard/ui-registry": "^1.1.1",
     "phaser": "^4.3.0"
   },
   "devDependencies": {

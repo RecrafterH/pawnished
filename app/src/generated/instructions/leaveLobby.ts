@@ -40,7 +40,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findEscrowPda, findMonstersPda, findPlayerPda } from "../pdas";
+import { findEscrowPda, findMonstersPda } from "../pdas";
 import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
 
 export const LEAVE_LOBBY_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -53,7 +53,7 @@ export function getLeaveLobbyDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type LeaveLobbyInstruction<
   TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
-  TAccountWallet extends string | AccountMeta<string> = string,
+  TAccountLeaver extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
@@ -68,9 +68,9 @@ export type LeaveLobbyInstruction<
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
-      TAccountWallet extends string
-        ? ReadonlySignerAccount<TAccountWallet> & AccountSignerMeta<TAccountWallet>
-        : TAccountWallet,
+      TAccountLeaver extends string
+        ? ReadonlySignerAccount<TAccountLeaver> & AccountSignerMeta<TAccountLeaver>
+        : TAccountLeaver,
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
       TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
@@ -110,7 +110,7 @@ export function getLeaveLobbyInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type LeaveLobbyAsyncInput<
-  TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
+  TAccountLeaver extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
@@ -120,10 +120,14 @@ export type LeaveLobbyAsyncInput<
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  wallet: TAccountWallet;
+  /**
+   * The key that plays the hero, or the wallet that owns it: a wallet
+   * whose key is lost can still take its purse back.
+   */
+  leaver: TAccountLeaver;
   run: TAccountRun;
   monsters?: TAccountMonsters;
-  player?: TAccountPlayer;
+  player: TAccountPlayer;
   playerRent: TAccountPlayerRent;
   runRent: TAccountRunRent;
   escrow?: TAccountEscrow;
@@ -132,7 +136,7 @@ export type LeaveLobbyAsyncInput<
 };
 
 export async function getLeaveLobbyInstructionAsync<
-  TAccountWallet extends InstructionSignerInput,
+  TAccountLeaver extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
@@ -144,7 +148,7 @@ export async function getLeaveLobbyInstructionAsync<
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: LeaveLobbyAsyncInput<
-    TAccountWallet,
+    TAccountLeaver,
     TAccountRun,
     TAccountMonsters,
     TAccountPlayer,
@@ -158,7 +162,7 @@ export async function getLeaveLobbyInstructionAsync<
 ): Promise<
   LeaveLobbyInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountLeaver, InstructionAccountInputAddress<TAccountLeaver>>,
     ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
@@ -194,7 +198,7 @@ export async function getLeaveLobbyInstructionAsync<
 
   // Original accounts.
   const originalAccounts = {
-    wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
+    leaver: { value: input.leaver ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
@@ -216,15 +220,6 @@ export async function getLeaveLobbyInstructionAsync<
       { programAddress },
     );
   }
-  if (!accounts.player.value) {
-    accounts.player.value = await findPlayerPda(
-      {
-        run: getAddressFromResolvedInstructionAccount("run", accounts.run.value),
-        wallet: getAddressFromResolvedInstructionAccount("wallet", accounts.wallet.value),
-      },
-      { programAddress },
-    );
-  }
   if (!accounts.escrow.value) {
     accounts.escrow.value = await findEscrowPda(
       { run: getAddressFromResolvedInstructionAccount("run", accounts.run.value) },
@@ -238,7 +233,7 @@ export async function getLeaveLobbyInstructionAsync<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("wallet", accounts.wallet),
+      getAccountMeta("leaver", accounts.leaver),
       getAccountMeta("run", accounts.run),
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
@@ -252,7 +247,7 @@ export async function getLeaveLobbyInstructionAsync<
     programAddress,
   } as LeaveLobbyInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountLeaver, InstructionAccountInputAddress<TAccountLeaver>>,
     ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
@@ -280,7 +275,7 @@ export async function getLeaveLobbyInstructionAsync<
 }
 
 export type LeaveLobbyInput<
-  TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
+  TAccountLeaver extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
@@ -290,7 +285,11 @@ export type LeaveLobbyInput<
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  wallet: TAccountWallet;
+  /**
+   * The key that plays the hero, or the wallet that owns it: a wallet
+   * whose key is lost can still take its purse back.
+   */
+  leaver: TAccountLeaver;
   run: TAccountRun;
   monsters: TAccountMonsters;
   player: TAccountPlayer;
@@ -302,7 +301,7 @@ export type LeaveLobbyInput<
 };
 
 export function getLeaveLobbyInstruction<
-  TAccountWallet extends InstructionSignerInput,
+  TAccountLeaver extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
@@ -314,7 +313,7 @@ export function getLeaveLobbyInstruction<
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
   input: LeaveLobbyInput<
-    TAccountWallet,
+    TAccountLeaver,
     TAccountRun,
     TAccountMonsters,
     TAccountPlayer,
@@ -327,7 +326,7 @@ export function getLeaveLobbyInstruction<
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): LeaveLobbyInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+  ResolvedInstructionAccountMeta<TAccountLeaver, InstructionAccountInputAddress<TAccountLeaver>>,
   ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountMonsters,
@@ -359,7 +358,7 @@ export function getLeaveLobbyInstruction<
 
   // Original accounts.
   const originalAccounts = {
-    wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
+    leaver: { value: input.leaver ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
@@ -382,7 +381,7 @@ export function getLeaveLobbyInstruction<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("wallet", accounts.wallet),
+      getAccountMeta("leaver", accounts.leaver),
       getAccountMeta("run", accounts.run),
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
@@ -396,7 +395,7 @@ export function getLeaveLobbyInstruction<
     programAddress,
   } as LeaveLobbyInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<TAccountLeaver, InstructionAccountInputAddress<TAccountLeaver>>,
     ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
@@ -429,7 +428,11 @@ export type ParsedLeaveLobbyInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    wallet: TAccountMetas[0];
+    /**
+     * The key that plays the hero, or the wallet that owns it: a wallet
+     * whose key is lost can still take its purse back.
+     */
+    leaver: TAccountMetas[0];
     run: TAccountMetas[1];
     monsters: TAccountMetas[2];
     player: TAccountMetas[3];
@@ -465,7 +468,7 @@ export function parseLeaveLobbyInstruction<
   return {
     programAddress: instruction.programAddress,
     accounts: {
-      wallet: getNextAccount(),
+      leaver: getNextAccount(),
       run: getNextAccount(),
       monsters: getNextAccount(),
       player: getNextAccount(),

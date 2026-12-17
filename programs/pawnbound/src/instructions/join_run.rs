@@ -34,13 +34,19 @@ pub struct JoinRun<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_join_run(ctx: Context<JoinRun>, hero: Hero, purse: u64) -> Result<()> {
+pub fn handle_join_run(
+    ctx: Context<JoinRun>,
+    hero: Hero,
+    purse: u64,
+    session: Pubkey,
+) -> Result<()> {
     require!(purse == ctx.accounts.run.purse, PawnError::PurseChanged);
     let wallet = ctx.accounts.wallet.key();
     let seat = ctx.accounts.run.sit(wallet)?;
     let player = PlayerState::new(
         ctx.accounts.run.key(),
         wallet,
+        session,
         ctx.accounts.payer.key(),
         seat,
         hero,

@@ -1,29 +1,36 @@
 import Phaser from "phaser";
 import { isAddress } from "@solana/kit";
 import { Heller } from "./chain/heller";
-import { Session, type Memory } from "./chain/session";
+import { Session, type Kept, type Memory } from "./chain/session";
 import { Sponsor } from "./chain/sponsor";
 import { floorOf } from "./game/floors";
 import { Play } from "./game/play";
 import { showHud } from "./hud";
-import { playerWallet } from "./wallet";
+import { pageKey, reconnect } from "./wallet";
 
 const RUN_KEY = "pawnbound.run";
 const memory: Memory = {
   get: () => {
-    const kept = localStorage.getItem(RUN_KEY);
-    return kept && isAddress(kept) ? kept : null;
+    try {
+      const { run, owner } = JSON.parse(localStorage.getItem(RUN_KEY) ?? "{}") as Partial<Kept>;
+      return run && owner && isAddress(run) && isAddress(owner) ? { run, owner } : null;
+    } catch {
+      return null;
+    }
   },
-  set: (run) => (run ? localStorage.setItem(RUN_KEY, run) : localStorage.removeItem(RUN_KEY)),
+  set: (kept) =>
+    kept ? localStorage.setItem(RUN_KEY, JSON.stringify(kept)) : localStorage.removeItem(RUN_KEY),
 };
 
 try {
-  const [wallet, sponsor, heller] = await Promise.all([
-    playerWallet(),
+  const [key, sponsor, heller, wallet] = await Promise.all([
+    pageKey(),
     Sponsor.find("/payer"),
     Heller.find(),
+    reconnect(),
   ]);
-  const session = new Session(wallet, sponsor, heller, memory, floorOf);
+  const session = new Session(key, sponsor, heller, memory, floorOf);
+  if (wallet) await session.use(wallet);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",

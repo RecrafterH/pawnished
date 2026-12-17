@@ -13,7 +13,6 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
-  assertIsFullySignedTransaction,
   createKeyPairSignerFromBytes,
   createSolanaRpc,
   getBase64EncodedWireTransaction,
@@ -21,6 +20,7 @@ import {
   getCompiledTransactionMessageDecoder,
   getSignatureFromTransaction,
   getTransactionDecoder,
+  isFullySignedTransaction,
   isSolanaError,
   partiallySignTransaction,
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
@@ -170,27 +170,26 @@ async function confirmed(signature: Signature): Promise<void> {
   throw new Error("the transaction was not confirmed in time");
 }
 
-/** Signs for the team, sends and waits. */
-async function pay(base64: string): Promise<Signature> {
+/**
+ * Signs for the team. A transaction that is complete with that is sent and
+ * waited for. One that still lacks a player's signature goes back as it is:
+ * a wallet signs last, so that it cannot add anything to what we agreed to
+ * pay for, and the player sends it.
+ */
+async function pay(base64: string): Promise<{ signature: Signature } | { transaction: string }> {
   const signed = await partiallySignTransaction([sponsor.keyPair], sponsored(base64));
-  try {
-    assertIsFullySignedTransaction(signed);
-  } catch {
-    throw new Rejected("a signature is missing");
-  }
+  const wire = getBase64EncodedWireTransaction(signed);
+  if (!isFullySignedTransaction(signed)) return { transaction: wire };
   const signature = getSignatureFromTransaction(signed);
   try {
     await rpc
-      .sendTransaction(getBase64EncodedWireTransaction(signed), {
-        encoding: "base64",
-        preflightCommitment: "confirmed",
-      })
+      .sendTransaction(wire, { encoding: "base64", preflightCommitment: "confirmed" })
       .send();
   } catch (error) {
     throw new Rejected(reason(error));
   }
   await confirmed(signature);
-  return signature;
+  return { signature };
 }
 
 /** Why Solana turned a transaction down, with the program's error number if it gave one. */
@@ -218,7 +217,9 @@ function answer(response: ServerResponse, status: number, content: object): void
 
 createServer(async (request, response) => {
   try {
-    if (request.method === "GET") return answer(response, 200, { payer: sponsor.address });
+    if (request.method === "GET") {
+      return answer(response, 200, { payer: sponsor.address, paying: balance >= EMPTY_LAMPORTS });
+    }
     if (request.method !== "POST") return answer(response, 405, { error: "GET or POST" });
     let transaction;
     try {
@@ -227,7 +228,7 @@ createServer(async (request, response) => {
       throw error instanceof Rejected ? error : new Rejected("not JSON");
     }
     if (typeof transaction !== "string") throw new Rejected("no transaction");
-    answer(response, 200, { signature: await pay(transaction) });
+    answer(response, 200, await pay(transaction));
   } catch (error) {
     if (error instanceof Rejected) return answer(response, error.status, { error: error.message });
     console.error(error);

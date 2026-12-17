@@ -1,5 +1,6 @@
 import {
   AccountRole,
+  createNoopSigner,
   createSolanaRpc,
   fetchEncodedAccount,
   fetchEncodedAccounts,
@@ -9,6 +10,8 @@ import {
   type Instruction,
   type KeyPairSigner,
   type MaybeEncodedAccount,
+  type TransactionModifyingSigner,
+  type TransactionSigner,
 } from "@solana/kit";
 import {
   ATTACK_SLOTS,
@@ -77,12 +80,18 @@ import { priceAt, salePrice, tideSeed } from "./market";
 import type { Heller } from "./heller";
 import { asLobby, openLobby, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
-import type { Sponsor } from "./sponsor";
+import { sendPaidBy } from "./solana";
+import { NotPaying, type Sponsor } from "./sponsor";
 
 export type Stage = "idle" | "entering" | "waiting" | "playing" | "leaving" | "over";
 
+/** Who signs a transaction for Solana: the one who pays, and the hero's wallet. */
+type Signers = { payer: TransactionSigner; wallet: TransactionSigner };
+
+/** A run and the wallet whose hero the page plays in it. */
+export type Kept = { run: Address; owner: Address };
 /** Remembers the run across a reload of the page. */
-export type Memory = { get(): Address | null; set(run: Address | null): void };
+export type Memory = { get(): Kept | null; set(kept: Kept | null): void };
 
 /** What a run stakes. */
 export const PURSE = 25n * HELLER;
@@ -201,13 +210,47 @@ export class Session {
   /** Throws of coins that were sent and have not landed yet. */
   private throwing = 0;
 
+  /** The wallet the player brought. A guest has none, and the page's key stands in. */
+  private own?: TransactionModifyingSigner;
+  /**
+   * The wallet that owns the hero the page plays: the purse comes out of it
+   * and the run pays into it. That is our wallet, except in a run the page
+   * came back to without it: playing on takes only the page's key.
+   */
+  private owner: Address;
+
+  /**
+   * `key` is the page's own key. It plays the hero, so that no wallet is
+   * asked at every step, and it stands in as the wallet of a guest.
+   */
   constructor(
-    private readonly wallet: KeyPairSigner,
+    private readonly key: KeyPairSigner,
     private readonly sponsor: Sponsor,
     private readonly heller: Heller,
     private readonly memory: Memory,
     private readonly floorOf: (room: RoomSize) => Floor,
-  ) {}
+  ) {
+    this.owner = key.address;
+  }
+
+  /** The wallet the player brought, if they are not a guest. */
+  connected(): Address | undefined {
+    return this.own?.address;
+  }
+
+  /** Whether the wallet can be changed now: only between runs. */
+  canChangeWallet(): boolean {
+    return this.stage === "idle" || this.stage === "over";
+  }
+
+  /** Plays for the player's own wallet from here on, or as a guest again. */
+  async use(wallet?: TransactionModifyingSigner): Promise<void> {
+    if (!this.canChangeWallet()) return;
+    this.own = wallet;
+    this.owner = (wallet ?? this.key).address;
+    this.pocket = undefined;
+    await this.count().catch(() => {});
+  }
 
   /**
    * Goes down alone, or to the door of a room for more: one that is waiting
@@ -249,7 +292,7 @@ export class Session {
       if (await this.pickUp()) return;
       if ((await this.count()) < PURSE) {
         this.note = "The Usurer fronts you a purse…";
-        await this.sponsor.send(await this.heller.claim(this.sponsor.signer, this.wallet));
+        await this.pay(async ({ payer }) => [await this.heller.claim(payer, this.owner)]);
         await this.count();
       }
       await onward();
@@ -258,59 +301,64 @@ export class Session {
 
   /** Opens a room. Alone it goes down at once, otherwise it waits for the others. */
   private async open(room: RoomSize): Promise<void> {
-    const payer = this.sponsor.signer;
     const alone = room === RoomSize.Solo;
     this.note = alone ? "Finding the nearest rollup…" : "Opening a room…";
     const region = await nearestRegion();
     const runId = BigInt(Date.now());
-    const [run] = await findRunPda({ wallet: this.wallet.address, runId });
-    const [player] = await findPlayerPda({ run, wallet: this.wallet.address });
+    const [run] = await findRunPda({ wallet: this.owner, runId });
+    const walletHeller = await this.heller.accountOf(this.owner);
 
     if (alone) this.note = "Opening the Old Mint…";
     // Remembered first: the page may be closed while the transaction is on its way.
-    this.memory.set(run);
-    const create = await getCreateRunInstructionAsync({
-      payer,
-      wallet: this.wallet,
-      runId,
-      room,
-      region,
-      purse: PURSE,
-      hero: Hero.Garrick,
-      mint: this.heller.mint,
-      walletHeller: await this.heller.accountOf(this.wallet.address),
-    });
-    if (!alone) {
-      await this.sponsor.send(create);
-      return this.wait(run);
-    }
-    await this.sponsor.send(
-      create,
-      await getStartRunInstructionAsync({ payer, caller: this.wallet, run }),
-      await getDelegatePlayerInstructionAsync({ payer, run, player }),
-    );
+    this.memory.set({ run, owner: this.owner });
+    // The one thing the wallet signs: it puts down the purse and names the key that plays.
+    const create = ({ payer, wallet }: Signers) =>
+      getCreateRunInstructionAsync({
+        payer,
+        wallet,
+        runId,
+        room,
+        region,
+        purse: PURSE,
+        hero: Hero.Garrick,
+        session: this.key.address,
+        mint: this.heller.mint,
+        walletHeller,
+      });
+    // A wallet is shown a transaction of its own: small, and nothing in it
+    // but its purse. A guest going down alone does it all in one.
+    const apart = !alone || this.connected() !== undefined;
+    if (apart) await this.pay(async (signers) => [await create(signers)]);
+    if (!alone) return this.wait(run);
+    await this.locate(run);
+    await this.pay(async (signers) => [
+      ...(apart ? [] : [await create(signers)]),
+      ...(await this.sendOff(signers.payer)),
+    ]);
     await this.play(run);
   }
 
   /** Takes a seat in a lobby. False if there was none left to take. */
   private async sit(run: Address): Promise<boolean> {
     this.note = "Taking a seat…";
-    this.memory.set(run);
+    this.memory.set({ run, owner: this.owner });
+    const walletHeller = await this.heller.accountOf(this.owner);
     try {
-      await this.sponsor.send(
+      await this.pay(async ({ payer, wallet }) => [
         await getJoinRunInstructionAsync({
-          payer: this.sponsor.signer,
-          wallet: this.wallet,
+          payer,
+          wallet,
           run,
-          walletHeller: await this.heller.accountOf(this.wallet.address),
+          walletHeller,
           hero: Hero.Garrick,
           purse: PURSE,
+          session: this.key.address,
         }),
-      );
+      ]);
     } catch (error) {
       // Full, gone down or closed in the meantime, unless the seat was taken after all.
       const lobby = await this.atHome(run);
-      if (lobby.exists && seated(decodeRun(lobby).data).includes(this.wallet.address)) return true;
+      if (lobby.exists && seated(decodeRun(lobby).data).includes(this.owner)) return true;
       console.warn(error);
       this.memory.set(null);
       return false;
@@ -324,6 +372,8 @@ export class Session {
    */
   private async wait(run: Address): Promise<void> {
     await this.locate(run);
+    // The purse is on the table now, and out of the wallet.
+    await this.count();
     this.stage = "waiting";
     this.note = "";
     while (this.stage === "waiting") {
@@ -333,7 +383,7 @@ export class Session {
         return this.play(run);
       }
       const lobby = asLobby(account);
-      if (!lobby || !seated(lobby).includes(this.wallet.address)) return this.turnBack();
+      if (!lobby || !seated(lobby).includes(this.owner)) return this.turnBack();
       this.run = lobby;
       this.room = lobby.room;
       this.floor = this.floorOf(lobby.room);
@@ -353,7 +403,7 @@ export class Session {
     const { run } = this;
     if (this.stage !== "waiting" || !run || this.signing) return false;
     const waited = Date.now() / 1000 > Number(run.openedAt + LOBBY_SECONDS);
-    return run.host === this.wallet.address || waited;
+    return run.host === this.owner || waited;
   }
 
   /** Closes the lobby and sends the room down with whoever is there. */
@@ -361,13 +411,8 @@ export class Session {
     if (this.signing || this.stage !== "waiting") return;
     this.signing = true;
     this.note = "";
-    const { run, player } = this.at!;
-    const payer = this.sponsor.signer;
     try {
-      await this.sponsor.send(
-        await getStartRunInstructionAsync({ payer, caller: this.wallet, run }),
-        await getDelegatePlayerInstructionAsync({ payer, run, player }),
-      );
+      await this.pay(({ payer }) => this.sendOff(payer));
     } catch (error) {
       // If someone else was quicker, the next look at the lobby shows the room has gone.
       const quicker = error instanceof Refused && error.code === PAWNBOUND_ERROR__ALREADY_STARTED;
@@ -375,6 +420,16 @@ export class Session {
     } finally {
       this.signing = false;
     }
+  }
+
+  /** Closes our lobby and sends our own hero after the run to its rollup. */
+  private async sendOff(payer: TransactionSigner): Promise<Instruction[]> {
+    const { run, player } = this.at!;
+    return [
+      // Called by the key, for the wallet whose seat it plays.
+      await getStartRunInstructionAsync({ payer, caller: this.key, player, run }),
+      await getDelegatePlayerInstructionAsync({ payer, run, player }),
+    ];
   }
 
   /** Gives the seat up and takes the purse back. Says whether that worked. */
@@ -385,15 +440,17 @@ export class Session {
     const { run, player } = this.at!;
     try {
       const { rentPayer: playerRent } = (await fetchPlayerState(this.solana, player)).data;
-      await this.sponsor.send(
+      const walletHeller = await this.heller.accountOf(this.owner);
+      await this.pay(async () => [
         await getLeaveLobbyInstructionAsync({
-          wallet: this.wallet,
+          leaver: this.key,
           run,
+          player,
           playerRent,
           runRent: lobby.rentPayer,
-          walletHeller: await this.heller.accountOf(this.wallet.address),
+          walletHeller,
         }),
-      );
+      ]);
       await this.turnBack();
       return true;
     } catch (error) {
@@ -442,20 +499,21 @@ export class Session {
 
   /** Looks into the wallet. */
   private async count(): Promise<bigint> {
-    return (this.pocket = await this.heller.held(this.wallet.address));
+    return (this.pocket = await this.heller.held(this.owner));
   }
 
   /** Goes back into the remembered run. False if there is none, or it never came to be. */
   private async pickUp(): Promise<boolean> {
-    const run = this.memory.get();
-    if (!run) return false;
+    const kept = this.memory.get();
+    if (!kept) return false;
     this.note = "Back to your run…";
-    if (!(await this.atHome(run)).exists) {
-      this.memory.set(null);
+    if (!(await this.atHome(kept.run)).exists) {
+      this.forget();
       this.note = "";
       return false;
     }
-    await this.play(run);
+    this.owner = kept.owner;
+    await this.play(kept.run);
     return true;
   }
 
@@ -588,7 +646,7 @@ export class Session {
     if (this.throwing >= this.throwsLeft() || this.health() === 0) return;
     this.throwing += 1;
     const { run, monsters, player } = this.at!;
-    this.rollup!.send(getThrowCoinsInstruction({ wallet: this.wallet, run, monsters, player }))
+    this.rollup!.send(getThrowCoinsInstruction({ session: this.key, run, monsters, player }))
       // If it did not land, the coins are still in the purse to throw again.
       .catch((error) => console.warn(error))
       .finally(() => (this.throwing -= 1));
@@ -632,7 +690,7 @@ export class Session {
     // The gate wants the monsters level with the clock, so their tick goes first.
     this.rollup!.send(
       this.tick(),
-      getLeaveRunInstruction({ wallet: this.wallet, run, monsters, player, minHome }),
+      getLeaveRunInstruction({ session: this.key, run, monsters, player, minHome }),
     )
       // If the gate stays shut, it can be tried again.
       .catch((error) => console.warn(error))
@@ -678,7 +736,7 @@ export class Session {
     // The price may have moved a little by the time the sale lands.
     const minHeller = paid - (paid * PRICE_SWING_PERCENT) / 100n;
     this.rollup!.send(
-      getSellDustInstruction({ wallet: this.wallet, run, monsters, player, minHeller }),
+      getSellDustInstruction({ session: this.key, run, monsters, player, minHeller }),
     )
       // If he turns it down, the dust is still in the pouch to try again.
       .catch((error) => console.warn(error))
@@ -712,7 +770,7 @@ export class Session {
     if (this.signing || !this.offers().some((offer) => offer.amount === amount)) return;
     this.signing = true;
     const { run, monsters, player } = this.at!;
-    this.rollup!.send(getBorrowInstruction({ wallet: this.wallet, run, monsters, player, amount }))
+    this.rollup!.send(getBorrowInstruction({ session: this.key, run, monsters, player, amount }))
       // If he turns it down, the offer is still on the table to ask again.
       .catch((error) => console.warn(error))
       .finally(() => (this.signing = false));
@@ -742,7 +800,7 @@ export class Session {
     this.hero = to;
     const { run, monsters, player } = this.at!;
     this.act(STEP_SLOTS, (number) =>
-      getMovePlayerInstruction({ wallet: this.wallet, run, monsters, player, direction, number }),
+      getMovePlayerInstruction({ session: this.key, run, monsters, player, direction, number }),
     );
     return true;
   }
@@ -763,7 +821,7 @@ export class Session {
     const direction = this.facing;
     this.act(ATTACK_SLOTS, (number) => {
       const attack = getAttackInstruction({
-        wallet: this.wallet,
+        session: this.key,
         run,
         monsters,
         player,
@@ -814,7 +872,7 @@ export class Session {
   private async locate(run: Address): Promise<void> {
     const [[monsters], [player]] = await Promise.all([
       findMonstersPda({ run }),
-      findPlayerPda({ run, wallet: this.wallet.address }),
+      findPlayerPda({ run, wallet: this.owner }),
     ]);
     this.at = { run, monsters, player, players: [] };
   }
@@ -841,7 +899,7 @@ export class Session {
     this.at!.players = await Promise.all(
       seated(left).map(async (wallet) => (await findPlayerPda({ run, wallet }))[0]),
     );
-    this.rollup = await Rollup.open(ROLLUPS[left.region], this.wallet);
+    this.rollup = await Rollup.open(ROLLUPS[left.region], this.key);
     if (atHome) return this.wrapUp();
 
     this.note = "Walking down…";
@@ -913,15 +971,15 @@ export class Session {
    */
   private async sendDown(stragglers: boolean): Promise<boolean> {
     const { run, player, players } = this.at!;
-    const payer = this.sponsor.signer;
     const accounts = await fetchEncodedAccounts(this.solana, players, { commitment: "confirmed" });
     const behind = accounts.filter(
       (account) => account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS,
     );
     for (const { address } of behind) {
       if (address !== player && !stragglers) continue;
-      await this.sponsor
-        .send(await getDelegatePlayerInstructionAsync({ payer, run, player: address }))
+      await this.pay(async ({ payer }) => [
+        await getDelegatePlayerInstructionAsync({ payer, run, player: address }),
+      ])
         // Their own page may have sent them in the same moment.
         .catch(() => {});
     }
@@ -989,7 +1047,7 @@ export class Session {
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
 
-    const settle = getSettleRunInstruction({ payer: this.wallet, run, monsters });
+    const settle = getSettleRunInstruction({ payer: this.key, run, monsters });
     const settleRun = {
       ...settle,
       accounts: [...settle.accounts, ...this.players(AccountRole.READONLY)],
@@ -1007,7 +1065,7 @@ export class Session {
     });
 
     this.note = "Counting your coins…";
-    const settlePlayer = getSettlePlayerInstruction({ payer: this.wallet, run, player });
+    const settlePlayer = getSettlePlayerInstruction({ payer: this.key, run, player });
     await this.bringHome(player, () =>
       rollup.send(settlePlayer).then(
         () => true,
@@ -1034,7 +1092,8 @@ export class Session {
         };
       }
       const before = await this.count();
-      await this.sponsor.send(
+      const walletHeller = await this.heller.accountOf(this.owner);
+      await this.pay(async () => [
         await getClosePlayerInstructionAsync({
           run,
           monsters,
@@ -1042,9 +1101,9 @@ export class Session {
           playerRent,
           runRent,
           mint: this.heller.mint,
-          walletHeller: await this.heller.accountOf(this.wallet.address),
+          walletHeller,
         }),
-      );
+      ]);
       this.broughtHome = (await this.count()) - before;
     }
     this.forget();
@@ -1076,8 +1135,32 @@ export class Session {
     return fetchEncodedAccount(this.solana, address, { commitment: "confirmed" });
   }
 
+  /**
+   * Sends a transaction to Solana. The team pays for it; when it cannot, a
+   * player who brought a wallet pays for themselves. `build` is told who
+   * pays and who signs as the hero's wallet.
+   */
+  private async pay(build: (signers: Signers) => Promise<Instruction[]>): Promise<void> {
+    const { own, sponsor } = this;
+    const payer = sponsor.signer;
+    if (!own) return sponsor.send(await build({ payer, wallet: this.key }));
+    // Asked first, so that the wallet is not shown a transaction the team then turns down.
+    if (await sponsor.pays()) {
+      try {
+        // The wallet's place is kept free: it signs once the team has.
+        const wallet = createNoopSigner(own.address);
+        return await sponsor.send(await build({ payer, wallet }), own);
+      } catch (error) {
+        if (!(error instanceof NotPaying)) throw error;
+      }
+    }
+    this.note = "The house is out of coin. Your wallet pays for this one…";
+    await sendPaidBy(this.solana, own, await build({ payer: own, wallet: own }));
+  }
+
   private forget(): void {
     this.memory.set(null);
+    this.owner = (this.own ?? this.key).address;
     this.rollup?.close();
     this.rollup = undefined;
   }

@@ -170,7 +170,7 @@ fn nobody_sells_for_someone_else() {
     let thief = Keypair::new();
     let sell = instruction(
         accounts::SellDust {
-            wallet: thief.pubkey(),
+            session: thief.pubkey(),
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),

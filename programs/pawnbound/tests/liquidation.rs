@@ -182,7 +182,7 @@ fn nobody_throws_another_heros_coins() {
     // He is after the first hero. The second cannot spend their coins for them.
     let throw = instruction(
         accounts::ThrowCoins {
-            wallet: b.pubkey(),
+            session: b.pubkey(),
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, &a.pubkey()),

@@ -42,6 +42,7 @@ svg {
 }
 
 #gate[hidden],
+#wallet[hidden],
 #rooms[hidden],
 #door[hidden],
 #hud[hidden],
@@ -305,6 +306,18 @@ svg {
   min-height: 1.35em;
   margin: 0;
   color: var(--amber);
+}
+
+#wallet {
+  align-items: center;
+  color: var(--mist);
+}
+
+/* Smaller than the rooms: the wallet is a side matter on this screen. */
+#wallet button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 
 #rooms {

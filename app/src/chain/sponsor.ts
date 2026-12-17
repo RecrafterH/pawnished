@@ -1,23 +1,21 @@
 import {
-  appendTransactionMessageInstructions,
   createNoopSigner,
   createSolanaRpc,
-  createTransactionMessage,
   getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  getTransactionDecoder,
   partiallySignTransactionMessageWithSigners,
-  pipe,
-  setTransactionMessageFeePayerSigner,
-  setTransactionMessageLifetimeUsingBlockhash,
   type Address,
   type Instruction,
+  type TransactionModifyingSigner,
   type TransactionSigner,
 } from "@solana/kit";
-import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { refusal } from "./errors";
 import { SOLANA } from "./endpoints";
+import { compose, sendSigned } from "./solana";
 
-/** Opening a lobby hands three accounts to the rollup in one transaction. */
-const COMPUTE_UNITS = 400_000;
+/** The team cannot pay just now: its wallet is empty, or its service is away. */
+export class NotPaying extends Error {}
 
 /**
  * The team's wallet, reached through the payer service. Players own no SOL:
@@ -40,29 +38,46 @@ export class Sponsor {
     return new Sponsor(url, createNoopSigner(payer));
   }
 
-  /** Has the team pay for and send a transaction, and waits until it is in. */
-  async send(...instructions: Instruction[]): Promise<void> {
+  /** Whether the team has the coin to open new runs just now. No answer counts as no. */
+  async pays(): Promise<boolean> {
+    try {
+      const reply = await fetch(this.url);
+      return reply.ok && ((await reply.json()) as { paying: boolean }).paying;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Has the team pay for a transaction, and waits until it is in. `wallet`
+   * is a player's own wallet, if the transaction needs its word: it signs
+   * after the team, so that it sees exactly what is sent and adds nothing.
+   * Rejects with `NotPaying` if the team never took it, and with `Refused`
+   * if the program said no.
+   */
+  async send(instructions: Instruction[], wallet?: TransactionModifyingSigner): Promise<void> {
     const { value: blockhash } = await this.rpc.getLatestBlockhash().send();
-    const message = pipe(
-      createTransactionMessage({ version: "legacy" }),
-      (m) => setTransactionMessageFeePayerSigner(this.signer, m),
-      (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
-      (m) =>
-        appendTransactionMessageInstructions(
-          [getSetComputeUnitLimitInstruction({ units: COMPUTE_UNITS }), ...instructions],
-          m,
-        ),
+    const signed = await partiallySignTransactionMessageWithSigners(
+      compose(this.signer, blockhash, instructions),
     );
-    const signed = await partiallySignTransactionMessageWithSigners(message);
     const reply = await fetch(this.url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(signed) }),
+    }).catch(() => {
+      throw new NotPaying("The payer service does not answer.");
     });
+    const told = (await reply.json().catch(() => ({}))) as { error?: string; transaction?: string };
     if (!reply.ok) {
-      const { error } = (await reply.json().catch(() => ({}))) as { error?: string };
-      const message = error ?? `The payer service does not answer (${reply.status}).`;
+      const message = told.error ?? `The payer service does not answer (${reply.status}).`;
+      if (reply.status === 503) throw new NotPaying(message);
       throw refusal({ message }) ?? new Error(message);
     }
+    // Sent already, unless it came back for the wallet to sign.
+    if (!told.transaction) return;
+    if (!wallet) throw new Error("A signature is missing.");
+    const paid = getTransactionDecoder().decode(getBase64Encoder().encode(told.transaction));
+    const [whole] = await wallet.modifyAndSignTransactions([paid]);
+    await sendSigned(this.rpc, whole);
   }
 }

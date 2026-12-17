@@ -10,6 +10,8 @@ import {
   combineCodec,
   fixDecoderSize,
   fixEncoderSize,
+  getAddressDecoder,
+  getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -25,6 +27,7 @@ import {
   type FixedSizeCodec,
   type FixedSizeDecoder,
   type FixedSizeEncoder,
+  type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
@@ -97,9 +100,14 @@ export type JoinRunInstructionData = {
   discriminator: ReadonlyUint8Array;
   hero: Hero;
   purse: bigint;
+  session: Address;
 };
 
-export type JoinRunInstructionDataArgs = { hero: HeroArgs; purse: number | bigint };
+export type JoinRunInstructionDataArgs = {
+  hero: HeroArgs;
+  purse: number | bigint;
+  session: Address | HasAddress;
+};
 
 export function getJoinRunInstructionDataEncoder(): FixedSizeEncoder<JoinRunInstructionDataArgs> {
   return transformEncoder(
@@ -107,6 +115,7 @@ export function getJoinRunInstructionDataEncoder(): FixedSizeEncoder<JoinRunInst
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["hero", getHeroEncoder()],
       ["purse", getU64Encoder()],
+      ["session", getAddressEncoder()],
     ]),
     (value) => ({ ...value, discriminator: JOIN_RUN_DISCRIMINATOR }),
   );
@@ -117,6 +126,7 @@ export function getJoinRunInstructionDataDecoder(): FixedSizeDecoder<JoinRunInst
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["hero", getHeroDecoder()],
     ["purse", getU64Decoder()],
+    ["session", getAddressDecoder()],
   ]);
 }
 
@@ -147,6 +157,7 @@ export type JoinRunAsyncInput<
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
   purse: JoinRunInstructionDataArgs["purse"];
+  session: JoinRunInstructionDataArgs["session"];
 };
 
 export async function getJoinRunInstructionAsync<
@@ -300,6 +311,7 @@ export type JoinRunInput<
   systemProgram?: TAccountSystemProgram;
   hero: JoinRunInstructionDataArgs["hero"];
   purse: JoinRunInstructionDataArgs["purse"];
+  session: JoinRunInstructionDataArgs["session"];
 };
 
 export function getJoinRunInstruction<

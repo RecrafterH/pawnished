@@ -7,7 +7,9 @@ use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*
 /// one out closes the room.
 #[derive(Accounts)]
 pub struct LeaveLobby<'info> {
-    pub wallet: Signer<'info>,
+    /// The key that plays the hero, or the wallet that owns it: a wallet
+    /// whose key is lost can still take its purse back.
+    pub leaver: Signer<'info>,
     #[account(
         mut,
         seeds = [RUN_SEED, run.creator.as_ref(), &run.run_id.to_le_bytes()],
@@ -23,8 +25,8 @@ pub struct LeaveLobby<'info> {
     #[account(
         mut,
         close = player_rent,
-        seeds = [PLAYER_SEED, run.key().as_ref(), wallet.key().as_ref()],
-        bump = player.bump
+        has_one = run,
+        constraint = [player.session, player.wallet].contains(leaver.key) @ PawnError::NotYourSeat
     )]
     pub player: Account<'info, PlayerState>,
     /// CHECK: only receives the rent it paid for the player account.
@@ -35,7 +37,7 @@ pub struct LeaveLobby<'info> {
     pub run_rent: UncheckedAccount<'info>,
     #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
     pub escrow: Account<'info, TokenAccount>,
-    #[account(mut, token::mint = escrow.mint, token::authority = wallet)]
+    #[account(mut, token::mint = escrow.mint, token::authority = player.wallet)]
     pub wallet_heller: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }

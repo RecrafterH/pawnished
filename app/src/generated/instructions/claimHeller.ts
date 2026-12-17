@@ -29,7 +29,6 @@ import {
   type InstructionWithAccounts,
   type InstructionWithData,
   type ReadonlyAccount,
-  type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type WritableAccount,
   type WritableSignerAccount,
@@ -75,9 +74,7 @@ export type ClaimHellerInstruction<
       TAccountPayer extends string
         ? WritableSignerAccount<TAccountPayer> & AccountSignerMeta<TAccountPayer>
         : TAccountPayer,
-      TAccountWallet extends string
-        ? ReadonlySignerAccount<TAccountWallet> & AccountSignerMeta<TAccountWallet>
-        : TAccountWallet,
+      TAccountWallet extends string ? ReadonlyAccount<TAccountWallet> : TAccountWallet,
       TAccountBank extends string ? ReadonlyAccount<TAccountBank> : TAccountBank,
       TAccountMint extends string ? ReadonlyAccount<TAccountMint> : TAccountMint,
       TAccountFaucet extends string ? WritableAccount<TAccountFaucet> : TAccountFaucet,
@@ -124,7 +121,7 @@ export function getClaimHellerInstructionDataCodec(): FixedSizeCodec<
 
 export type ClaimHellerAsyncInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
-  TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
+  TAccountWallet extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountFaucet extends InstructionAccountInput = InstructionAccountInput,
@@ -135,6 +132,7 @@ export type ClaimHellerAsyncInput<
 > = {
   /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
   payer: TAccountPayer;
+  /** need not sign. */
   wallet: TAccountWallet;
   bank?: TAccountBank;
   mint: TAccountMint;
@@ -147,7 +145,7 @@ export type ClaimHellerAsyncInput<
 
 export async function getClaimHellerInstructionAsync<
   TAccountPayer extends InstructionSignerInput,
-  TAccountWallet extends InstructionSignerInput,
+  TAccountWallet extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountFaucet extends InstructionAccountInput,
@@ -206,7 +204,7 @@ export async function getClaimHellerInstructionAsync<
   // Original accounts.
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
-    wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
+    wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     faucet: { value: input.faucet ?? null, isSigner: false, isWritable: true },
@@ -306,7 +304,7 @@ export async function getClaimHellerInstructionAsync<
 
 export type ClaimHellerInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
-  TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
+  TAccountWallet extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountFaucet extends InstructionAccountInput = InstructionAccountInput,
@@ -317,6 +315,7 @@ export type ClaimHellerInput<
 > = {
   /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
   payer: TAccountPayer;
+  /** need not sign. */
   wallet: TAccountWallet;
   bank: TAccountBank;
   mint: TAccountMint;
@@ -329,7 +328,7 @@ export type ClaimHellerInput<
 
 export function getClaimHellerInstruction<
   TAccountPayer extends InstructionSignerInput,
-  TAccountWallet extends InstructionSignerInput,
+  TAccountWallet extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountFaucet extends InstructionAccountInput,
@@ -386,7 +385,7 @@ export function getClaimHellerInstruction<
   // Original accounts.
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
-    wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
+    wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     faucet: { value: input.faucet ?? null, isSigner: false, isWritable: true },
@@ -466,6 +465,7 @@ export type ParsedClaimHellerInstruction<
   accounts: {
     /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
     payer: TAccountMetas[0];
+    /** need not sign. */
     wallet: TAccountMetas[1];
     bank: TAccountMetas[2];
     mint: TAccountMetas[3];

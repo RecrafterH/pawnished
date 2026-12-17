@@ -9,11 +9,11 @@ use crate::{constants::*, error::PawnError, map::Map, monsters::Monsters, state:
 /// are a number in the run until it is settled on Solana.
 #[derive(Accounts)]
 pub struct SellDust<'info> {
-    pub wallet: Signer<'info>,
+    pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
     pub monsters: Account<'info, Monsters>,
-    #[account(mut, has_one = run, has_one = wallet)]
+    #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
 

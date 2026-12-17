@@ -111,7 +111,7 @@ fn nobody_can_empty_another_players_seat() {
         ix::LeaveLobby {},
         &troll,
     );
-    fails_with(result, "ConstraintSeeds");
+    fails_with(result, "NotYourSeat");
     assert_eq!(w.read::<Run>(Base, &run).humans(), 2);
 }
 
@@ -236,4 +236,104 @@ fn rent_returns_to_whoever_paid_it() {
     let fees = 3 * 2 * 5_000;
     assert_eq!(w.balance(&team), team_before + run_rent - fees);
     assert_eq!(w.balance(&sponsor.pubkey()), sponsor_before + seat_rent);
+}
+
+#[test]
+fn a_hero_is_played_by_the_key_their_wallet_named() {
+    let mut w = World::new();
+    let [owner, key, thief] = humans();
+    let run = w
+        .create_with(&owner, RoomSize::Squad, PURSE, key.pubkey())
+        .unwrap();
+    let player = player_address(&run, &owner.pubkey());
+    let wallet_heller = w.heller_address(&owner.pubkey());
+
+    // The key speaks for the host: it may close the lobby at once.
+    let team = w.team.insecure_clone();
+    let honest = w.starting(run, key.pubkey());
+    let start = |caller: &Keypair, seat| {
+        let accounts = accounts::StartRun {
+            caller: caller.pubkey(),
+            player: seat,
+            ..honest
+        };
+        instruction(accounts, ix::StartRun {})
+    };
+    for (caller, seat) in [(&key, None), (&thief, Some(player))] {
+        let begun = w.send_to(Base, start(caller, seat), &[&team, caller]);
+        fails_with(begun, "NotReady");
+    }
+    w.send_to(Base, start(&key, Some(player)), &[&team, &key])
+        .unwrap();
+    w.delegate(run, player).unwrap();
+    w.begin(run, &[player]).unwrap();
+
+    // In the run the key plays, and the wallet that owns the hero does not.
+    let step = |by: &Keypair| {
+        instruction(
+            accounts::MovePlayer {
+                session: by.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player,
+            },
+            ix::MovePlayer {
+                direction: Direction::Right,
+                number: 1,
+            },
+        )
+    };
+    for other in [&owner, &thief] {
+        fails_with(
+            w.send_to(Ephemeral, step(other), &[other]),
+            "ConstraintHasOne",
+        );
+    }
+    w.send_to(Ephemeral, step(&key), &[&key]).unwrap();
+
+    // What the run pays goes to the wallet, wherever the key would like it.
+    w.run_out(run);
+    w.settle(run).unwrap();
+    w.settle_player(run, &owner.pubkey()).unwrap();
+    let stolen = w.put_heller_account(&key.pubkey());
+    let honest = w.closing(run, &owner.pubkey(), team.pubkey());
+    let robbed = accounts::ClosePlayer {
+        wallet_heller: stolen,
+        ..w.closing(run, &owner.pubkey(), team.pubkey())
+    };
+    fails_with(w.close_with(robbed), "ConstraintTokenOwner");
+    w.close_with(honest).unwrap();
+    assert!(w.heller(&wallet_heller) > 0);
+}
+
+#[test]
+fn the_key_or_its_wallet_gives_up_the_seat_and_the_purse_goes_home() {
+    let mut w = World::new();
+    let [host, guest, key, thief] = humans();
+    let run = w.create(&host, RoomSize::Duel, PURSE).unwrap();
+    let wallet_heller = w.heller_address(&guest.pubkey());
+    let pocket = w.put_heller_account(&key.pubkey());
+    let honest = w.leaving(run, &guest.pubkey(), w.team.pubkey());
+    let leave = |by: &Keypair, to| accounts::LeaveLobby {
+        leaver: by.pubkey(),
+        wallet_heller: to,
+        ..honest
+    };
+
+    w.join_with(run, &guest, PURSE, key.pubkey()).unwrap();
+    assert_eq!(w.pocket(&guest.pubkey()), POCKET - PURSE);
+    // Not anyone, and not into the key's own pocket.
+    let refused = w.send(leave(&thief, wallet_heller), ix::LeaveLobby {}, &thief);
+    fails_with(refused, "NotYourSeat");
+    let refused = w.send(leave(&key, pocket), ix::LeaveLobby {}, &key);
+    fails_with(refused, "ConstraintTokenOwner");
+    w.send(leave(&key, wallet_heller), ix::LeaveLobby {}, &key)
+        .unwrap();
+    assert_eq!(w.pocket(&guest.pubkey()), POCKET);
+
+    // A wallet that has lost its key takes the purse back itself.
+    w.join_with(run, &guest, PURSE, key.pubkey()).unwrap();
+    w.send(leave(&guest, wallet_heller), ix::LeaveLobby {}, &guest)
+        .unwrap();
+    assert_eq!(w.pocket(&guest.pubkey()), POCKET);
 }

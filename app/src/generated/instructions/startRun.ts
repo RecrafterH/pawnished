@@ -67,6 +67,7 @@ export type StartRunInstruction<
   TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountCaller extends string | AccountMeta<string> = string,
+  TAccountPlayer extends string | AccountMeta<string> = string,
   TAccountBufferRun extends string | AccountMeta<string> = string,
   TAccountDelegationRecordRun extends string | AccountMeta<string> = string,
   TAccountDelegationMetadataRun extends string | AccountMeta<string> = string,
@@ -96,6 +97,7 @@ export type StartRunInstruction<
       TAccountCaller extends string
         ? ReadonlySignerAccount<TAccountCaller> & AccountSignerMeta<TAccountCaller>
         : TAccountCaller,
+      TAccountPlayer extends string ? ReadonlyAccount<TAccountPlayer> : TAccountPlayer,
       TAccountBufferRun extends string ? WritableAccount<TAccountBufferRun> : TAccountBufferRun,
       TAccountDelegationRecordRun extends string
         ? WritableAccount<TAccountDelegationRecordRun>
@@ -158,6 +160,7 @@ export function getStartRunInstructionDataCodec(): FixedSizeCodec<
 export type StartRunAsyncInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
+  TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountBufferRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountDelegationRecordRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountDelegationMetadataRun extends InstructionAccountInput = InstructionAccountInput,
@@ -176,6 +179,11 @@ export type StartRunAsyncInput<
 > = {
   payer: TAccountPayer;
   caller: TAccountCaller;
+  /**
+   * The caller's seat, if they call as the key that plays a hero. Then
+   * they speak for the wallet that owns it, which may be the host.
+   */
+  player?: TAccountPlayer;
   bufferRun?: TAccountBufferRun;
   delegationRecordRun?: TAccountDelegationRecordRun;
   delegationMetadataRun?: TAccountDelegationMetadataRun;
@@ -197,6 +205,7 @@ export type StartRunAsyncInput<
 export async function getStartRunInstructionAsync<
   TAccountPayer extends InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput,
+  TAccountPlayer extends InstructionAccountInput,
   TAccountBufferRun extends InstructionAccountInput,
   TAccountDelegationRecordRun extends InstructionAccountInput,
   TAccountDelegationMetadataRun extends InstructionAccountInput,
@@ -217,6 +226,7 @@ export async function getStartRunInstructionAsync<
   input: StartRunAsyncInput<
     TAccountPayer,
     TAccountCaller,
+    TAccountPlayer,
     TAccountBufferRun,
     TAccountDelegationRecordRun,
     TAccountDelegationMetadataRun,
@@ -239,6 +249,7 @@ export async function getStartRunInstructionAsync<
     TProgramAddress,
     ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -301,6 +312,7 @@ export async function getStartRunInstructionAsync<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
+    player: { value: input.player ?? null, isSigner: false, isWritable: false },
     bufferRun: { value: input.bufferRun ?? null, isSigner: false, isWritable: true },
     delegationRecordRun: {
       value: input.delegationRecordRun ?? null,
@@ -436,6 +448,7 @@ export async function getStartRunInstructionAsync<
     accounts: [
       getAccountMeta("payer", accounts.payer),
       getAccountMeta("caller", accounts.caller),
+      getAccountMeta("player", accounts.player),
       getAccountMeta("bufferRun", accounts.bufferRun),
       getAccountMeta("delegationRecordRun", accounts.delegationRecordRun),
       getAccountMeta("delegationMetadataRun", accounts.delegationMetadataRun),
@@ -458,6 +471,7 @@ export async function getStartRunInstructionAsync<
     TProgramAddress,
     ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -512,6 +526,7 @@ export async function getStartRunInstructionAsync<
 export type StartRunInput<
   TAccountPayer extends InstructionSignerInput = InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput = InstructionSignerInput,
+  TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountBufferRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountDelegationRecordRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountDelegationMetadataRun extends InstructionAccountInput = InstructionAccountInput,
@@ -530,6 +545,11 @@ export type StartRunInput<
 > = {
   payer: TAccountPayer;
   caller: TAccountCaller;
+  /**
+   * The caller's seat, if they call as the key that plays a hero. Then
+   * they speak for the wallet that owns it, which may be the host.
+   */
+  player?: TAccountPlayer;
   bufferRun: TAccountBufferRun;
   delegationRecordRun: TAccountDelegationRecordRun;
   delegationMetadataRun: TAccountDelegationMetadataRun;
@@ -551,6 +571,7 @@ export type StartRunInput<
 export function getStartRunInstruction<
   TAccountPayer extends InstructionSignerInput,
   TAccountCaller extends InstructionSignerInput,
+  TAccountPlayer extends InstructionAccountInput,
   TAccountBufferRun extends InstructionAccountInput,
   TAccountDelegationRecordRun extends InstructionAccountInput,
   TAccountDelegationMetadataRun extends InstructionAccountInput,
@@ -571,6 +592,7 @@ export function getStartRunInstruction<
   input: StartRunInput<
     TAccountPayer,
     TAccountCaller,
+    TAccountPlayer,
     TAccountBufferRun,
     TAccountDelegationRecordRun,
     TAccountDelegationMetadataRun,
@@ -592,6 +614,7 @@ export function getStartRunInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
   ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
+  ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
   ResolvedInstructionAccountMeta<
     TAccountBufferRun,
     InstructionAccountInputAddress<TAccountBufferRun>
@@ -653,6 +676,7 @@ export function getStartRunInstruction<
   const originalAccounts = {
     payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
     caller: { value: input.caller ?? null, isSigner: true, isWritable: false },
+    player: { value: input.player ?? null, isSigner: false, isWritable: false },
     bufferRun: { value: input.bufferRun ?? null, isSigner: false, isWritable: true },
     delegationRecordRun: {
       value: input.delegationRecordRun ?? null,
@@ -716,6 +740,7 @@ export function getStartRunInstruction<
     accounts: [
       getAccountMeta("payer", accounts.payer),
       getAccountMeta("caller", accounts.caller),
+      getAccountMeta("player", accounts.player),
       getAccountMeta("bufferRun", accounts.bufferRun),
       getAccountMeta("delegationRecordRun", accounts.delegationRecordRun),
       getAccountMeta("delegationMetadataRun", accounts.delegationMetadataRun),
@@ -738,6 +763,7 @@ export function getStartRunInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<TAccountPayer, InstructionAccountInputAddress<TAccountPayer>>,
     ResolvedInstructionAccountMeta<TAccountCaller, InstructionAccountInputAddress<TAccountCaller>>,
+    ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
     ResolvedInstructionAccountMeta<
       TAccountBufferRun,
       InstructionAccountInputAddress<TAccountBufferRun>
@@ -797,22 +823,27 @@ export type ParsedStartRunInstruction<
   accounts: {
     payer: TAccountMetas[0];
     caller: TAccountMetas[1];
-    bufferRun: TAccountMetas[2];
-    delegationRecordRun: TAccountMetas[3];
-    delegationMetadataRun: TAccountMetas[4];
+    /**
+     * The caller's seat, if they call as the key that plays a hero. Then
+     * they speak for the wallet that owns it, which may be the host.
+     */
+    player?: TAccountMetas[2] | undefined;
+    bufferRun: TAccountMetas[3];
+    delegationRecordRun: TAccountMetas[4];
+    delegationMetadataRun: TAccountMetas[5];
     /** can't be typed here: Anchor would write to it after the handover. */
-    run: TAccountMetas[5];
-    bufferMonsters: TAccountMetas[6];
-    delegationRecordMonsters: TAccountMetas[7];
-    delegationMetadataMonsters: TAccountMetas[8];
-    monsters: TAccountMetas[9];
-    bank: TAccountMetas[10];
-    vault: TAccountMetas[11];
-    escrow: TAccountMetas[12];
-    tokenProgram: TAccountMetas[13];
-    ownerProgram: TAccountMetas[14];
-    delegationProgram: TAccountMetas[15];
-    systemProgram: TAccountMetas[16];
+    run: TAccountMetas[6];
+    bufferMonsters: TAccountMetas[7];
+    delegationRecordMonsters: TAccountMetas[8];
+    delegationMetadataMonsters: TAccountMetas[9];
+    monsters: TAccountMetas[10];
+    bank: TAccountMetas[11];
+    vault: TAccountMetas[12];
+    escrow: TAccountMetas[13];
+    tokenProgram: TAccountMetas[14];
+    ownerProgram: TAccountMetas[15];
+    delegationProgram: TAccountMetas[16];
+    systemProgram: TAccountMetas[17];
   };
   data: StartRunInstructionData;
 };
@@ -825,10 +856,10 @@ export function parseStartRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedStartRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 17) {
+  if (instruction.accounts.length < 18) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 17,
+      expectedAccountMetas: 18,
     });
   }
   let accountIndex = 0;
@@ -837,11 +868,16 @@ export function parseStartRunInstruction<
     accountIndex += 1;
     return accountMeta;
   };
+  const getNextOptionalAccount = () => {
+    const accountMeta = getNextAccount();
+    return accountMeta.address === PAWNBOUND_PROGRAM_ADDRESS ? undefined : accountMeta;
+  };
   return {
     programAddress: instruction.programAddress,
     accounts: {
       payer: getNextAccount(),
       caller: getNextAccount(),
+      player: getNextOptionalAccount(),
       bufferRun: getNextAccount(),
       delegationRecordRun: getNextAccount(),
       delegationMetadataRun: getNextAccount(),

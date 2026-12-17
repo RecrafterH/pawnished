@@ -387,7 +387,14 @@ impl Run {
 #[derive(InitSpace)]
 pub struct PlayerState {
     pub run: Pubkey,
+    /// Owns the hero: the purse comes out of this wallet and whatever the
+    /// run pays goes back into it.
     pub wallet: Pubkey,
+    /// Plays the hero: the only key that signs for them until the run is
+    /// closed. It is the wallet itself, or a key the wallet named when it
+    /// sat down, so that it is asked once and not at every step. All this key
+    /// can ever put at risk is the purse of this one run.
+    pub session: Pubkey,
     /// Gets the rent back.
     pub rent_payer: Pubkey,
     pub seat: u8,
@@ -420,6 +427,7 @@ impl PlayerState {
     pub fn new(
         run: Pubkey,
         wallet: Pubkey,
+        session: Pubkey,
         rent_payer: Pubkey,
         seat: u8,
         hero: Hero,
@@ -428,6 +436,7 @@ impl PlayerState {
         PlayerState {
             run,
             wallet,
+            session,
             rent_payer,
             seat,
             hero,

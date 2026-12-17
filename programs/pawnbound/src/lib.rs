@@ -49,7 +49,8 @@ pub mod pawnbound {
         instructions::claim_heller::handle_claim_heller(ctx)
     }
 
-    /// Opens a lobby with one purse for the whole room and takes the first seat.
+    /// Opens a lobby with one purse for the whole room and takes the first
+    /// seat. `session` is the key that will play the hero.
     pub fn create_run(
         ctx: Context<CreateRun>,
         run_id: u64,
@@ -57,13 +58,14 @@ pub mod pawnbound {
         region: Region,
         purse: u64,
         hero: Hero,
+        session: Pubkey,
     ) -> Result<()> {
-        instructions::create_run::handle_create_run(ctx, run_id, room, region, purse, hero)
+        instructions::create_run::handle_create_run(ctx, run_id, room, region, purse, hero, session)
     }
 
     /// Takes the first free seat in a lobby.
-    pub fn join_run(ctx: Context<JoinRun>, hero: Hero, purse: u64) -> Result<()> {
-        instructions::join_run::handle_join_run(ctx, hero, purse)
+    pub fn join_run(ctx: Context<JoinRun>, hero: Hero, purse: u64, session: Pubkey) -> Result<()> {
+        instructions::join_run::handle_join_run(ctx, hero, purse, session)
     }
 
     /// Gives the seat up again. The last one out closes the room.

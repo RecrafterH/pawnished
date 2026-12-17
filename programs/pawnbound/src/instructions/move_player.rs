@@ -5,11 +5,11 @@ use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
 /// Writes only the mover's own account, so players never wait for each other.
 #[derive(Accounts)]
 pub struct MovePlayer<'info> {
-    pub wallet: Signer<'info>,
+    pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(has_one = run)]
     pub monsters: Account<'info, Monsters>,
-    #[account(mut, has_one = run, has_one = wallet)]
+    #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
 

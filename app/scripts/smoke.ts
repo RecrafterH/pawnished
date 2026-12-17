@@ -1,9 +1,9 @@
 // Plays one solo run on devnet without a browser, through the same code the
 // game uses. Needs the payer service: `pnpm payer`, then `pnpm smoke`.
 import { readFileSync } from "node:fs";
-import { generateKeyPairSigner, type Address } from "@solana/kit";
+import { generateKeyPairSigner } from "@solana/kit";
 import { Heller } from "../src/chain/heller";
-import { Session } from "../src/chain/session";
+import { Session, type Kept } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
 import { Direction, RoomSize } from "../src/generated";
@@ -11,12 +11,12 @@ import { Direction, RoomSize } from "../src/generated";
 const floor = new Floor(
   readFileSync(new URL("../../programs/pawnbound/maps/old_mint_duel.txt", import.meta.url), "utf8"),
 );
-let remembered: Address | null = null;
+let remembered: Kept | null = null;
 const session = new Session(
   await generateKeyPairSigner(),
   await Sponsor.find(process.env.PAYER ?? "http://127.0.0.1:8787"),
   await Heller.find(),
-  { get: () => remembered, set: (run) => (remembered = run) },
+  { get: () => remembered, set: (kept) => (remembered = kept) },
   () => floor,
 );
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

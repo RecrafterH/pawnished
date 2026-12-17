@@ -1,6 +1,7 @@
 import { seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
+import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
@@ -116,6 +117,60 @@ function merchant(session: Session): string {
   return `Dust is at ${percent(session.price())}. ${trend} I pay ${running(paid)} HELLER for yours.`;
 }
 
+const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+
+/**
+ * The line about whose coin is at stake: a guest's, kept in this browser, or
+ * that of a wallet the player brought. It can only change between runs.
+ */
+function showWallet(session: Session): void {
+  const row = element("wallet");
+  const quiet = (label: string, onClick: () => void) => {
+    const button = document.createElement("button");
+    button.className = "quiet";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  };
+  const says = (text: string) =>
+    Object.assign(document.createElement("span"), { textContent: text });
+
+  const draw = () => {
+    const connected = session.connected();
+    if (connected) {
+      // Whatever the wallet makes of the goodbye, the page lets go of it.
+      const leave = () =>
+        void disconnect()
+          .catch(console.warn)
+          .then(() => session.use())
+          .then(draw);
+      return row.replaceChildren(says(`Wallet ${short(connected)}`), quiet("Disconnect", leave));
+    }
+    row.replaceChildren(says("Playing as a guest"), quiet("Connect a wallet", choose));
+  };
+  /** Offers the wallets this browser has. They are looked up now, as they can turn up late. */
+  const choose = () => {
+    const found = wallets();
+    if (found.length === 0) return row.replaceChildren(says("No Solana wallet in this browser."));
+    row.replaceChildren(
+      says("Set it to devnet first:"),
+      ...found.map((wallet) =>
+        quiet(wallet.name, async () => {
+          try {
+            await session.use(await connect(wallet));
+          } catch (error) {
+            // Turned down in the wallet, most likely: still a guest.
+            console.warn(error);
+          }
+          draw();
+        }),
+      ),
+      quiet("Stay a guest", draw),
+    );
+  };
+  draw();
+}
+
 /** One loan as a button: what it is, and under it what it means in coins. */
 function offerButton(offer: Offer, key: number): HTMLButtonElement {
   const button = document.createElement("button");
@@ -194,6 +249,7 @@ export function showHud(session: Session, onEnter: () => void): void {
     onEnter();
     void session.start();
   });
+  showWallet(session);
   element("turn-back").addEventListener("click", () => void session.leaveLobby());
   invite.addEventListener("click", async () => {
     const link = new URL(location.href);
@@ -340,6 +396,7 @@ export function showHud(session: Session, onEnter: () => void): void {
       );
       const held = session.pocket;
       write(pocket, held === undefined ? "" : `${coins(held)} HELLER in your wallet`);
+      element("wallet").hidden = !session.canChangeWallet();
     }
     requestAnimationFrame(draw);
   };

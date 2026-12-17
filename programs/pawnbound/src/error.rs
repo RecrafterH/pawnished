@@ -70,4 +70,6 @@ pub enum PawnError {
     NotHunted,
     #[msg("He does not stop for coins any more")]
     NoMoreThrows,
+    #[msg("This seat is not yours to give up")]
+    NotYourSeat,
 }

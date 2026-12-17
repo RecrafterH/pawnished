@@ -172,7 +172,7 @@ fn nobody_moves_another_player() {
     );
     let theft = instruction(
         pawnbound::accounts::MovePlayer {
-            wallet: guest.pubkey(),
+            session: guest.pubkey(),
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
@@ -193,7 +193,7 @@ fn a_run_cannot_be_swapped_for_one_that_is_still_going() {
     let another = w.play(RoomSize::Solo, &[other.insecure_clone()]);
     let swapped = instruction(
         pawnbound::accounts::MovePlayer {
-            wallet: host.pubkey(),
+            session: host.pubkey(),
             run: another,
             monsters: monsters_address(&another),
             player: player_address(&run, &host.pubkey()),

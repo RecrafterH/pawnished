@@ -53,7 +53,7 @@ export function getSellDustDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type SellDustInstruction<
   TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
-  TAccountWallet extends string | AccountMeta<string> = string,
+  TAccountSession extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
@@ -62,9 +62,9 @@ export type SellDustInstruction<
   InstructionWithData<ReadonlyUint8Array> &
   InstructionWithAccounts<
     [
-      TAccountWallet extends string
-        ? ReadonlySignerAccount<TAccountWallet> & AccountSignerMeta<TAccountWallet>
-        : TAccountWallet,
+      TAccountSession extends string
+        ? ReadonlySignerAccount<TAccountSession> & AccountSignerMeta<TAccountSession>
+        : TAccountSession,
       TAccountRun extends string ? ReadonlyAccount<TAccountRun> : TAccountRun,
       TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
@@ -101,12 +101,12 @@ export function getSellDustInstructionDataCodec(): FixedSizeCodec<
 }
 
 export type SellDustInput<
-  TAccountWallet extends InstructionSignerInput = InstructionSignerInput,
+  TAccountSession extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  wallet: TAccountWallet;
+  session: TAccountSession;
   run: TAccountRun;
   monsters: TAccountMonsters;
   player: TAccountPlayer;
@@ -114,17 +114,17 @@ export type SellDustInput<
 };
 
 export function getSellDustInstruction<
-  TAccountWallet extends InstructionSignerInput,
+  TAccountSession extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
 >(
-  input: SellDustInput<TAccountWallet, TAccountRun, TAccountMonsters, TAccountPlayer>,
+  input: SellDustInput<TAccountSession, TAccountRun, TAccountMonsters, TAccountPlayer>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): SellDustInstruction<
   TProgramAddress,
-  ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+  ResolvedInstructionAccountMeta<TAccountSession, InstructionAccountInputAddress<TAccountSession>>,
   ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
   ResolvedInstructionAccountMeta<
     TAccountMonsters,
@@ -142,7 +142,7 @@ export function getSellDustInstruction<
 
   // Original accounts.
   const originalAccounts = {
-    wallet: { value: input.wallet ?? null, isSigner: true, isWritable: false },
+    session: { value: input.session ?? null, isSigner: true, isWritable: false },
     run: { value: input.run ?? null, isSigner: false, isWritable: false },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
@@ -157,7 +157,7 @@ export function getSellDustInstruction<
 
   return Object.freeze({
     accounts: [
-      getAccountMeta("wallet", accounts.wallet),
+      getAccountMeta("session", accounts.session),
       getAccountMeta("run", accounts.run),
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
@@ -166,7 +166,10 @@ export function getSellDustInstruction<
     programAddress,
   } as SellDustInstruction<
     TProgramAddress,
-    ResolvedInstructionAccountMeta<TAccountWallet, InstructionAccountInputAddress<TAccountWallet>>,
+    ResolvedInstructionAccountMeta<
+      TAccountSession,
+      InstructionAccountInputAddress<TAccountSession>
+    >,
     ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
     ResolvedInstructionAccountMeta<
       TAccountMonsters,
@@ -182,7 +185,7 @@ export type ParsedSellDustInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    wallet: TAccountMetas[0];
+    session: TAccountMetas[0];
     run: TAccountMetas[1];
     monsters: TAccountMetas[2];
     player: TAccountMetas[3];
@@ -213,7 +216,7 @@ export function parseSellDustInstruction<
   return {
     programAddress: instruction.programAddress,
     accounts: {
-      wallet: getNextAccount(),
+      session: getNextAccount(),
       run: getNextAccount(),
       monsters: getNextAccount(),
       player: getNextAccount(),

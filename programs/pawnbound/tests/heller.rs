@@ -143,6 +143,7 @@ fn a_purse_is_paid_from_the_players_own_heller() {
     w.fund(&riches, POCKET);
 
     let team = w.team.pubkey();
+    let session = guest.pubkey();
     let join = |wallet_heller| accounts::JoinRun {
         payer: team,
         wallet: guest.pubkey(),
@@ -155,7 +156,15 @@ fn a_purse_is_paid_from_the_players_own_heller() {
     };
     let (hero, purse) = (Hero::Wren, PURSE);
     fails_with(
-        w.send(join(riches), ix::JoinRun { hero, purse }, &guest),
+        w.send(
+            join(riches),
+            ix::JoinRun {
+                hero,
+                purse,
+                session,
+            },
+            &guest,
+        ),
         "ConstraintTokenOwner",
     );
 
@@ -167,7 +176,15 @@ fn a_purse_is_paid_from_the_players_own_heller() {
     w.fund(&fake, POCKET);
     w.mint = real_mint;
     fails_with(
-        w.send(join(fake), ix::JoinRun { hero, purse }, &guest),
+        w.send(
+            join(fake),
+            ix::JoinRun {
+                hero,
+                purse,
+                session,
+            },
+            &guest,
+        ),
         "ConstraintTokenMint",
     );
     assert_eq!(w.heller(&riches), POCKET);

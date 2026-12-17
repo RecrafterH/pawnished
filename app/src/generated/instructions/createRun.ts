@@ -10,6 +10,8 @@ import {
   combineCodec,
   fixDecoderSize,
   fixEncoderSize,
+  getAddressDecoder,
+  getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -25,6 +27,7 @@ import {
   type FixedSizeCodec,
   type FixedSizeDecoder,
   type FixedSizeEncoder,
+  type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
   type InstructionWithData,
@@ -120,6 +123,7 @@ export type CreateRunInstructionData = {
   region: Region;
   purse: bigint;
   hero: Hero;
+  session: Address;
 };
 
 export type CreateRunInstructionDataArgs = {
@@ -128,6 +132,7 @@ export type CreateRunInstructionDataArgs = {
   region: RegionArgs;
   purse: number | bigint;
   hero: HeroArgs;
+  session: Address | HasAddress;
 };
 
 export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRunInstructionDataArgs> {
@@ -139,6 +144,7 @@ export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRun
       ["region", getRegionEncoder()],
       ["purse", getU64Encoder()],
       ["hero", getHeroEncoder()],
+      ["session", getAddressEncoder()],
     ]),
     (value) => ({ ...value, discriminator: CREATE_RUN_DISCRIMINATOR }),
   );
@@ -152,6 +158,7 @@ export function getCreateRunInstructionDataDecoder(): FixedSizeDecoder<CreateRun
     ["region", getRegionDecoder()],
     ["purse", getU64Decoder()],
     ["hero", getHeroDecoder()],
+    ["session", getAddressDecoder()],
   ]);
 }
 
@@ -192,6 +199,7 @@ export type CreateRunAsyncInput<
   region: CreateRunInstructionDataArgs["region"];
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
+  session: CreateRunInstructionDataArgs["session"];
 };
 
 export async function getCreateRunInstructionAsync<
@@ -397,6 +405,7 @@ export type CreateRunInput<
   region: CreateRunInstructionDataArgs["region"];
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
+  session: CreateRunInstructionDataArgs["session"];
 };
 
 export function getCreateRunInstruction<

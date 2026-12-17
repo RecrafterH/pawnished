@@ -83,6 +83,8 @@ export const PAWNBOUND_ERROR__NO_DUST = 0x178f; // 6031
 export const PAWNBOUND_ERROR__NOT_HUNTED = 0x1790; // 6032
 /** NoMoreThrows: He does not stop for coins any more */
 export const PAWNBOUND_ERROR__NO_MORE_THROWS = 0x1791; // 6033
+/** NotYourSeat: This seat is not yours to give up */
+export const PAWNBOUND_ERROR__NOT_YOUR_SEAT = 0x1792; // 6034
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
@@ -109,6 +111,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__NOT_RUNNING
   | typeof PAWNBOUND_ERROR__NOT_STARTING
   | typeof PAWNBOUND_ERROR__NOT_THE_TEAM
+  | typeof PAWNBOUND_ERROR__NOT_YOUR_SEAT
   | typeof PAWNBOUND_ERROR__OLD_ACTION
   | typeof PAWNBOUND_ERROR__PURSE_CHANGED
   | typeof PAWNBOUND_ERROR__ROOM_FULL
@@ -147,6 +150,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__NOT_RUNNING]: `This run is not being played right now`,
     [PAWNBOUND_ERROR__NOT_STARTING]: `This run is not waiting to begin`,
     [PAWNBOUND_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
+    [PAWNBOUND_ERROR__NOT_YOUR_SEAT]: `This seat is not yours to give up`,
     [PAWNBOUND_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
     [PAWNBOUND_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
     [PAWNBOUND_ERROR__ROOM_FULL]: `Every seat in this room is taken`,

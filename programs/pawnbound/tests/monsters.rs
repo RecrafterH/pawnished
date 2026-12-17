@@ -310,7 +310,7 @@ fn two_runs_never_mix() {
 
     let mut visit = instruction(
         pawnbound::accounts::Attack {
-            wallet: host.pubkey(),
+            session: host.pubkey(),
             run: another,
             monsters: monsters_address(&another),
             player: player_address(&run, &host.pubkey()),
@@ -334,7 +334,7 @@ fn nobody_swings_for_another_player() {
     );
     let mut theft = instruction(
         pawnbound::accounts::Attack {
-            wallet: guest.pubkey(),
+            session: guest.pubkey(),
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
@@ -447,7 +447,7 @@ fn the_monsters_of_another_run_do_not_count() {
 
     let step = instruction(
         pawnbound::accounts::MovePlayer {
-            wallet,
+            session: wallet,
             run,
             monsters,
             player,
@@ -459,7 +459,7 @@ fn the_monsters_of_another_run_do_not_count() {
     );
     let mut attack = instruction(
         pawnbound::accounts::Attack {
-            wallet,
+            session: wallet,
             run,
             monsters,
             player,

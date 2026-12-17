@@ -79,7 +79,7 @@ fn nobody_borrows_for_someone_else_or_after_the_run() {
     let stranger = Keypair::new();
     let mut forged = instruction(
         accounts::Borrow {
-            wallet: stranger.pubkey(),
+            session: stranger.pubkey(),
             run,
             monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
