@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use ephemeral_rollups_sdk::anchor::vrf_callback;
 
-use crate::{dice::Dice, map::Map, monsters::Monsters, state::*};
+use crate::{dice::Dice, monsters::Monsters, state::*};
 
 /// Only the oracle can send this: it is the answer to `ready_run`.
 #[vrf_callback]
@@ -24,7 +24,7 @@ pub fn handle_begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<
 
     let mut dice = Dice::new(&randomness);
     let monsters = &mut ctx.accounts.monsters;
-    monsters.place(Map::of(run.room), &mut dice);
+    monsters.place(run, &mut dice);
     monsters.market.open(&mut dice);
     monsters.dust_left = run.dust_budget();
     monsters.dice = dice;

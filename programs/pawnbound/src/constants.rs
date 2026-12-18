@@ -76,8 +76,10 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute: the heaviest four ticks of a full room take about 145,000
-/// units. The next call does the rest.
+/// of compute: the heaviest four ticks of a full room take about 176,000
+/// units. That fits a call that asks for no more than the 200,000 every
+/// call gets, and the page and the crank ask for twice that. The next call
+/// does the rest.
 #[constant]
 pub const MAX_TICKS_PER_CALL: u32 = 4;
 
@@ -86,7 +88,22 @@ pub const MAX_TICKS_PER_CALL: u32 = 4;
 pub const CALM_TICKS: u32 = 12;
 
 /// The most monsters a map can hold.
-pub const MAX_MONSTERS: usize = 40;
+pub const MAX_MONSTERS: usize = 41;
+
+/// The most places on a map where a chest may stand, and the most chests a
+/// run puts out.
+pub const MAX_CHEST_SPOTS: usize = 24;
+
+pub const MAX_CHESTS: usize = 8;
+
+/// Opening a chest takes a second and a half, in which its finder can
+/// neither walk nor swing. It holds the dust of one slime, as a slime
+/// leaves it at the start of a run, and this many fragments of one colour.
+#[constant]
+pub const CHEST_SLOTS: u64 = 3 * SLOTS_PER_SECOND / 2;
+
+#[constant]
+pub const CHEST_FRAGMENTS: u8 = 2;
 
 /// The most places on a map where a slime may wait.
 pub const MAX_LAIRS: usize = 48;
@@ -328,6 +345,49 @@ pub const SOLO_COLLECTION_FEE_PERCENT: u64 = 3;
 /// This share of the collection fees is burned. The rest is the vault's.
 #[constant]
 pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
+
+/// The Mintmaster wakes once in a run, after the gate has opened: the dice
+/// pick the moment as it opens, within this share of the time it stays
+/// open. The Usurer lends nothing by then, so no loan can be timed to him.
+#[constant]
+pub const MINTMASTER_WITHIN_PERCENT: u32 = 25;
+
+/// He notices players this many steps away, and goes back to his press when
+/// nobody is.
+#[constant]
+pub const MINTMASTER_SIGHT: u8 = 6;
+
+/// He walks two tiles a second.
+#[constant]
+pub const MINTMASTER_STEP_TICKS: u32 = 2;
+
+/// The warning before his hammer comes down: three quarters of a second to
+/// get out of its reach.
+#[constant]
+pub const MINTMASTER_WINDUP_TICKS: u8 = 3;
+
+/// Then he needs a second and a half to lift it again and does not move.
+/// That is the moment to go in.
+#[constant]
+pub const MINTMASTER_REST_TICKS: u8 = 6;
+
+/// The floor throws everyone within this many steps of him, walls or not.
+#[constant]
+pub const MINTMASTER_REACH: u8 = 2;
+
+/// It costs them a heart and a half.
+#[constant]
+pub const MINTMASTER_HIT: u16 = 15;
+
+/// Every hit he takes knocks dust off him: for each one this share of what
+/// a slime leaves at the start of a run. So his hoard is split by who did
+/// the work, and the blow that fells him pays like a slime on top.
+#[constant]
+pub const MINTMASTER_DUST_PERCENT: u64 = 25;
+
+/// At every third of his health he strikes gold blanks that come alive: up
+/// to this many dead slimes of the pack wake two steps from him.
+pub const MINTMASTER_BLANKS: usize = 2;
 
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.

@@ -20,6 +20,9 @@ const ESCAPED_KEY = "pawnbound.escaped";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
 
+/** The coin press is heard this long before the Mintmaster wakes. */
+const PRESS_WARNING_SECONDS = 5;
+
 /** The debtor picked last, by their number in the program's `Hero`. */
 const HERO_KEY = "pawnbound.hero";
 
@@ -335,11 +338,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   const [dust, price, drop] = [element("dust"), element("price"), element("drop")];
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
   const [brew, omen] = [element("brew"), element("omen")];
+  const [boss, bossBar] = [element("boss"), element("boss-bar")];
   let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
   /** When the Hoarder that is about was first seen, on the page's clock. */
   let hoarderSince: number | undefined;
   /** When the first imp of this run was sent after the hero. */
   let dunnedSince: number | undefined;
+  /** When the Mintmaster was first seen awake. */
+  let mintmasterSince: number | undefined;
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
@@ -452,11 +458,21 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   };
 
   /**
-   * News of the dungeon, one thing at a time: a Hoarder that woke, the
-   * first imp sent after the hero, the Usurer's patience running out, coins a
-   * Pinchbat holds, or else what the room owes him.
+   * News of the dungeon, one thing at a time: the Mintmaster waking, a
+   * Hoarder that woke, the first imp sent after the hero, the Usurer's
+   * patience running out, coins a Pinchbat holds, or else what the room
+   * owes him.
    */
   const news = (): string => {
+    const mintmaster = session.mintmaster()?.monster;
+    mintmasterSince = mintmaster ? (mintmasterSince ?? performance.now()) : undefined;
+    if (mintmaster && performance.now() - mintmasterSince! < NEWS_SECONDS * 1000) {
+      const where = compass(mintmaster.x - session.hero.x, mintmaster.y - session.hero.y);
+      return `The Mintmaster is awake to the ${where}. Every blow knocks gold off him.`;
+    }
+    if ((session.mintmasterWakesIn() ?? Infinity) <= PRESS_WARNING_SECONDS) {
+      return "The coin press groans. Something big is waking.";
+    }
     const hoarder = session.hoarder();
     hoarderSince = hoarder ? (hoarderSince ?? performance.now()) : undefined;
     if (hoarder && performance.now() - hoarderSince! < NEWS_SECONDS * 1000) {
@@ -508,8 +524,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     square.hidden = inRun;
     if (inRun) {
       const out = session.isWatching();
-      status.hidden = session.stage === "playing" && !out;
-      write(status, out ? watching(session) : session.note);
+      const playing = session.stage === "playing" && !out;
+      const hint = playing && session.chest() ? "E · Open the chest" : "";
+      status.hidden = playing && hint === "";
+      write(status, out ? watching(session) : hint || session.note);
+      // Whoever is out and watches sees how he fares, too.
+      const mintmaster = session.stage === "playing" ? session.mintmaster() : undefined;
+      boss.hidden = !mintmaster;
+      if (mintmaster) bossBar.style.width = `${Math.ceil(mintmaster.left * 100)}%`;
       others();
       showHearts(hearts, session.health(), session.fullHealth());
       // The clock stops where the run ended.

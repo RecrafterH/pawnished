@@ -64,6 +64,7 @@ import {
   getLeaveRunInstruction,
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
+  getOpenChestInstruction,
   getProcessUndelegationInstructionAsync,
   getReadyRunInstruction,
   getSellDustInstruction,
@@ -87,6 +88,7 @@ import {
   parseLeaveRunInstruction,
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
+  parseOpenChestInstruction,
   parseProcessUndelegationInstruction,
   parseReadyRunInstruction,
   parseSellDustInstruction,
@@ -110,6 +112,7 @@ import {
   type LeaveRunInput,
   type MovePlayerInput,
   type OpenBankAsyncInput,
+  type OpenChestInput,
   type ParsedAskTideInstruction,
   type ParsedAttackInstruction,
   type ParsedBeginRunInstruction,
@@ -124,6 +127,7 @@ import {
   type ParsedLeaveRunInstruction,
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
+  type ParsedOpenChestInstruction,
   type ParsedProcessUndelegationInstruction,
   type ParsedReadyRunInstruction,
   type ParsedSellDustInstruction,
@@ -241,6 +245,7 @@ export enum PawnboundInstruction {
   LeaveRun,
   MovePlayer,
   OpenBank,
+  OpenChest,
   ProcessUndelegation,
   ReadyRun,
   SellDust,
@@ -414,6 +419,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([143, 8, 253, 123, 197, 30, 173, 15]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.OpenChest;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([196, 28, 41, 206, 48, 37, 51, 167]),
       ),
       0,
@@ -532,6 +548,7 @@ export type ParsedPawnboundInstruction<
   | ({ instructionType: PawnboundInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.OpenChest } & ParsedOpenChestInstruction<TProgram>)
   | ({
       instructionType: PawnboundInstruction.ProcessUndelegation;
     } & ParsedProcessUndelegationInstruction<TProgram>)
@@ -647,6 +664,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
       return {
         instructionType: PawnboundInstruction.OpenBank,
         ...parseOpenBankInstruction(instruction),
+      };
+    }
+    case PawnboundInstruction.OpenChest: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.OpenChest,
+        ...parseOpenChestInstruction(instruction),
       };
     }
     case PawnboundInstruction.ProcessUndelegation: {
@@ -794,6 +818,10 @@ export type PawnboundPluginInstructions = {
     input: OpenBankAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getOpenBankInstructionAsync> & SelfPlanAndSendFunctions;
+  openChest: (
+    input: OpenChestInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getOpenChestInstruction> & SelfPlanAndSendFunctions;
   processUndelegation: (
     input: MakeOptional<ProcessUndelegationAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -971,6 +999,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getOpenBankInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          openChest: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getOpenChestInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

@@ -93,6 +93,8 @@ export const PAWNBOUND_ERROR__NO_FRAGMENTS = 0x1794; // 6036
 export const PAWNBOUND_ERROR__NO_MORE_POTIONS = 0x1795; // 6037
 /** Unhurt: There is nothing to heal */
 export const PAWNBOUND_ERROR__UNHURT = 0x1796; // 6038
+/** NoChest: There is no shut chest next to you */
+export const PAWNBOUND_ERROR__NO_CHEST = 0x1797; // 6039
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ALREADY_ASKED
@@ -108,6 +110,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__GONE
   | typeof PAWNBOUND_ERROR__IN_DEBT
   | typeof PAWNBOUND_ERROR__MISSED
+  | typeof PAWNBOUND_ERROR__NO_CHEST
   | typeof PAWNBOUND_ERROR__NO_DUST
   | typeof PAWNBOUND_ERROR__NO_FRAGMENTS
   | typeof PAWNBOUND_ERROR__NO_MERCHANT
@@ -151,6 +154,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__GONE]: `This hero has left the run`,
     [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNBOUND_ERROR__NO_CHEST]: `There is no shut chest next to you`,
     [PAWNBOUND_ERROR__NO_DUST]: `There is no dust in the pouch`,
     [PAWNBOUND_ERROR__NO_FRAGMENTS]: `Not enough fragments of that colour to brew the potion`,
     [PAWNBOUND_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,

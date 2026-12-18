@@ -20,6 +20,7 @@ export * from "./leaveLobby";
 export * from "./leaveRun";
 export * from "./movePlayer";
 export * from "./openBank";
+export * from "./openChest";
 export * from "./processUndelegation";
 export * from "./readyRun";
 export * from "./sellDust";

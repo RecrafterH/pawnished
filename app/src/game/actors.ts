@@ -34,17 +34,43 @@ const PLAIN_ATTACK_CLIPS: Record<string, Clip> = {
 const RISE = { frames: 6, ms: 80 };
 
 /**
- * Each monster's sheet, and the file it rises out of the floor in. One
- * without fades in. An imp has no sheet for its attack: it winds up and
+ * The Mintmaster is drawn on a sheet of his own: larger cells in one row,
+ * which serves every facing. He wakes out of his sleep on it, too.
+ */
+const MINTMASTER = {
+  sheet: "mintmaster",
+  file: "sprites/mintmaster_112x84.png",
+  cell: { width: 112, height: 84, feet: { x: 52, y: 76 } },
+  /** His shadow, against anyone else's. */
+  shadow: 2.5,
+  clips: {
+    idle: { from: 4, to: 7, ms: 250, loops: true },
+    walk: { from: 8, to: 13, ms: 110, loops: true },
+    windup: { from: 14, to: 14, ms: 250, loops: true },
+    pounce: { from: 15, to: 17, ms: 90 },
+    hit: { from: 18, to: 18, ms: 120 },
+    death: { from: 19, to: 23, ms: 140 },
+  } satisfies Record<string, Clip>,
+  rise: { from: 0, to: 3, ms: 250 },
+  /** He sleeps on the first cells of his rising. */
+  sleep: { from: 0, to: 1, ms: 900 },
+};
+
+/**
+ * Every other monster's sheet, and the file it rises out of the floor in.
+ * One without fades in. An imp has no sheet for its attack: it winds up and
  * strikes on its own cells.
  */
-const MONSTERS: Record<Kind, { sheet: string; rise?: string; plain?: true }> = {
+type Pack = Exclude<Kind, Kind.Mintmaster>;
+const MONSTERS: Record<Pack, { sheet: string; rise?: string; plain?: true }> = {
   [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
   [Kind.Hoarder]: { sheet: "hoarder", rise: "fx/hoarder_rise_48.png" },
   [Kind.Pinchbat]: { sheet: "pinchbat" },
   [Kind.Safeback]: { sheet: "safeback" },
   [Kind.Imp]: { sheet: "imp", plain: true },
 };
+const sheetOf = (kind: Kind) =>
+  kind === Kind.Mintmaster ? MINTMASTER.sheet : MONSTERS[kind].sheet;
 /**
  * What shows on a hero while a potion works, on the hero's own cell and
  * under their feet: streaks behind them under haste, a row per facing, and
@@ -79,6 +105,10 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
       frameHeight: CELL.size,
     });
   }
+  loader.spritesheet(MINTMASTER.sheet, `assets/${MINTMASTER.file}`, {
+    frameWidth: MINTMASTER.cell.width,
+    frameHeight: MINTMASTER.cell.height,
+  });
   loader.image("shadow", "assets/fx/shadow.png");
 }
 
@@ -128,10 +158,39 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
       duration: RISE.frames * RISE.ms,
     });
   }
+  // His one row is every row.
+  add(MINTMASTER.sheet, MINTMASTER.clips, 0);
+  const { from, to, ms } = MINTMASTER.rise;
+  anims.create({
+    key: `${MINTMASTER.sheet}.rise`,
+    frames: anims.generateFrameNumbers(MINTMASTER.sheet, { start: from, end: to }),
+    duration: (to - from + 1) * ms,
+  });
+  const { sleep } = MINTMASTER;
+  anims.create({
+    key: `${MINTMASTER.sheet}.sleep`,
+    frames: anims.generateFrameNumbers(MINTMASTER.sheet, { start: sleep.from, end: sleep.to }),
+    duration: (sleep.to - sleep.from + 1) * sleep.ms,
+    repeat: -1,
+  });
+}
+
+/** The Mintmaster asleep on a tile, as he lies until the dice wake him. */
+export function sleepingMintmaster(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+): Phaser.GameObjects.Sprite {
+  const at = footing(x, y);
+  const sprite = scene.add.sprite(at.x, at.y, MINTMASTER.sheet).setDepth(at.y);
+  const feet = feetOf(sprite.frame);
+  return sprite.setOrigin(feet.x, feet.y).play(`${MINTMASTER.sheet}.sleep`);
 }
 
 /** Where on a sheet's frame the feet are, as a share of the frame. */
 function feetOf(frame: Phaser.Textures.Frame): { x: number; y: number } {
+  const { width, height, feet } = MINTMASTER.cell;
+  if (frame.width === width) return { x: feet.x / width, y: feet.y / height };
   const inset = frame.width === ATTACK_CELL.size ? ATTACK_CELL.inset : { x: 0, y: 0 };
   return {
     x: (inset.x + CELL.feet.x) / frame.width,
@@ -411,7 +470,7 @@ export class RivalActor extends HeroActor {
 }
 
 /** What a monster did since the last look, for the scene to put a sound or an effect to. */
-export type MonsterEvent = "windup" | "hit" | "death" | "woke" | "stole";
+export type MonsterEvent = "windup" | "strike" | "hit" | "death" | "woke" | "stole";
 
 /** A monster, drawn from what the chain says about it. */
 export class MonsterActor extends Actor {
@@ -420,9 +479,15 @@ export class MonsterActor extends Actor {
   private laden = false;
 
   constructor(scene: Phaser.Scene, monster: Monster) {
-    super(scene, MONSTERS[monster.kind].sheet, monster.x, monster.y);
+    super(scene, sheetOf(monster.kind), monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
+    else this.cast(monster.kind);
+  }
+
+  /** Gives the figure the shadow of what it is now. */
+  private cast(kind: Kind): void {
+    this.shadow.setScale(kind === Kind.Mintmaster ? MINTMASTER.shadow : 1);
   }
 
   /** A blow that did nothing: a glint of steel on the shell. */
@@ -437,7 +502,8 @@ export class MonsterActor extends Actor {
       // Awake again, somewhere else.
       this.health = monster.health;
       this.aiming = this.laden = false;
-      this.sheet = MONSTERS[monster.kind].sheet;
+      this.sheet = sheetOf(monster.kind);
+      this.cast(monster.kind);
       this.rise(monster.x, monster.y);
       return "woke";
     }
@@ -464,7 +530,10 @@ export class MonsterActor extends Actor {
         this.facing = facingOf(to.x - from.x, to.y - from.y, this.facing);
       }
       // Its wind-up is over: a pounce, a swoop or a slam.
-      if (wasAiming && !this.aiming) this.act("pounce");
+      if (wasAiming && !this.aiming) {
+        this.act("pounce");
+        event = "strike";
+      }
     }
     // Where a Safeback's shell is turned matters, so the chain's word is taken for it.
     if (monster.kind === Kind.Safeback) this.facing = monster.facing;

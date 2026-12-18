@@ -27,6 +27,8 @@ import {
   getAskTideInstruction,
   getBorrowInstruction,
   getBrewPotionInstruction,
+  getOpenChestInstruction,
+  CHEST_SLOTS,
   ALCHEMIST_BREW_FRAGMENTS,
   ALCHEMIST_MAX_POTIONS,
   BREW_FRAGMENTS,
@@ -74,6 +76,7 @@ import {
   TICK_SLOTS,
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
+  type Chest,
   type Monster,
   type Monsters,
   type PlayerState,
@@ -85,7 +88,7 @@ import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
 import type { Heller } from "./heller";
-import { asLobby, openLobby, packOf, runSlots, seated, seatsOf } from "./lobbies";
+import { asLobby, mintmasterHealth, openLobby, packOf, runSlots, seated, seatsOf } from "./lobbies";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -694,6 +697,27 @@ export class Session {
     return this.monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Hoarder);
   }
 
+  /** The Mintmaster, while he is up, and how much of his health he has left, from one down. */
+  mintmaster(): { monster: Monster; left: number } | undefined {
+    const { run, monsters } = this;
+    const monster = monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Mintmaster);
+    return run && monster && { monster, left: monster.health / mintmasterHealth(run.room) };
+  }
+
+  /** Whether the Mintmaster still sleeps at his press: he has not been up in this run. */
+  mintmasterSleeps(): boolean {
+    const { monsters } = this;
+    return !!monsters && !monsters.list.some((m) => m.kind === Kind.Mintmaster);
+  }
+
+  /** Seconds until the Mintmaster wakes. Nothing once he has. */
+  mintmasterWakesIn(): number | undefined {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters?.mintmasterAt || !rollup) return undefined;
+    const ticks = monsters.mintmasterAt - this.tickAt(run, rollup.slot());
+    return Math.max(0, (ticks * Number(TICK_SLOTS)) / Number(SLOTS_PER_SECOND));
+  }
+
   /** The toll right now. */
   toll(): bigint {
     const { run, rollup } = this;
@@ -941,6 +965,34 @@ export class Session {
       .finally(() => (this.signing = false));
   }
 
+  /** The chest on a tile, open or shut. Nothing walks through one. */
+  chestAt(x: number, y: number): Chest | undefined {
+    return this.monsters?.chests.find((chest) => chest.x === x && chest.y === y);
+  }
+
+  /** The shut chest the hero stands next to. */
+  chest(): Chest | undefined {
+    const { x, y } = this.hero;
+    const beside = (chest: Chest) => Math.abs(chest.x - x) + Math.abs(chest.y - y) === 1;
+    return this.monsters?.chests.find((chest) => !chest.open && beside(chest));
+  }
+
+  /**
+   * Opens that chest, which keeps the hero busy for a moment. The chain says
+   * what was in it. Returns the chest, or nothing if the hero was not free
+   * to open one.
+   */
+  openChest(): Chest | undefined {
+    const chest = this.chest();
+    if (!chest || !this.canAct()) return undefined;
+    const { run, monsters, player } = this.at!;
+    this.act(CHEST_SLOTS, (number) => {
+      const open = getOpenChestInstruction({ session: this.key, run, monsters, player, number });
+      return { ...open, accounts: [...open.accounts, ...this.players(AccountRole.READONLY)] };
+    });
+    return chest;
+  }
+
   /** The living monster on a tile. */
   monsterAt(x: number, y: number): Monster | undefined {
     return this.monsters?.list.find((m) => m.health > 0 && m.x === x && m.y === y);
@@ -955,7 +1007,8 @@ export class Session {
     const turned = this.facing !== direction;
     this.facing = direction;
     const to = ahead(this.hero.x, this.hero.y, direction);
-    if (this.floor!.isWall(to.x, to.y) || this.monsterAt(to.x, to.y)) return false;
+    const solid = this.floor!.isWall(to.x, to.y) || !!this.chestAt(to.x, to.y);
+    if (solid || this.monsterAt(to.x, to.y)) return false;
     if (turned && this.rivalAt(to.x, to.y)) {
       // Heroes can walk past each other, so a turn toward a rival is only a
       // turn at first: time to strike before the key carries the hero on.

@@ -300,8 +300,9 @@ fn a_whole_hero_gets_no_heart() {
     assert_eq!(w.player(run, &host).next_heart_slot, 0);
 }
 
-/// The most a tick ever has to do: a full room after the surge with
-/// an imp out for every hero, a late call, and half the pack waking in it.
+/// The most a tick ever has to do: a full room after the surge with the
+/// Mintmaster awake and an imp out for every hero, a late call, and half
+/// the pack waking in it.
 #[test]
 fn a_late_tick_after_the_surge_fits_the_budget() {
     let mut w = World::new();
@@ -310,10 +311,13 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
     for who in &everyone {
         w.set_player(run, who, |player| player.borrowed = PURSE);
     }
-    w.set_monsters(run, |monsters| monsters.health = [u16::MAX; 8]);
+    w.set_monsters(run, |monsters| {
+        monsters.health = [u16::MAX; 8];
+        monsters.mintmaster_at = 1;
+    });
     let gate = w.run(run).gate_tick();
     w.ticks(run, gate + 1);
-    // The surge fills the list up to the imps' places.
+    // The surge fills the list up to the Mintmaster's place and the imps'.
     let pack = slimes_awake(&w, run);
     assert_eq!(pack, IMPS + everyone.len());
 

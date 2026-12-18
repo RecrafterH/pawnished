@@ -4,8 +4,8 @@ use {
     common::*,
     pawnbound::{
         accounts, dice::Dice, instruction as ix, Market, MAX_PRESSURE_BPS, MERCHANT_FEE_PERCENT,
-        PRESSURE_EASE_BPS, PRICE_CEILING_BPS, PRICE_FLOOR_BPS, SALE_PRESSURE_BPS,
-        SLIME_DROP_PERCENT, TICK_SLOTS, TIDE_TICKS,
+        MINTMASTER_DUST_PERCENT, PRESSURE_EASE_BPS, PRICE_CEILING_BPS, PRICE_FLOOR_BPS,
+        SALE_PRESSURE_BPS, SLIME_DROP_PERCENT, TICK_SLOTS, TIDE_TICKS,
     },
 };
 
@@ -280,12 +280,16 @@ fn nobody_sells_for_someone_else() {
 
 #[test]
 fn a_run_can_pay_for_all_its_dust_at_the_ceiling() {
-    // The escrow holds the purse and the budget. No sale can pay more than
-    // the ceiling, and the fee only ever takes away from that.
+    // The escrow holds the purse and the budget: the dust of the slimes, of
+    // the chests and of the Mintmaster, as the biggest loan makes it. No
+    // sale can pay more than the ceiling, and the fee only ever takes away
+    // from that.
     let (w, _, run) = alone();
     let state: Run = w.read(Ephemeral, &run);
-    let slimes = Map::of(RoomSize::Squad).slimes() as u64;
-    let most_dust = slimes * state.slime_drop(state.loan_limit());
+    let map = Map::of(RoomSize::Squad);
+    let drop = state.slime_drop(state.loan_limit());
+    let hoard = RoomSize::Squad.mintmaster_health() as u64 * (drop * MINTMASTER_DUST_PERCENT / 100);
+    let most_dust = (map.slimes() + map.chests()) as u64 * drop + hoard;
     assert_eq!(state.drop_budget(), most_dust * PRICE_CEILING_BPS / 10_000);
     assert_eq!(w.heller(&escrow_address(&run)), PURSE + state.drop_budget());
 }

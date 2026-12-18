@@ -4,18 +4,21 @@ use {
     common::*,
     pawnbound::{
         accounts, instruction as ix, DEATH_BURN_PERCENT, FAUCET_FLOOR, FAUCET_HELLER, HELLER,
-        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, SLIME_DROP_PERCENT, START_SECONDS,
-        TOLL_BURN_PERCENT,
+        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, MINTMASTER_DUST_PERCENT,
+        SLIME_DROP_PERCENT, START_SECONDS, TOLL_BURN_PERCENT,
     },
 };
 
 const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 
-/// What the vault lends a run on a map: every slime's drop, as large as
-/// the biggest loan can make it.
+/// What the vault lends a run on a map: the drop of every slime and every
+/// chest and the Mintmaster's hoard, as large as the biggest loan can make
+/// them.
 fn budget(room: RoomSize) -> u64 {
-    let dust = Map::of(room).slimes() as u64 * DROP * (1 + LOAN_PURSES);
-    dust * pawnbound::PRICE_CEILING_BPS / 10_000
+    let map = Map::of(room);
+    let drop = DROP * (1 + LOAN_PURSES);
+    let hoard = room.mintmaster_health() as u64 * (drop * MINTMASTER_DUST_PERCENT / 100);
+    ((map.slimes() + map.chests()) as u64 * drop + hoard) * pawnbound::PRICE_CEILING_BPS / 10_000
 }
 
 #[test]

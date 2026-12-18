@@ -5,19 +5,19 @@
 //! `leave_lobby`), where every player puts the room's purse into the run's
 //! escrow. `start_run` and `delegate_player` move it to a MagicBlock rollup.
 //! There `ready_run` asks MagicBlock's oracle for a draw, and its answer,
-//! `begin_run`, wakes the slimes where the draw says and starts the clock.
-//! Then the game is played: players send `move_player` and `attack`,
-//! `tick_run` moves the monsters and wakes the dead ones again, sooner the
-//! more the room owes, `brew_potion` turns the fragments they leave into
-//! health, haste or strength, `borrow` takes a loan from the Usurer that
-//! makes kills pay more, `sell_dust` turns what the monsters left into HELLER
-//! at the Merchant's price of the moment, which heads wherever the oracle's
-//! answers to `ask_tide` send it, `throw_coins` holds the Usurer off for a
-//! moment when he comes for a debt, and `leave_run` pays the toll at the gate.
-//! Whoever is still inside when time is up loses what a fallen hero loses.
-//! When it is over, `settle_run` and `settle_player` send everything back to
-//! Solana, where `close_player` pays each player out of the escrow and cleans
-//! up.
+//! `begin_run`, wakes the slimes and puts out the chests where the draw says
+//! and starts the clock. Then the game is played: players send `move_player`
+//! and `attack`, `tick_run` moves the monsters and wakes the dead ones again,
+//! sooner the more the room owes, `open_chest` takes what a chest holds,
+//! `brew_potion` turns the fragments they leave into health, haste or
+//! strength, `borrow` takes a loan from the Usurer that makes kills pay more,
+//! `sell_dust` turns what the monsters left into HELLER at the Merchant's
+//! price of the moment, which heads wherever the oracle's answers to
+//! `ask_tide` send it, `throw_coins` holds the Usurer off for a moment when
+//! he comes for a debt, and `leave_run` pays the toll at the gate. Whoever is
+//! still inside when time is up loses what a fallen hero loses. When it is
+//! over, `settle_run` and `settle_player` send everything back to Solana,
+//! where `close_player` pays each player out of the escrow and cleans up.
 
 pub mod constants;
 pub mod dice;
@@ -97,8 +97,8 @@ pub mod pawnbound {
         instructions::ready_run::handle_ready_run(ctx)
     }
 
-    /// The oracle's answer: wakes the slimes, sets the first prices and
-    /// starts the clock.
+    /// The oracle's answer: wakes the slimes, puts out the chests, sets the
+    /// first prices and starts the clock.
     pub fn begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<()> {
         instructions::begin_run::handle_begin_run(ctx, randomness)
     }
@@ -117,6 +117,12 @@ pub mod pawnbound {
         number: u32,
     ) -> Result<()> {
         instructions::attack::handle_attack(ctx, direction, number)
+    }
+
+    /// Opens the chest next to the hero. `number` counts on with their
+    /// steps and swings.
+    pub fn open_chest<'info>(ctx: Context<'info, OpenChest<'info>>, number: u32) -> Result<()> {
+        instructions::open_chest::handle_open_chest(ctx, number)
     }
 
     /// Borrows from the Usurer at one of his stalls, once per run.

@@ -9,6 +9,8 @@ export class Floor {
   private readonly stalls: { x: number; y: number }[] = [];
   /** The floor in front of the Merchant's stall. */
   private merchant = { x: 0, y: 0 };
+  /** The floor in front of the coin press, where the Mintmaster sleeps. */
+  press = { x: 0, y: 0 };
 
   constructor(text: string) {
     this.rows = text.trimEnd().split("\n");
@@ -18,6 +20,7 @@ export class Floor {
       for (let x = row.indexOf("u"); x >= 0; x = row.indexOf("u", x + 1))
         this.stalls.push({ x, y });
       if (row.includes("m")) this.merchant = { x: row.indexOf("m"), y };
+      if (row.includes("p")) this.press = { x: row.indexOf("p"), y };
     });
   }
 

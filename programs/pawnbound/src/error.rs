@@ -80,4 +80,6 @@ pub enum PawnError {
     NoMorePotions,
     #[msg("There is nothing to heal")]
     Unhurt,
+    #[msg("There is no shut chest next to you")]
+    NoChest,
 }

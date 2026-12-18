@@ -55,6 +55,8 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getChestDecoder,
+  getChestEncoder,
   getCollectorDecoder,
   getCollectorEncoder,
   getDiceDecoder,
@@ -63,6 +65,8 @@ import {
   getMarketEncoder,
   getMonsterDecoder,
   getMonsterEncoder,
+  type Chest,
+  type ChestArgs,
   type Collector,
   type CollectorArgs,
   type Dice,
@@ -87,6 +91,16 @@ export type Monsters = {
   /** Ticks played so far. */
   ticks: number;
   list: Array<Monster>;
+  /**
+   * The tick at which the Mintmaster wakes, set as the gate opens. Zero
+   * until then, and again once he has.
+   */
+  mintmasterAt: number;
+  /**
+   * The chests the dice put out. A place never used is at (0, 0), in the
+   * wall.
+   */
+  chests: Array<Chest>;
   /**
    * The hit ledger: damage each seat has taken, in tenths of a heart. It
    * lives here because a tick may not write to a player's own account.
@@ -136,6 +150,16 @@ export type MonstersArgs = {
   /** Ticks played so far. */
   ticks: number;
   list: Array<MonsterArgs>;
+  /**
+   * The tick at which the Mintmaster wakes, set as the gate opens. Zero
+   * until then, and again once he has.
+   */
+  mintmasterAt: number;
+  /**
+   * The chests the dice put out. A place never used is at (0, 0), in the
+   * wall.
+   */
+  chests: Array<ChestArgs>;
   /**
    * The hit ledger: damage each seat has taken, in tenths of a heart. It
    * lives here because a tick may not write to a player's own account.
@@ -187,7 +211,9 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["run", getAddressEncoder()],
       ["ticks", getU32Encoder()],
-      ["list", getArrayEncoder(getMonsterEncoder(), { size: 40 })],
+      ["list", getArrayEncoder(getMonsterEncoder(), { size: 41 })],
+      ["mintmasterAt", getU32Encoder()],
+      ["chests", getArrayEncoder(getChestEncoder(), { size: 8 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["health", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["stolen", getArrayEncoder(getU64Encoder(), { size: 8 })],
@@ -212,7 +238,9 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["run", getAddressDecoder()],
     ["ticks", getU32Decoder()],
-    ["list", getArrayDecoder(getMonsterDecoder(), { size: 40 })],
+    ["list", getArrayDecoder(getMonsterDecoder(), { size: 41 })],
+    ["mintmasterAt", getU32Decoder()],
+    ["chests", getArrayDecoder(getChestDecoder(), { size: 8 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["health", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["stolen", getArrayDecoder(getU64Decoder(), { size: 8 })],

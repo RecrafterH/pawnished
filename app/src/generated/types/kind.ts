@@ -21,6 +21,7 @@ export enum Kind {
   Pinchbat,
   Safeback,
   Imp,
+  Mintmaster,
 }
 
 export type KindArgs = Kind;

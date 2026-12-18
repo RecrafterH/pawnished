@@ -5,14 +5,23 @@ import {
   Direction,
   Hero,
   Kind,
+  MINTMASTER_REACH,
   Potion,
   RoomSize,
   SLOTS_PER_SECOND,
   STEP_SLOTS,
   TICK_SLOTS,
   USURER_STEP_TICKS,
+  type Monster,
 } from "../generated";
-import { Bystander, HeroActor, RivalActor, MonsterActor, type MonsterEvent } from "./actors";
+import {
+  Bystander,
+  HeroActor,
+  RivalActor,
+  MonsterActor,
+  sleepingMintmaster,
+  type MonsterEvent,
+} from "./actors";
 import { Dungeon, fitCamera, GATE_LIT, MAPS, MERCHANT_STALL, TILE } from "./dungeon";
 import { Collector, Usurer } from "./usurer";
 import { Walking } from "./walking";
@@ -60,6 +69,8 @@ const SOUNDS = [
   "potion_strength",
   "heart_pickup",
   "hoarder_wakes",
+  "mintmaster_wakes",
+  "chest_open",
   ...WAKES.takes,
   MUSIC.key,
 ];
@@ -84,6 +95,7 @@ const EFFECTS = {
   potion_strength: { file: "fx/potion_strength_64.png", size: 64, ms: 350 },
   heart: { file: "fx/heart_drop_24.png", size: 24, ms: 640 },
   heal: { file: "fx/heal_32.png", size: 32, ms: 320 },
+  shockwave: { file: "fx/coin_shockwave_160.png", size: 160, ms: 420 },
 } satisfies Record<string, Effect>;
 type EffectKey = keyof typeof EFFECTS;
 /**
@@ -116,9 +128,22 @@ const MONSTER_SOUNDS: Partial<Record<MonsterEvent, string>> = {
   death: "monster_death",
   stole: "pinchbat_steal",
 };
-/** A Safeback winds up with a sound of its own, and a blow on its shell rings dull. */
+/**
+ * A Safeback winds up with a sound of its own, as does the Mintmaster, and
+ * a blow on its shell rings dull.
+ */
 const SLAM_SOUND = "windup_slam";
 const SHELL = { sound: "sword_hit", detune: -900 };
+
+/** A chest: shut on its first frame, and its lid comes up over the rest. */
+const CHEST = { key: "chest", file: "fx/chest_32.png", ms: 360, open: 3 };
+/**
+ * The floor the Mintmaster's hammer is about to throw. The sheet has a
+ * picture for every way a marked tile can have marked neighbours, so the
+ * tiles are drawn with one outline around all of them: a column for each,
+ * counted up from the neighbour above, to the right, below and to the left.
+ */
+const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
 
 const TURN = {
   [Direction.Right]: 0,
@@ -132,6 +157,9 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: wide ?? size, frameHeight: size });
   }
+  for (const { key, file } of [CHEST, MARK]) {
+    loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
+  }
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
 }
 
@@ -139,6 +167,11 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
   for (const [key, { ms }] of Object.entries(EFFECTS)) {
     anims.create({ key, frames: anims.generateFrameNumbers(key), duration: ms });
   }
+  anims.create({
+    key: CHEST.key,
+    frames: anims.generateFrameNumbers(CHEST.key, { start: 1 }),
+    duration: CHEST.ms,
+  });
 }
 
 /** The run as the player sees and hears it. Everything shown comes from the session. */
@@ -150,6 +183,12 @@ export class Play extends Phaser.Scene {
   private outSince?: number;
   private watched?: RivalActor;
   private monsters: MonsterActor[] = [];
+  /** The chests of the run, each with whether it has been seen open. */
+  private chests: { sprite: Phaser.GameObjects.Sprite; open: boolean }[] = [];
+  /** The Mintmaster asleep at his press, until he wakes. */
+  private sleeper?: Phaser.GameObjects.Sprite;
+  /** The marked floor under the Mintmaster's raised hammer. */
+  private marks: Phaser.GameObjects.Image[] = [];
   private usurers: Usurer[] = [];
   private merchants: Bystander[] = [];
   private atStall = false;
@@ -168,6 +207,7 @@ export class Play extends Phaser.Scene {
   private left = false;
   private walking?: Walking;
   private strike: Phaser.Input.Keyboard.Key[] = [];
+  private open?: Phaser.Input.Keyboard.Key;
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
@@ -181,6 +221,8 @@ export class Play extends Phaser.Scene {
     this.collector = new Collector(this);
     this.walking = new Walking(this);
     this.strike = ["SPACE", "J"].map((name) => this.input.keyboard!.addKey(name));
+    // E is also the key of the gate and the Merchant, which the page listens for itself.
+    this.open = this.input.keyboard!.addKey("E", false);
 
     this.cameras.main.setRoundPixels(true);
     this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this));
@@ -244,16 +286,95 @@ export class Play extends Phaser.Scene {
     session.monsters?.list.forEach((monster, index) => {
       const actor = (this.monsters[index] ??= new MonsterActor(this, monster));
       const event = actor.update(monster, TICK_MS);
+      if (monster.kind === Kind.Mintmaster) this.warn(monster);
       if (!event) return;
-      const slams = event === "windup" && monster.kind === Kind.Safeback;
-      const sound = slams ? SLAM_SOUND : MONSTER_SOUNDS[event];
+      const heavy = monster.kind === Kind.Safeback || monster.kind === Kind.Mintmaster;
+      const sound = event === "windup" && heavy ? SLAM_SOUND : MONSTER_SOUNDS[event];
       if (sound) this.sound.play(sound);
-      if (event === "woke") this.woke(monster.kind === Kind.Hoarder, monster.x, monster.y);
+      if (event === "woke") this.woke(monster);
+      if (event === "strike" && monster.kind === Kind.Mintmaster) {
+        this.effect("shockwave", monster.x, monster.y);
+        this.cameras.main.shake(140, 0.007);
+      }
       if (event === "hit") this.effect("hit", monster.x, monster.y);
       if (event === "death") {
         this.effect("coins", monster.x, monster.y);
         this.sound.play("coin_pickup", { delay: 0.15 });
       }
+    });
+    this.stock();
+    this.doze();
+  }
+
+  /** Lays the Mintmaster down at his press for as long as he sleeps. */
+  private doze(): void {
+    const { session } = this;
+    const asleep = session.mintmasterSleeps() && !!session.floor;
+    if (asleep === !!this.sleeper) return;
+    this.sleeper?.destroy();
+    const press = session.floor?.press;
+    this.sleeper = asleep && press ? sleepingMintmaster(this, press.x, press.y) : undefined;
+  }
+
+  /**
+   * Marks the floor within the Mintmaster's reach for as long as he has his
+   * hammer raised. Walls are left out: nobody stands there.
+   */
+  private warn(mintmaster: Monster): void {
+    const raised = mintmaster.health > 0 && isSome(mintmaster.aim);
+    if (raised === this.marks.length > 0) return;
+    this.unmark();
+    if (!raised) return;
+    const floor = this.session.floor!;
+    const marked = (x: number, y: number) =>
+      Math.abs(x - mintmaster.x) + Math.abs(y - mintmaster.y) <= MINTMASTER_REACH &&
+      !floor.isWall(x, y);
+    for (let y = mintmaster.y - MINTMASTER_REACH; y <= mintmaster.y + MINTMASTER_REACH; y++) {
+      for (let x = mintmaster.x - MINTMASTER_REACH; x <= mintmaster.x + MINTMASTER_REACH; x++) {
+        if (!marked(x, y)) continue;
+        const sides = [marked(x, y - 1), marked(x + 1, y), marked(x, y + 1), marked(x - 1, y)];
+        const column = sides.reduce((sum, side, bit) => sum + (side ? 1 << bit : 0), 0);
+        const at = { x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 };
+        this.marks.push(this.add.image(at.x, at.y, MARK.key, column).setDepth(0));
+      }
+    }
+    this.tweens.add({
+      targets: this.marks,
+      alpha: 0.4,
+      duration: MARK.pulseMs,
+      yoyo: true,
+      repeat: -1,
+    });
+  }
+
+  private unmark(): void {
+    this.tweens.killTweensOf(this.marks);
+    this.marks.forEach((mark) => mark.destroy());
+    this.marks = [];
+  }
+
+  /**
+   * Stands the chests of the run where the chain has them, and lifts the
+   * lid of one that was opened.
+   */
+  private stock(): void {
+    this.session.monsters?.chests.forEach((chest, index) => {
+      // A place the run does not use is at (0, 0).
+      if (chest.x === 0) return;
+      let shown = this.chests[index];
+      if (!shown) {
+        const foot = (chest.y + 1) * TILE;
+        const sprite = this.add.sprite(chest.x * TILE + TILE / 2, foot, CHEST.key);
+        sprite.setOrigin(0.5, 1).setDepth(foot);
+        // One that was open when the page loaded is not opened again.
+        if (chest.open) sprite.setFrame(CHEST.open);
+        shown = this.chests[index] = { sprite, open: chest.open };
+      }
+      if (chest.open === shown.open) return;
+      shown.open = true;
+      shown.sprite.play(CHEST.key);
+      this.effect("coins", chest.x, chest.y);
+      this.sound.play("chest_open");
     });
   }
 
@@ -377,9 +498,16 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  /** A monster rose out of the floor: the Hoarder for all to hear, a slime only from near by. */
-  private woke(hoarder: boolean, x: number, y: number): void {
-    if (hoarder) return void this.sound.play("hoarder_wakes");
+  /**
+   * A monster rose out of the floor: the Hoarder and the Mintmaster for all
+   * to hear, a slime only from near by.
+   */
+  private woke({ kind, x, y }: Monster): void {
+    if (kind === Kind.Hoarder) return void this.sound.play("hoarder_wakes");
+    if (kind === Kind.Mintmaster) {
+      this.cameras.main.shake(400, 0.004);
+      return void this.sound.play("mintmaster_wakes");
+    }
     const { hero } = this.session;
     if (Math.abs(x - hero.x) + Math.abs(y - hero.y) > WAKES.within) return;
     this.wake = (this.wake + Phaser.Math.Between(1, WAKES.takes.length - 1)) % WAKES.takes.length;
@@ -469,6 +597,11 @@ export class Play extends Phaser.Scene {
     this.rivals.clear();
     this.monsters.forEach((monster) => monster.destroy());
     this.monsters = [];
+    this.chests.forEach((chest) => chest.sprite.destroy());
+    this.chests = [];
+    this.sleeper?.destroy();
+    this.sleeper = undefined;
+    this.unmark();
   }
 
   /** Lets the music go once the run is over. */
@@ -483,13 +616,16 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  /** Turns the keys held into steps and swings. */
+  /** Turns the keys held into steps and swings, and E into opening the chest next to the hero. */
   private command(): void {
     const { session } = this;
     if (this.strike.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
       const struck = session.swing();
       if (struck) this.swing(struck);
     }
+    // Its fragments burst out of the chest, as those of a kill do out of the monster.
+    const chest = Phaser.Input.Keyboard.JustDown(this.open!) && session.openChest();
+    if (chest) this.struck = { x: chest.x, y: chest.y };
     const direction = this.walking!.held();
     if (direction !== undefined && session.step(direction)) this.walking!.footstep();
   }

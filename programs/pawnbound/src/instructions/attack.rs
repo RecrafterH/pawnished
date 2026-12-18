@@ -66,7 +66,8 @@ pub fn handle_attack<'info>(
                 power: if strong || unseen { HEAVY_BLOW } else { 1 },
                 push,
             };
-            let blow = monsters.hit(map, &players, monster, swing, &mut dice);
+            let blow = monsters.hit(run, &players, monster, swing, &mut dice);
+            player.dust += run.mintmaster_drop(player.borrowed) * blow.knocked as u64;
             if let Some(potion) = blow.fragment {
                 let held = &mut player.fragments[potion as usize];
                 *held = held.saturating_add(1);

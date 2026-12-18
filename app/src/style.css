@@ -49,6 +49,7 @@ svg {
 #hud[hidden],
 #status[hidden],
 #omen[hidden],
+#boss[hidden],
 #brew[hidden],
 #debt[hidden],
 .counter[hidden] {
@@ -201,6 +202,24 @@ svg {
   transform: translateX(-50%);
   color: var(--violet);
   font-weight: 700;
+}
+
+/* The Mintmaster's health, under the news, for as long as he is up. */
+#boss {
+  position: fixed;
+  left: 50%;
+  top: 124px;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: stretch;
+  width: 240px;
+  color: var(--amber);
+  font-weight: 700;
+  text-align: center;
+}
+
+#boss-bar {
+  background: var(--amber);
 }
 
 #price.falling {

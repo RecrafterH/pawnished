@@ -34,6 +34,13 @@ export function packOf(room: RoomSize): number {
   ];
 }
 
+/** The hits the Mintmaster of a room takes, as the program has it. */
+export function mintmasterHealth(room: RoomSize): number {
+  return { [RoomSize.Solo]: 12, [RoomSize.Duel]: 18, [RoomSize.Squad]: 30, [RoomSize.Full]: 48 }[
+    room
+  ];
+}
+
 /** How long a run in a room lasts, in rollup slots, as the program has it. */
 export function runSlots(room: RoomSize): number {
   const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;

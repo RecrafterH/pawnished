@@ -96,6 +96,7 @@ fn spoils_are_lost_again_with_the_hero_who_took_them() {
     let spoils = w.player(run, a).heller;
     let supply = w.supply();
     let vault = w.heller(&vault_address());
+    let lent = w.run(run).drop_budget();
 
     // Still inside when time is up: the purse's share is all that comes back.
     w.run_out(run);
@@ -104,16 +105,10 @@ fn spoils_are_lost_again_with_the_hero_who_took_them() {
     let burned = (PURSE - KEPT) * KILL_BURN_PERCENT / 100
         + (PURSE + spoils - KEPT) * pawnbound::DEATH_BURN_PERCENT / 100;
     assert_eq!(w.supply(), supply - burned);
-    // What neither took home nor burned is the vault's, on top of its drops.
-    let state_budget = w.heller(&vault_address()) - vault;
-    assert_eq!(state_budget - 2 * (PURSE - KEPT) + burned, drop_budget());
-}
-
-/// What the vault lends a duel for its slimes' drops, and gets back if nobody kills one.
-fn drop_budget() -> u64 {
-    let slimes = Map::of(RoomSize::Duel).slimes() as u64;
-    let dust = slimes * (PURSE + LOAN_PURSES * PURSE) * pawnbound::SLIME_DROP_PERCENT / 100;
-    dust * pawnbound::PRICE_CEILING_BPS / 10_000
+    // What neither took home nor burned is the vault's, on top of what it
+    // lent the run for its drops: nobody killed a monster or opened a chest.
+    let back = w.heller(&vault_address()) - vault;
+    assert_eq!(back - 2 * (PURSE - KEPT) + burned, lent);
 }
 
 #[test]

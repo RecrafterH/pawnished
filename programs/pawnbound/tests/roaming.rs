@@ -18,10 +18,12 @@ fn empty_room(room: RoomSize) -> (World, Pubkey) {
     (w, run)
 }
 
-/// How far each living slime is from where it rose.
+/// How far each living slime is from where it rose. The Mintmaster, who may
+/// have woken meanwhile, is not counted.
 fn strayed(w: &World, run: Pubkey) -> Vec<u8> {
     let alive = w.monsters(run).list.into_iter().filter(|m| m.health > 0);
     alive
+        .filter(|m| m.kind != Kind::Mintmaster)
         .filter_map(|m| m.home.map(|[x, y]| m.x.abs_diff(x) + m.y.abs_diff(y)))
         .collect()
 }

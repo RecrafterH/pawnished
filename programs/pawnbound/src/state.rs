@@ -43,6 +43,17 @@ impl RoomSize {
         }
     }
 
+    /// The hits the Mintmaster takes. Three to a third of them, so that he
+    /// spills a fragment at each. A hero alone meets a weaker one.
+    pub fn mintmaster_health(self) -> u8 {
+        match self {
+            RoomSize::Solo => 12,
+            RoomSize::Duel => 18,
+            RoomSize::Squad => 30,
+            RoomSize::Full => 48,
+        }
+    }
+
     /// How much of a run passes between two calls on the loans.
     pub fn call_in_slots(self) -> u64 {
         self.run_slots() * CALL_IN_PERCENT / 100
@@ -356,19 +367,28 @@ impl Run {
         (self.purse + borrowed) * SLIME_DROP_PERCENT / 100
     }
 
-    /// The most this run's monsters can pay: all their dust, sold at the
-    /// ceiling. The
-    /// vault puts it into the run's escrow when the lobby closes, so a run
-    /// never promises HELLER that another one has already paid out. A loan
-    /// itself needs no HELLER: what a player takes home never exceeds their
-    /// purse and what their dust fetched.
-    pub fn drop_budget(&self) -> u64 {
-        self.dust_budget() * PRICE_CEILING_BPS / 10_000
+    /// The dust one point of the Mintmaster's health knocks off him, for
+    /// whoever struck the blow and has borrowed this much.
+    pub fn mintmaster_drop(&self, borrowed: u64) -> u64 {
+        self.slime_drop(borrowed) * MINTMASTER_DUST_PERCENT / 100
     }
 
-    /// All the dust a run's monsters ever leave, counted at par. Slimes
-    /// keep coming back, so each kill takes a share of what is left of
-    /// this and the dungeon slowly runs dry.
+    /// The most this run can pay: all the dust of its monsters, its chests
+    /// and the Mintmaster, sold at the ceiling. The vault puts it into the
+    /// run's escrow when the lobby closes, so a run never promises HELLER
+    /// that another one has already paid out. A loan itself needs no
+    /// HELLER: what a player takes home never exceeds their purse and what
+    /// their dust fetched.
+    pub fn drop_budget(&self) -> u64 {
+        let chests = Map::of(self.room).chests() as u64 * self.slime_drop(self.loan_limit());
+        let hoard = self.room.mintmaster_health() as u64 * self.mintmaster_drop(self.loan_limit());
+        (self.dust_budget() + chests + hoard) * PRICE_CEILING_BPS / 10_000
+    }
+
+    /// All the dust a run's slimes and their like ever leave, counted at
+    /// par. They keep coming back, so each kill takes a share of what is
+    /// left of this and the dungeon slowly runs dry. A chest is opened once
+    /// and the Mintmaster falls once, so theirs needs no such pool.
     pub fn dust_budget(&self) -> u64 {
         Map::of(self.room).slimes() as u64 * self.slime_drop(self.loan_limit())
     }
@@ -674,7 +694,8 @@ impl PlayerState {
         self.borrowed + interest
     }
 
-    /// Walks one tile. Walls and monsters are in the way, other players are not.
+    /// Walks one tile. Walls, chests and monsters are in the way, other
+    /// players are not.
     pub fn step(
         &mut self,
         map: &Map,
@@ -688,7 +709,7 @@ impl PlayerState {
         self.spend(monsters, number, slot, cost)?;
         let (x, y) = direction.from(self.x, self.y);
         require!(
-            !map.is_wall(x, y) && monsters.at(x, y).is_none(),
+            !monsters.is_solid(map, x, y) && monsters.at(x, y).is_none(),
             PawnError::Blocked
         );
         (self.x, self.y) = (x, y);

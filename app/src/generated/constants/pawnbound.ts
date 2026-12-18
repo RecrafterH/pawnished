@@ -22,6 +22,10 @@ export const CALL_IN_PERCENT: bigint = 30n;
 
 export const CALM_TICKS: number = 12;
 
+export const CHEST_FRAGMENTS: number = 2;
+
+export const CHEST_SLOTS: bigint = 150n;
+
 export const COLLECTION_FEE_BURN_PERCENT: bigint = 10n;
 
 export const COLLECTION_FEE_PERCENT: bigint = 2n;
@@ -113,6 +117,22 @@ export const MAX_THROWS: number = 3;
 export const MAX_TICKS_PER_CALL: number = 4;
 
 export const MERCHANT_FEE_PERCENT: bigint = 5n;
+
+export const MINTMASTER_DUST_PERCENT: bigint = 25n;
+
+export const MINTMASTER_HIT: number = 15;
+
+export const MINTMASTER_REACH: number = 2;
+
+export const MINTMASTER_REST_TICKS: number = 6;
+
+export const MINTMASTER_SIGHT: number = 6;
+
+export const MINTMASTER_STEP_TICKS: number = 2;
+
+export const MINTMASTER_WINDUP_TICKS: number = 3;
+
+export const MINTMASTER_WITHIN_PERCENT: number = 25;
 
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,

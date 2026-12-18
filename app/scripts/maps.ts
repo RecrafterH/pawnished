@@ -1,7 +1,8 @@
 // Writes the maps the program is built with from the drawn maps in
 // public/assets/maps: walls from the collision layer, hero spawns in seat
-// order, the slime spawns and the floor in front of the Usurer's stalls, of
-// the Merchant's stall and of the gate. Run `pnpm maps` after a map changes, then
+// order, the slime spawns, the places where a chest may stand, the floor in
+// front of the Usurer's stalls, of the Merchant's stall, of the Mintmaster's
+// press and of the gate. Run `pnpm maps` after a map changes, then
 // `anchor run test`.
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -89,6 +90,13 @@ for (const { drawn, built, seats } of MAPS) {
   if (!merchant) throw new Error(`${drawn}: no merchant`);
   put(merchant, "m");
 
+  const [press] = markers.filter((m) => m.type === "boss_spawn").map(tileOf);
+  if (!press) throw new Error(`${drawn}: no place for the Mintmaster`);
+  put(press, "p");
+
+  const chests = markers.filter((m) => m.type === "chest").map(tileOf);
+  chests.forEach((tile) => put(tile, "c"));
+
   // The gate stands in the wall. Whoever leaves stands on the floor right below it.
   const [door] = markers.filter((m) => m.type === "exit_gate");
   if (!door) throw new Error(`${drawn}: no gate`);
@@ -99,24 +107,34 @@ for (const { drawn, built, seats } of MAPS) {
   }));
   gate.forEach((tile) => put(tile, "g"));
 
-  // The edge has to be wall, and every spawn, stall and the gate has to be within reach of seat 1.
+  // The edge has to be wall, and every spawn, stall and the gate has to be within reach of seat 1,
+  // with a chest on every place for one: nothing walks through a chest.
   const reached = new Set<string>();
   const queue = [heroes[0]];
   while (queue.length > 0) {
     const { x, y } = queue.pop()!;
     if (rows[y]?.[x] === undefined) throw new Error(`${drawn}: the edge is open at (${x}, ${y})`);
-    if (rows[y][x] === "#" || reached.has(`${x},${y}`)) continue;
+    if ("#c".includes(rows[y][x]) || reached.has(`${x},${y}`)) continue;
     reached.add(`${x},${y}`);
     queue.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
   }
-  const cutOff = [...heroes, ...slimes, ...stalls, merchant, ...gate].filter(
+  const cutOff = [...heroes, ...slimes, ...stalls, merchant, press, ...gate].filter(
     (t) => !reached.has(`${t.x},${t.y}`),
   );
   if (cutOff.length > 0) throw new Error(`${drawn}: no way to ${JSON.stringify(cutOff)}`);
+  const beside = ({ x, y }: Tile) => [
+    `${x + 1},${y}`,
+    `${x - 1},${y}`,
+    `${x},${y + 1}`,
+    `${x},${y - 1}`,
+  ];
+  const shutIn = chests.filter((chest) => !beside(chest).some((tile) => reached.has(tile)));
+  if (shutIn.length > 0)
+    throw new Error(`${drawn}: no way to the chests ${JSON.stringify(shutIn)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";
   writeFileSync(file(`../../programs/pawnbound/maps/${built}.txt`), text);
   console.log(
-    `${built}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}`,
+    `${built}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}, chests ${chests.length}`,
   );
 }

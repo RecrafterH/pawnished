@@ -469,7 +469,9 @@ impl World {
 
     /// Moves the slimes of a run to where the tests expect them, in this
     /// order, and has them stay there until a hero comes by. The oracle put
-    /// them somewhere else, and left to themselves they would wander.
+    /// them somewhere else, and left to themselves they would wander. The
+    /// chests go to the first places the map has for them, and the
+    /// Mintmaster sleeps until a test wakes him.
     pub fn line_up(&mut self, run: Pubkey) {
         let state: Run = self.read(Ephemeral, &run);
         let lairs: &[(u8, u8)] = match state.room {
@@ -510,6 +512,12 @@ impl World {
                 (slime.x, slime.y) = (x, y);
                 slime.home = None;
             }
+            let map = Map::of(state.room);
+            let spots = &map.chest_spots()[..map.chests()];
+            for (chest, &(x, y)) in monsters.chests.iter_mut().zip(spots) {
+                (chest.x, chest.y) = (x, y);
+            }
+            monsters.mintmaster_at = 0;
         });
     }
 
@@ -612,6 +620,20 @@ impl World {
         );
         attack.accounts.extend(self.players_of(run));
         self.send_to(Ephemeral, attack, &[who])
+    }
+
+    pub fn open_chest(&mut self, run: Pubkey, who: &Keypair, number: u32) -> Result<(), String> {
+        let mut open = instruction(
+            accounts::OpenChest {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::OpenChest { number },
+        );
+        open.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, open, &[who])
     }
 
     pub fn brew(&mut self, run: Pubkey, who: &Keypair, potion: Potion) -> Result<(), String> {
@@ -947,7 +969,7 @@ pub fn swing(
     w.attack(run, who, direction, number)
 }
 
-/// Walks the shortest way to a tile, around walls and monsters.
+/// Walks the shortest way to a tile, around walls, chests and monsters.
 pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
     let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
     let monsters = w.monsters(run);
@@ -962,7 +984,8 @@ pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
             Direction::Left,
         ] {
             let next = direction.from(x, y);
-            let open = !map.is_wall(next.0, next.1) && monsters.at(next.0, next.1).is_none();
+            let open =
+                !monsters.is_solid(map, next.0, next.1) && monsters.at(next.0, next.1).is_none();
             if open && !came_by.contains_key(&next) {
                 came_by.insert(next, Some(((x, y), direction)));
                 queue.push_back(next);

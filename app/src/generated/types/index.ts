@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./chest";
 export * from "./collector";
 export * from "./dice";
 export * from "./direction";
