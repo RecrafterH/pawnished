@@ -1,11 +1,13 @@
 import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
 import { GEAR, type Slot } from "./chain/gear";
+import { coins } from "./chain/heller";
 import { DUNGEONS, seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
 import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
+import { card, post, tell, type Receipt, type Story } from "./story";
 import { WARES } from "./wares";
 import { connect, disconnect, wallets } from "./wallet";
 import {
@@ -60,10 +62,24 @@ const ROOMS: [RoomSize, string][] = [
   [RoomSize.Full, "Room of 8"],
 ];
 
-const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+export const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** HELLER as the player reads it: whole coins, cents only when there are some. */
-const coins = (units: bigint) => String(Math.round((Number(units) / Number(HELLER)) * 100) / 100);
+/**
+ * Gives a page the keys for as long as it is up: the game under it hears
+ * none of them. A key let go still reaches the game, or one held down when
+ * the page came up would stay down.
+ */
+export function takeKeys(page: HTMLElement, onKey: (key: string) => void): void {
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (page.hidden) return;
+      event.stopPropagation();
+      if (!event.repeat) onKey(event.key);
+    },
+    true,
+  );
+}
 
 /**
  * HELLER at a glance, for the purse on the HUD: tenths at most, and never
@@ -111,6 +127,96 @@ function verdict(session: Session): string {
         ? " The Usurer was paid first."
         : "";
   return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}${imps}`;
+}
+
+/** The last run as its story is told from: how it ended and what the chain paid and took. */
+function receiptOf(session: Session): Receipt | undefined {
+  const { broughtHome: home, paid, run, player, ticket } = session;
+  // A room that never got down has no story.
+  if (home === undefined || !run || !player || run.endsAtSlot === 0n) return undefined;
+  const ending = paid ? "out" : session.slain() ? "slain" : session.health() > 0 ? "shut" : "fell";
+  return {
+    ending,
+    purse: run.purse,
+    home,
+    borrowed: player.borrowed,
+    collected: session.collected(),
+    trophy: ticket && GEAR[ticket.gear].name,
+  };
+}
+
+/**
+ * Returns what lays the last run over the square as the Usurer tells it,
+ * with the receipt under it, until the player puts it away. It answers
+ * whether the run has a story at all.
+ */
+function storyCard(session: Session): () => boolean {
+  const [page, headline, title, lines, receipt] = [
+    element("story"),
+    element("story-headline"),
+    element("story-title"),
+    element("story-lines"),
+    element("story-receipt"),
+  ];
+  const link = element<HTMLAnchorElement>("story-link");
+  let told: Story | undefined;
+  let toldOf = "";
+  // Put away, it stays away until there is another run to tell.
+  let read = false;
+  const shut = () => {
+    read = page.hidden = true;
+  };
+  const done = element("story-done");
+  element("story-shut").addEventListener("click", shut);
+  done.addEventListener("click", shut);
+  takeKeys(page, (key) => {
+    if (key === "Escape") shut();
+  });
+  element("story-post").addEventListener("click", () => {
+    if (!told) return;
+    const text = encodeURIComponent(post(told));
+    window.open(`https://x.com/intent/post?text=${text}`, "_blank", "noopener");
+  });
+  element("story-card").addEventListener("click", async () => {
+    if (!told) return;
+    const save = document.createElement("a");
+    [save.href, save.download] = [await card(told), "pawnished-run.png"];
+    save.click();
+  });
+  return () => {
+    const bill = session.stage === "over" ? receiptOf(session) : undefined;
+    if (!bill) {
+      told = undefined;
+      read = false;
+      page.hidden = true;
+      return false;
+    }
+    if (read) return true;
+    if (page.hidden) {
+      page.hidden = false;
+      // Enter is the way back, unless the player goes for another button first.
+      done.focus();
+    }
+    // The sums of a run that is over do not change. Its pawn ticket is
+    // written out a moment after them, and the story is told again with it.
+    const of = `${session.address} ${bill.trophy}`;
+    if (toldOf !== of || !told) {
+      [told, toldOf] = [tell(bill), of];
+      write(headline, told.headline);
+      headline.style.color = told.colour;
+      write(title, told.title);
+      lines.replaceChildren(
+        ...told.lines.map((line) => {
+          const row = document.createElement("p");
+          row.textContent = line;
+          return row;
+        }),
+      );
+      if (session.address) link.href = explorer(session.address);
+    }
+    write(receipt, verdict(session));
+    return true;
+  };
 }
 
 /** What the Usurer took of the last run's profit toward the debtor's contract. */
@@ -462,7 +568,10 @@ function showDebtors(session: Session): void {
 
 /** Sets text only when it changed, so the page is not laid out every frame. */
 function write(target: HTMLElement, text: string): void {
-  if (target.textContent !== text) target.textContent = text;
+  if (target.textContent === text) return;
+  target.textContent = text;
+  // What ends in dots is something the chain is still at, and it breathes to show it.
+  target.classList.toggle("waiting", text.endsWith("…"));
 }
 
 /**
@@ -487,6 +596,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   ];
   const [repay, ticket, terms] = [element("repay"), element("ticket"), element("contract")];
   const showContract = contractCard(session);
+  const showStory = storyCard(session);
   const showWardrobe = wardrobe(session);
   const ticketLink = element<HTMLAnchorElement>("ticket-link");
   const ticketPicture = element<HTMLImageElement>("ticket-picture");
@@ -846,11 +956,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       const wayDown = town.ready
         ? "The gate at the top of the square leads down."
         : "The square is coming into view…";
-      const word = over
-        ? verdict(session)
-        : waiting && !session.note
-          ? atTheDoor(session)
-          : session.note || (at || !free ? "" : wayDown);
+      // A run that is over is told as a story. Only one that never got down is a line here.
+      const storied = showStory();
+      const word =
+        over && !storied
+          ? verdict(session)
+          : waiting && !session.note
+            ? atTheDoor(session)
+            : session.note || (at || !free ? "" : wayDown);
       // Whoever has taken a seat goes down as the debtor they took it with.
       before.style.visibility = after.style.visibility = free ? "" : "hidden";
       note.hidden = word === "";

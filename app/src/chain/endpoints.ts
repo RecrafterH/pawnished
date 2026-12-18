@@ -33,9 +33,19 @@ async function ping(url: string): Promise<number> {
   }
 }
 
-/** The region whose rollup answers fastest from here. */
-export async function nearestRegion(): Promise<Region> {
-  const regions = [Region.Asia, Region.Europe, Region.America];
-  const times = await Promise.all(regions.map((region) => ping(ROLLUPS[region])));
-  return regions[times.indexOf(Math.min(...times))];
+let nearest: Promise<Region> | undefined;
+
+/**
+ * The region whose rollup answers fastest from here. It is measured once
+ * and kept: the page asks ahead of time, and no way down waits for it again.
+ */
+export function nearestRegion(): Promise<Region> {
+  return (nearest ??= (async () => {
+    const regions = [Region.Asia, Region.Europe, Region.America];
+    const times = await Promise.all(regions.map((region) => ping(ROLLUPS[region])));
+    const best = Math.min(...times);
+    // With none of them reached there is nothing to keep.
+    if (best === Infinity) nearest = undefined;
+    return regions[times.indexOf(best)];
+  })());
 }

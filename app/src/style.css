@@ -602,10 +602,14 @@ svg {
   display: none;
 }
 
+/* As wide as the panel and as tall as its words: the arrows' size is not theirs. */
 #debtor-worn button {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 34px;
   padding: 4px 6px;
   font-size: 12px;
   text-align: left;
@@ -746,4 +750,316 @@ button:active {
     inset 0 3px 0 #7cc7bb,
     inset 0 -4px 0 #357c72,
     0 2px 0 var(--ink);
+}
+
+/* What lies over the game: the title, the Pawn Book and the story of a run. */
+#title,
+#book,
+#story {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+}
+
+#title[hidden],
+#book[hidden],
+#story[hidden] {
+  display: none;
+}
+
+#book-open {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+}
+
+/* The title: the key art, and the words on its dark side. */
+#title {
+  display: flex;
+  align-items: center;
+  padding: 0 6vw;
+  background:
+    linear-gradient(90deg, #0b1418f0 0%, #0b1418c0 38%, #0b141820 70%),
+    url("/assets/title/keyart.png") center / cover var(--ink);
+  image-rendering: pixelated;
+}
+
+#title h1 {
+  margin: 0;
+  font:
+    700 clamp(56px, 9vw, 120px) / 1 "Pixelify Sans",
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 4px 0 var(--ink);
+}
+
+#title h1 span {
+  color: var(--amber);
+}
+
+#title p {
+  margin: 10px 0 0;
+  font-size: 16px;
+}
+
+#title #motto {
+  font:
+    700 clamp(20px, 2.6vw, 32px) "Pixelify Sans",
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#title #owes {
+  color: var(--violet);
+  font:
+    700 18px "Pixelify Sans",
+    sans-serif;
+}
+
+#play {
+  height: 64px;
+  margin-top: 28px;
+  padding: 0 44px;
+  font-size: 24px;
+}
+
+#title ol {
+  display: flex;
+  gap: 30px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#title li {
+  position: relative;
+  padding: 8px 12px;
+  border: 2px solid var(--slate);
+  background: #0b1418d0;
+}
+
+#title li + li::before {
+  content: "→";
+  position: absolute;
+  top: 50%;
+  left: -22px;
+  transform: translateY(-50%);
+  color: var(--verdigris);
+}
+
+#title li b {
+  display: block;
+  color: var(--bone);
+  font-size: 15px;
+}
+
+/* The Pawn Book lies open on the table: two leaves of old paper. */
+#book {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0 6px;
+  padding: 24px;
+  overflow-y: auto;
+  background: #0b1418e6;
+}
+
+#book section {
+  --paper: #e6d3a3;
+  --inked: #3a2a1c;
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  min-height: min(560px, 80vh);
+  padding: 22px 24px;
+  border: 6px solid #5a3a22;
+  background: var(--paper);
+  color: var(--inked);
+}
+
+#book h2 {
+  margin: 0;
+  font:
+    700 26px "Pixelify Sans",
+    sans-serif;
+  text-transform: uppercase;
+}
+
+#book section > p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+#book-tickets,
+#book-heirlooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px 10px;
+  margin: 18px 0;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  color: inherit;
+  font-size: 11px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.place img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  margin-bottom: 6px;
+}
+
+.place b {
+  font-size: 13px;
+}
+
+/* One that is not here yet is only its outline, in a frame of dashes. */
+.place.empty img {
+  padding: 6px;
+  border: 2px dashed #3a2a1c80;
+  filter: brightness(0) opacity(0.3);
+}
+
+.place.empty b {
+  opacity: 0.6;
+}
+
+/* Under both leaves, on a line of its own. */
+#book::after {
+  content: "";
+  flex-basis: 100%;
+  order: 1;
+}
+
+#book-shut {
+  order: 2;
+  margin-top: 14px;
+  white-space: nowrap;
+}
+
+/* How the last run ended, as the Usurer tells it: one card over the dimmed square. */
+#story {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #0b1418cc;
+}
+
+#story .panel {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: min(560px, 100%);
+  padding: 24px 28px;
+}
+
+#story p {
+  margin: 0;
+}
+
+#story-shut {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  box-shadow: none;
+}
+
+#story-headline {
+  font:
+    700 44px / 1 "Pixelify Sans",
+    sans-serif;
+  text-transform: uppercase;
+}
+
+/* He says it himself: his face, and his words beside it. */
+#story-account {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-left: 4px solid var(--violet);
+  background: #1c2036;
+}
+
+#story-account img {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+
+#story .caption {
+  color: var(--mist);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#story-account .caption {
+  color: var(--violet);
+}
+
+#story-title {
+  font:
+    700 24px "Pixelify Sans",
+    sans-serif;
+}
+
+#story-lines p {
+  margin-top: 6px;
+  font-size: 15px;
+}
+
+#story-receipt {
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#story .row {
+  gap: 10px;
+  margin-top: 8px;
+}
+
+#story .row .quiet {
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+#story a {
+  align-self: center;
+  color: var(--amber);
+  font-size: 13px;
+}
+
+/* A line the chain is still working on breathes, so that nothing looks stuck. */
+.waiting {
+  animation: waiting 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes waiting {
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
 }

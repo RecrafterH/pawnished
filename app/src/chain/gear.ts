@@ -27,43 +27,52 @@ const NOBODY = "11111111111111111111111111111111" as Address;
 /** Where a hero wears a thing: on the hand or the belt, or as a pet at their heels. */
 export type Slot = 0 | 1;
 
+/** Where the things that are not trophies come from. */
+const CHEST = "From a chest, in any dungeon.";
+
 /** What can be found in a run and carried out, as its pawn ticket names it. */
 export const GEAR: Record<
   Exclude<Gear, Gear.None>,
-  { name: string; file: string; does: string; slot?: Slot }
+  { name: string; file: string; does: string; from: string; slot?: Slot }
 > = {
   [Gear.Hammer]: {
     name: "The Mintmaster's Hammer",
     file: "ticket_hammer",
     does: "A trophy. Whoever holds it struck him down.",
+    from: "From the Mintmaster, under the Old Mint.",
   },
   [Gear.Ring]: {
     name: "Ring of Greed",
     file: "ticket_ring",
     does: `Kills leave ${RING_PERCENT}% more dust, and monsters notice you from ${GLOW_TILES} tiles further off.`,
+    from: CHEST,
     slot: 0,
   },
   [Gear.Purse]: {
     name: "Muffled Purse",
     file: "ticket_muffled",
     does: `Monsters notice you ${GLOW_TILES} tiles later.`,
+    from: CHEST,
     slot: 0,
   },
   [Gear.Hound]: {
     name: "Hound",
     file: "ticket_hound",
     does: "Growls when another hero is near.",
+    from: CHEST,
     slot: 1,
   },
   [Gear.Fang]: {
     name: "The Alpha's Fang",
     file: "ticket_fang",
     does: "A trophy. Whoever holds it brought the Alpha down.",
+    from: "From the Alpha, in Blackwood.",
   },
   [Gear.Ferret]: {
     name: "Ferret",
     file: "ticket_ferret",
     does: "Points to the nearest shut chest.",
+    from: CHEST,
     slot: 1,
   },
 };

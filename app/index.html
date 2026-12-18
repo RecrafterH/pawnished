@@ -85,6 +85,7 @@
     </div>
     <div id="town">
       <p class="wordmark"><span>Pawn</span>ished</p>
+      <button id="book-open" class="quiet">B · Pawn Book</button>
       <div id="foot">
         <div id="debtor" class="panel">
           <div class="row">
@@ -155,6 +156,57 @@
         your ability, R to throw a flask, V to drink shade, 1 or 2 to borrow at a stall, E to open a
         chest or pay the toll at the gate
       </p>
+    </div>
+    <div id="story" role="dialog" aria-label="How the run ended" hidden>
+      <div class="panel">
+        <button id="story-shut" class="quiet" aria-label="Close">✕</button>
+        <p id="story-headline"></p>
+        <div id="story-account">
+          <img src="/assets/portraits/usurer_128.png" alt="" />
+          <div>
+            <p class="caption">The Usurer's account</p>
+            <p id="story-title"></p>
+            <div id="story-lines"></div>
+          </div>
+        </div>
+        <p class="caption">From the receipt</p>
+        <p id="story-receipt"></p>
+        <div class="row">
+          <button id="story-done">Back to the square</button>
+          <button id="story-post" class="quiet">Post on X</button>
+          <button id="story-card" class="quiet">Save the card</button>
+        </div>
+        <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
+      </div>
+    </div>
+    <div id="book" role="dialog" aria-label="The Pawn Book" hidden>
+      <section>
+        <h2>Pawn tickets</h2>
+        <p id="book-held"></p>
+        <div id="book-tickets"></div>
+        <p>What you carry out of a run is yours: to wear, to keep or to trade.</p>
+      </section>
+      <section>
+        <h2>Heirlooms</h2>
+        <p id="book-redeemed"></p>
+        <div id="book-heirlooms"></div>
+        <p>Pay a debtor's contract off and the Usurer hands theirs back.</p>
+      </section>
+      <button id="book-shut">Esc · Close the book</button>
+    </div>
+    <div id="title" hidden>
+      <div>
+        <h1><span>Pawn</span>ished</h1>
+        <p id="motto">Borrow. Trade. Get liquidated.</p>
+        <p id="owes">Everyone down here owes him.</p>
+        <button id="play">Play</button>
+        <p>No wallet needed. A run alone takes three minutes.</p>
+        <ol>
+          <li><b>Borrow</b> from the Usurer</li>
+          <li><b>Loot</b> the dungeon</li>
+          <li><b>Get out</b> before he collects</li>
+        </ol>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -391,14 +391,14 @@ export class Session {
   /** Opens a room. Alone it goes down at once, otherwise it waits for the others. */
   private async open(room: RoomSize, dungeon: Dungeon): Promise<void> {
     const alone = room === RoomSize.Solo;
-    this.note = alone ? "Finding the nearest rollup…" : "Opening a room…";
-    const region = await nearestRegion();
+    this.note = alone ? `Opening ${DUNGEONS[dungeon].name}…` : "Opening a room…";
     const runId = BigInt(Date.now());
-    const [run] = await findRunPda({ wallet: this.owner, runId });
-    const walletHeller = await this.heller.accountOf(this.owner);
-    const contract = await contractOf(this.owner, this.chosen);
-
-    if (alone) this.note = `Opening ${DUNGEONS[dungeon].name}…`;
+    const [region, [run], walletHeller, contract] = await Promise.all([
+      nearestRegion(),
+      findRunPda({ wallet: this.owner, runId }),
+      this.heller.accountOf(this.owner),
+      contractOf(this.owner, this.chosen),
+    ]);
     // Remembered first: the page may be closed while the transaction is on its way.
     this.memory.set({ run, owner: this.owner });
     // The one thing the wallet signs: it puts down the purse and names the key that plays.
@@ -719,6 +719,11 @@ export class Session {
   /** Whether the player is free to pick a debtor and a way down: no run on, no seat taken. */
   canChoose(): boolean {
     return this.stage === "idle" || this.stage === "over";
+  }
+
+  /** Where the run is kept, for anyone who wants to look it up. */
+  get address(): Address | undefined {
+    return this.at?.run;
   }
 
   /** Whether a run is on screen: one being played, or one just ended and on its way home. */
@@ -1595,10 +1600,13 @@ export class Session {
         ? decodeRun(account).data
         : undefined;
     });
-    if (arrived.phase === Phase.Ended) return this.wrapUp();
+    // A room that was called off has ended without ever beginning, whoever called it.
+    const calledOff = "The room never got down. The purses go back…";
+    if (arrived.phase === Phase.Ended)
+      return this.wrapUp(arrived.endsAtSlot === 0n ? calledOff : undefined);
     // The oracle draws the map as the run begins: nobody knows it sooner.
     const begun = arrived.phase === Phase.Starting ? await this.begin() : arrived;
-    if (!begun) return this.wrapUp("The room never got down. The purses go back…");
+    if (!begun || begun.phase === Phase.Ended) return this.wrapUp(calledOff);
     this.map = mapOf(begun);
     this.floor = this.floorOf(this.map);
 
@@ -1777,7 +1785,7 @@ export class Session {
       return true;
     });
 
-    this.note = "Counting your coins…";
+    this.note = "Carrying your coins up to Solana…";
     const settlePlayer = getSettlePlayerInstruction({ payer: this.key, run, player });
     await this.bringHome(player, () =>
       rollup.send(settlePlayer).then(
@@ -1805,10 +1813,13 @@ export class Session {
         };
       }
       const { hero } = this.player;
-      const before = await this.count();
+      this.note = "Counting your coins…";
+      const [before, walletHeller, contract] = await Promise.all([
+        this.count(),
+        this.heller.accountOf(this.owner),
+        contractOf(this.owner, hero),
+      ]);
       const repaid = this.standings![hero].repaid;
-      const walletHeller = await this.heller.accountOf(this.owner);
-      const contract = await contractOf(this.owner, hero);
       await this.pay(async () => [
         await getClosePlayerInstructionAsync({
           run,

@@ -5,8 +5,17 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { decodeToken, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { fetchBank, findBankPda, getClaimHellerInstructionAsync } from "../generated";
+import {
+  fetchBank,
+  findBankPda,
+  getClaimHellerInstructionAsync,
+  H_E_L_L_E_R as HELLER,
+} from "../generated";
 import { SOLANA } from "./endpoints";
+
+/** HELLER as the player reads it: whole coins, cents only when there are some. */
+export const coins = (units: bigint) =>
+  String(Math.round((Number(units) / Number(HELLER)) * 100) / 100);
 
 /** HELLER on Solana: the game's mint and what a wallet holds of it. */
 export class Heller {
