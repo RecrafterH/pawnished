@@ -44,12 +44,11 @@ pub struct JoinRun<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn handle_join_run(
-    ctx: Context<JoinRun>,
+pub fn handle_join_run<'info>(
+    ctx: Context<'info, JoinRun<'info>>,
     hero: Hero,
     purse: u64,
     session: Pubkey,
-    worn: Vec<Worn>,
 ) -> Result<()> {
     require!(purse == ctx.accounts.run.purse, PawnError::PurseChanged);
     let wallet = ctx.accounts.wallet.key();
@@ -64,7 +63,8 @@ pub fn handle_join_run(
         ctx.bumps.player,
     );
     ctx.accounts.player.set_inner(player);
-    ctx.accounts.player.worn = gear::worn_by(&wallet, &worn, ctx.remaining_accounts)?;
+    let player = ctx.accounts.player.key();
+    ctx.accounts.player.worn = gear::put_on(&wallet, player, ctx.remaining_accounts)?;
     let contract = &mut ctx.accounts.contract;
     contract.wallet = wallet;
     contract.hero = hero;

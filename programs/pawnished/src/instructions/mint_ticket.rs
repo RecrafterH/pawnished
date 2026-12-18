@@ -57,6 +57,15 @@ pub struct MintTicket<'info> {
         associated_token::token_program = token_program
     )]
     pub ticket: Box<InterfaceAccount<'info, TokenAccount>>,
+    /// Kept for as long as the ticket: what it is for, and who wears it.
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + Stub::INIT_SPACE,
+        seeds = [STUB_SEED, mint.key().as_ref()],
+        bump
+    )]
+    pub stub: Box<Account<'info, Stub>>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
@@ -66,6 +75,8 @@ pub fn handle_mint_ticket(ctx: Context<MintTicket>) -> Result<()> {
     let contract = &mut ctx.accounts.contract;
     let run = std::mem::take(&mut contract.ticket_run);
     let gear = std::mem::take(&mut contract.ticket_gear);
+    ctx.accounts.stub.mint = ctx.accounts.mint.key();
+    ctx.accounts.stub.gear = gear;
     let found = [
         ("map", TICKET_MAP.to_string()),
         ("run", run.to_string()),

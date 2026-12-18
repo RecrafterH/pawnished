@@ -670,10 +670,20 @@ pub const SHADE_TICKS: u32 = 10;
 pub const TOKEN_PERCENT: u64 = 20;
 
 /// A pawn ticket's mint: `[TICKET_SEED, gear, run, wallet]`. Its address
-/// alone says what it is a ticket for, so nobody can pass off another token
-/// as one.
+/// is made of the find, so a find has one ticket and never a second. What
+/// makes a token a ticket in a later run is its stub, below.
 #[constant]
 pub const TICKET_SEED: &[u8] = b"ticket";
+
+/// The stub the Usurer keeps of a pawn ticket: `[STUB_SEED, mint]`.
+#[constant]
+pub const STUB_SEED: &[u8] = b"stub";
+
+/// A ticket is worn by one hero at a time, until their run is paid out. A
+/// run that never comes home must not hold it for good, so after about a
+/// day of Solana's slots it can be worn again whatever became of that run.
+#[constant]
+pub const STUB_HOLD_SLOTS: u64 = 216_000;
 
 /// In this many runs of a hundred, a chest holds something to wear.
 #[constant]

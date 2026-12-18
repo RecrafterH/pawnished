@@ -10,7 +10,7 @@ use {
     common::*,
     pawnished::{
         accounts, dice::Dice, instruction as ix, CALM_TICKS, FIND_PERCENT, GLOW_TILES,
-        RING_PERCENT, SLIME_DROP_PERCENT, SLIME_SIGHT,
+        RING_PERCENT, SLIME_DROP_PERCENT, SLIME_SIGHT, STUB_HOLD_SLOTS,
     },
 };
 
@@ -19,19 +19,14 @@ const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 const BESIDE: (u8, u8) = (1, 2);
 
 /// A wallet that found this in a run, carried it out and has its pawn
-/// ticket. Returns what it shows at the door to wear it.
-fn found(w: &mut World, host: &Keypair, gear: Gear) -> Worn {
+/// ticket. Returns the ticket's mint, which it shows at the door to wear it.
+fn found(w: &mut World, host: &Keypair, gear: Gear) -> Pubkey {
     let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
     w.set_player(run, host, |player| player.find = gear);
     w.spirit_away(run, host);
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
-    w.mint_ticket(&host.pubkey()).unwrap();
-    Worn {
-        gear,
-        run,
-        finder: host.pubkey(),
-    }
+    w.mint_ticket(&host.pubkey()).unwrap()
 }
 
 /// One hero alone on the squad map who wears this.
@@ -65,7 +60,10 @@ fn the_draw_puts_something_to_wear_in_one_opening_of_some_runs() {
 #[test]
 fn what_a_chest_holds_goes_to_whoever_opens_it() {
     let (mut w, host, run) = alone();
-    w.set_monsters(run, |monsters| monsters.find = Gear::Ferret);
+    w.set_monsters(run, |monsters| {
+        monsters.find = Gear::Ferret;
+        monsters.opened_before = 0;
+    });
     walk_to(&mut w, run, &host, BESIDE);
     let number = ready(&mut w, run, &host);
     w.open_chest(run, &host, number).unwrap();
@@ -96,7 +94,10 @@ fn it_waits_for_the_opening_the_draw_named() {
 #[test]
 fn a_hero_with_the_hammer_leaves_it_for_the_next_opening() {
     let (mut w, host, run) = alone();
-    w.set_monsters(run, |monsters| monsters.find = Gear::Ring);
+    w.set_monsters(run, |monsters| {
+        monsters.find = Gear::Ring;
+        monsters.opened_before = 0;
+    });
     w.set_player(run, &host, |player| player.find = Gear::Hammer);
     walk_to(&mut w, run, &host, BESIDE);
     let number = ready(&mut w, run, &host);
@@ -109,16 +110,19 @@ fn a_hero_with_the_hammer_leaves_it_for_the_next_opening() {
 }
 
 #[test]
-fn a_found_ring_gets_a_ticket_of_its_own() {
+fn a_found_ring_gets_a_ticket_of_its_own_and_a_stub() {
     let mut w = World::new();
     let host = Keypair::new();
-    let shown = found(&mut w, &host, Gear::Ring);
-    let (mint, _) = ticket_mint(Gear::Ring, &shown.run, &host.pubkey());
+    let mint = found(&mut w, &host, Gear::Ring);
     let account = w.svm.get_account_for(Base, &mint).unwrap();
     let state = StateWithExtensions::<Mint>::unpack(&account.data).unwrap();
     let written = state.get_variable_len_extension::<TokenMetadata>().unwrap();
     assert_eq!(written.name, Gear::Ring.name());
     assert_eq!(state.base.supply, 1);
+
+    let stub: Stub = w.read(Base, &stub_address(&mint));
+    assert_eq!((stub.mint, stub.gear), (mint, Gear::Ring));
+    assert_eq!(stub.wearer, Pubkey::default());
 }
 
 #[test]
@@ -156,25 +160,19 @@ fn the_ring_is_noticed_from_further_off_and_the_purse_from_closer() {
     }
 }
 
-#[test]
-fn nobody_wears_what_they_hold_no_ticket_for() {
-    let mut w = World::new();
-    let [owner, other] = humans();
-    let shown = found(&mut w, &owner, Gear::Ring);
-
-    // Another wallet names the owner's ticket and the owner's token account.
-    let (mint, _) = ticket_mint(Gear::Ring, &shown.run, &owner.pubkey());
-    let run = run_address(&other.pubkey(), 1);
-    let wallet_heller = w.put_heller_account(&other.pubkey());
+/// Opens a solo room for a wallet that shows these accounts for a ticket.
+fn open_showing(w: &mut World, host: &Keypair, shown: [AccountMeta; 3]) -> Result<(), String> {
+    let run = run_address(&host.pubkey(), 1);
+    let wallet_heller = w.put_heller_account(&host.pubkey());
     w.fund(&wallet_heller, POCKET);
     let mut create = instruction(
         accounts::CreateRun {
             payer: w.team.pubkey(),
-            wallet: other.pubkey(),
+            wallet: host.pubkey(),
             run,
             monsters: monsters_address(&run),
-            player: player_address(&run, &other.pubkey()),
-            contract: contract_address(&other.pubkey(), Hero::Garrick),
+            player: player_address(&run, &host.pubkey()),
+            contract: contract_address(&host.pubkey(), Hero::Garrick),
             bank: bank_address(),
             mint: w.mint,
             escrow: escrow_address(&run),
@@ -188,38 +186,103 @@ fn nobody_wears_what_they_hold_no_ticket_for() {
             region: Region::Europe,
             purse: PURSE,
             hero: Hero::Garrick,
-            session: other.pubkey(),
-            worn: vec![shown],
+            session: host.pubkey(),
         },
     );
-    let theirs = ticket_address(&owner.pubkey(), &mint);
-    create
-        .accounts
-        .push(AccountMeta::new_readonly(theirs, false));
+    create.accounts.extend(shown);
     let team = w.team.insecure_clone();
-    fails_with(w.send_to(Base, create, &[&team, &other]), "NotYours");
+    w.send_to(Base, create, &[&team, host])
 }
 
 #[test]
-fn a_ticket_for_another_thing_is_no_ring_and_a_hammer_is_not_worn() {
+fn nobody_wears_what_they_hold_no_ticket_for() {
     let mut w = World::new();
-    let host = Keypair::new();
-    let hound = found(&mut w, &host, Gear::Hound);
-    // The hound's ticket, shown as a ring's.
-    w.shown = vec![Worn {
-        gear: Gear::Ring,
-        ..hound
-    }];
-    fails_with(
-        w.create(&host, RoomSize::Solo, PURSE).map(|_| ()),
-        "NotYours",
-    );
+    let [owner, other] = humans();
+    let mint = found(&mut w, &owner, Gear::Ring);
 
+    // Another wallet shows the owner's token account.
+    let theirs = w.showing(&owner.pubkey(), &mint);
+    fails_with(open_showing(&mut w, &other, theirs), "NotYours");
+}
+
+#[test]
+fn a_token_without_a_stub_is_no_ticket_and_a_hammer_is_not_worn() {
     let mut w = World::new();
-    let host = Keypair::new();
-    w.shown = vec![found(&mut w, &host, Gear::Hammer)];
+    let [host, other] = humans();
+    let ring = found(&mut w, &host, Gear::Ring);
+    let hammer = found(&mut w, &other, Gear::Hammer);
+
+    // The ring's token account with the stub of another ticket.
+    let mut shown = w.showing(&host.pubkey(), &ring);
+    shown[1] = AccountMeta::new(stub_address(&hammer), false);
+    fails_with(open_showing(&mut w, &host, shown.clone()), "NotYours");
+    // And with an account that is no stub at all.
+    shown[1] = AccountMeta::new(contract_address(&host.pubkey(), Hero::Garrick), false);
+    fails_with(open_showing(&mut w, &host, shown), "NotYours");
+
+    w.shown = vec![hammer];
     fails_with(
-        w.create(&host, RoomSize::Solo, PURSE).map(|_| ()),
+        w.create(&other, RoomSize::Solo, PURSE).map(|_| ()),
         "NotYours",
     );
+}
+
+#[test]
+fn a_ticket_is_worn_by_one_hero_at_a_time() {
+    let mut w = World::new();
+    let [owner, buyer] = humans();
+    let mint = found(&mut w, &owner, Gear::Ring);
+    w.shown = vec![mint];
+    let run = w.play(RoomSize::Solo, &[owner.insecure_clone()]);
+    let wearer = player_address(&run, &owner.pubkey());
+    assert_eq!(w.read::<Stub>(Base, &stub_address(&mint)).wearer, wearer);
+
+    // Sold while its hero is still down there.
+    w.hand_over(&mint, &owner.pubkey(), &buyer.pubkey());
+    let shown = w.showing(&buyer.pubkey(), &mint);
+    fails_with(open_showing(&mut w, &buyer, shown.clone()), "WornElsewhere");
+    // Naming someone else as its last wearer does not help.
+    let mut lied = shown.clone();
+    lied[2] = AccountMeta::new_readonly(Pubkey::new_unique(), false);
+    fails_with(open_showing(&mut w, &buyer, lied), "WornElsewhere");
+
+    // Once that run is paid out, the buyer wears it.
+    w.spirit_away(run, &owner);
+    w.run_out(run);
+    w.bring_home(run, &[owner.pubkey()]);
+    open_showing(&mut w, &buyer, shown).unwrap();
+    let theirs = player_address(&run_address(&buyer.pubkey(), 1), &buyer.pubkey());
+    assert_eq!(w.read::<Stub>(Base, &stub_address(&mint)).wearer, theirs);
+}
+
+#[test]
+fn its_hero_wears_it_run_after_run() {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let mint = found(&mut w, &host, Gear::Purse);
+    for _ in 0..2 {
+        w.shown = vec![mint];
+        let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+        assert_eq!(w.player(run, &host).worn, [Gear::Purse, Gear::None]);
+        w.spirit_away(run, &host);
+        w.run_out(run);
+        w.bring_home(run, &[host.pubkey()]);
+    }
+}
+
+#[test]
+fn a_run_that_never_comes_home_holds_a_ticket_for_a_day() {
+    let mut w = World::new();
+    let [owner, buyer] = humans();
+    let mint = found(&mut w, &owner, Gear::Hound);
+    w.shown = vec![mint];
+    w.play(RoomSize::Solo, &[owner.insecure_clone()]);
+    w.hand_over(&mint, &owner.pubkey(), &buyer.pubkey());
+    let shown = w.showing(&buyer.pubkey(), &mint);
+
+    let worn_at = w.read::<Stub>(Base, &stub_address(&mint)).worn_at_slot;
+    w.wait_slots(worn_at + STUB_HOLD_SLOTS - w.slot());
+    fails_with(open_showing(&mut w, &buyer, shown.clone()), "WornElsewhere");
+    w.wait_slots(1);
+    open_showing(&mut w, &buyer, shown).unwrap();
 }

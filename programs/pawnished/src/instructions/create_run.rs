@@ -64,16 +64,14 @@ pub struct CreateRun<'info> {
     pub system_program: Program<'info, System>,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn handle_create_run(
-    ctx: Context<CreateRun>,
+pub fn handle_create_run<'info>(
+    ctx: Context<'info, CreateRun<'info>>,
     run_id: u64,
     room: RoomSize,
     region: Region,
     purse: u64,
     hero: Hero,
     session: Pubkey,
-    worn: Vec<Worn>,
 ) -> Result<()> {
     require!(PURSES.contains(&purse), PawnError::BadPurse);
 
@@ -113,7 +111,8 @@ pub fn handle_create_run(
         ctx.bumps.player,
     );
     ctx.accounts.player.set_inner(player);
-    ctx.accounts.player.worn = gear::worn_by(&wallet, &worn, ctx.remaining_accounts)?;
+    let player = ctx.accounts.player.key();
+    ctx.accounts.player.worn = gear::put_on(&wallet, player, ctx.remaining_accounts)?;
     let contract = &mut ctx.accounts.contract;
     contract.wallet = wallet;
     contract.hero = hero;

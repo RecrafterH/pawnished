@@ -267,6 +267,10 @@ export const STEP_SLOTS: bigint = 20n;
 
 export const STRENGTH_SLOTS: bigint = 1000n;
 
+export const STUB_HOLD_SLOTS: bigint = 216000n;
+
+export const STUB_SEED: ReadonlyUint8Array = new Uint8Array([115, 116, 117, 98]);
+
 export const THROW_FAR: number = 4;
 
 export const THROW_HOLD_TICKS: number = 4;

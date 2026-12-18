@@ -154,13 +154,19 @@ pub enum Ware {
     Token,
 }
 
-/// A pawn ticket a wallet shows to wear what it is for: the mint's address
-/// is made of these, and the wallet's token account for it comes with them.
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy)]
-pub struct Worn {
+/// The stub the Usurer keeps of every pawn ticket he writes out. It says
+/// what the ticket is for, so no other token passes for one, and which hero
+/// wears it, so nobody wears it in a second run meanwhile. It stays with
+/// the ticket whoever holds that.
+#[account]
+#[derive(InitSpace)]
+pub struct Stub {
+    pub mint: Pubkey,
     pub gear: Gear,
-    pub run: Pubkey,
-    pub finder: Pubkey,
+    /// The player account of the hero who wore it last, and the slot they
+    /// put it on at. It is theirs until that account is closed.
+    pub wearer: Pubkey,
+    pub worn_at_slot: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]

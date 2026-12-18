@@ -115,6 +115,8 @@ export const PAWNISHED_ERROR__TOO_DEAR = 0x179f; // 6047
 export const PAWNISHED_ERROR__NO_WARE = 0x17a0; // 6048
 /** NotUsed: That is not something to throw or drink */
 export const PAWNISHED_ERROR__NOT_USED = 0x17a1; // 6049
+/** WornElsewhere: A hero in another run is wearing that */
+export const PAWNISHED_ERROR__WORN_ELSEWHERE = 0x17a2; // 6050
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -164,6 +166,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__TOO_SOON
   | typeof PAWNISHED_ERROR__UNHURT
   | typeof PAWNISHED_ERROR__VAULT_SHORT
+  | typeof PAWNISHED_ERROR__WORN_ELSEWHERE
   | typeof PAWNISHED_ERROR__WORSE_DEAL
   | typeof PAWNISHED_ERROR__WRONG_PLAYERS
   | typeof PAWNISHED_ERROR__WRONG_RENT_PAYER;
@@ -218,6 +221,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__TOO_SOON]: `Too soon after the last step or swing`,
     [PAWNISHED_ERROR__UNHURT]: `There is nothing to heal`,
     [PAWNISHED_ERROR__VAULT_SHORT]: `The vault cannot cover what this run's monsters would pay`,
+    [PAWNISHED_ERROR__WORN_ELSEWHERE]: `A hero in another run is wearing that`,
     [PAWNISHED_ERROR__WORSE_DEAL]: `You would take home less than you asked for`,
     [PAWNISHED_ERROR__WRONG_PLAYERS]: `Pass every player of this run, in seat order`,
     [PAWNISHED_ERROR__WRONG_RENT_PAYER]: `The rent goes back to whoever paid it`,

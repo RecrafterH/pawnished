@@ -1,5 +1,6 @@
 import {
   AccountRole,
+  fetchEncodedAccounts,
   getAddressEncoder,
   getProgramDerivedAddress,
   getU8Encoder,
@@ -9,14 +10,19 @@ import {
   type SolanaRpcApi,
 } from "@solana/kit";
 import {
+  fetchAllMaybeStub,
+  findStubPda,
   Gear,
   GLOW_TILES,
   PAWNISHED_PROGRAM_ADDRESS,
   RING_PERCENT,
+  STUB_HOLD_SLOTS,
   TICKET_SEED,
 } from "../generated";
 
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" as Address;
+/** What a stub names as its wearer before anyone has worn the ticket. */
+const NOBODY = "11111111111111111111111111111111" as Address;
 
 /** Where a hero wears a thing: on the hand or the belt, or as a pet at their heels. */
 export type Slot = 0 | 1;
@@ -57,13 +63,18 @@ export const GEAR: Record<
   },
 };
 
-/** A pawn ticket in a wallet: what it is for, and the find its address is made of. */
+/**
+ * A pawn ticket in a wallet: what it is for, the wallet's token account for
+ * it, and the stub the program keeps of it, which names its last wearer.
+ */
 export type Ticket = {
   gear: Exclude<Gear, Gear.None>;
-  run: Address;
-  finder: Address;
   mint: Address;
   held: Address;
+  stub: Address;
+  wearer: Address;
+  /** Whether a hero in another run still wears it, so nobody else can yet. */
+  worn: boolean;
 };
 
 /** Where the pawn ticket for a find is minted. Its address alone says what it is. */
@@ -76,22 +87,12 @@ export async function ticketMint(gear: Gear, run: Address, finder: Address): Pro
   return mint;
 }
 
-type Parsed<T> = { data: { parsed: { info: T } } | unknown };
 type Held = { mint: Address; tokenAmount: { amount: string; decimals: number } };
-type Minted = {
-  extensions?: {
-    extension: string;
-    state: { name?: string; additionalMetadata?: [string, string][] };
-  }[];
-};
-
-const info = <T>(account: Parsed<T> | null): T | undefined =>
-  (account?.data as { parsed?: { info: T } } | undefined)?.parsed?.info;
 
 /**
- * The pawn tickets a wallet holds. A token only counts as one if its mint
- * sits at the address the program gives the find it names, so nothing that
- * merely calls itself a ticket is shown.
+ * The pawn tickets a wallet holds. A token only counts as one if the program
+ * keeps a stub of its mint, so nothing that merely calls itself a ticket is
+ * shown.
  */
 export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promise<Ticket[]> {
   const { value: accounts } = await rpc
@@ -102,41 +103,55 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
     )
     .send();
   const single = accounts.flatMap(({ pubkey, account }) => {
-    const token = info<Held>(account);
+    const token = (account.data as { parsed?: { info?: Held } }).parsed?.info;
     return token?.tokenAmount.amount === "1" && token.tokenAmount.decimals === 0
       ? [{ held: pubkey, mint: token.mint }]
       : [];
   });
   if (single.length === 0) return [];
-  const { value: mints } = await rpc
-    .getMultipleAccounts(
-      single.map(({ mint }) => mint),
-      { encoding: "jsonParsed", commitment: "confirmed" },
-    )
-    .send();
-  const tickets = await Promise.all(
-    single.map(async ({ held, mint }, i) => {
-      const written = info<Minted>(mints[i])?.extensions?.find(
-        (e) => e.extension === "tokenMetadata",
-      )?.state;
-      const said = new Map(written?.additionalMetadata);
-      const [run, finder] = [
-        said.get("run") as Address | undefined,
-        said.get("found by") as Address | undefined,
-      ];
-      const gear = (Object.keys(GEAR).map(Number) as Ticket["gear"][]).find(
-        (g) => GEAR[g].name === written?.name,
-      );
-      if (!gear || !run || !finder) return undefined;
-      const real = await ticketMint(gear, run, finder).catch(() => undefined);
-      return real === mint ? { gear, run, finder, mint, held } : undefined;
-    }),
+
+  const places = await Promise.all(single.map(({ mint }) => findStubPda({ mint })));
+  const stubs = await fetchAllMaybeStub(
+    rpc,
+    places.map(([stub]) => stub),
+    { commitment: "confirmed" },
   );
-  return tickets.filter((ticket) => ticket !== undefined);
+  const kept = single.flatMap((token, i) => {
+    const stub = stubs[i];
+    return stub.exists && stub.data.gear !== Gear.None ? [{ ...token, stub }] : [];
+  });
+  // A ticket is its last wearer's until their run is paid out, or a day is over.
+  const [wearers, slot] = await Promise.all([
+    fetchEncodedAccounts(
+      rpc,
+      kept.map(({ stub }) => stub.data.wearer),
+      { commitment: "confirmed" },
+    ),
+    rpc.getSlot({ commitment: "confirmed" }).send(),
+  ]);
+  return kept.map(({ held, mint, stub }, i) => ({
+    gear: stub.data.gear as Ticket["gear"],
+    mint,
+    held,
+    stub: stub.address,
+    wearer: stub.data.wearer,
+    worn:
+      stub.data.wearer !== NOBODY &&
+      wearers[i].exists &&
+      slot <= stub.data.wornAtSlot + STUB_HOLD_SLOTS,
+  }));
 }
 
-/** Adds the token accounts of the tickets a wallet shows at the door to the instruction that opens it. */
+/**
+ * Adds what the program asks for with each ticket a wallet shows at the door
+ * to the instruction that opens it: the wallet's token account, the ticket's
+ * stub and the player account of its last wearer.
+ */
 export function showing<T extends Instruction>(instruction: T, worn: Ticket[]): T {
-  const held = worn.map(({ held }) => ({ address: held, role: AccountRole.READONLY }));
-  return { ...instruction, accounts: [...(instruction.accounts ?? []), ...held] };
+  const shown = worn.flatMap(({ held, stub, wearer }) => [
+    { address: held, role: AccountRole.READONLY },
+    { address: stub, role: AccountRole.WRITABLE },
+    { address: wearer, role: AccountRole.READONLY },
+  ]);
+  return { ...instruction, accounts: [...(instruction.accounts ?? []), ...shown] };
 }

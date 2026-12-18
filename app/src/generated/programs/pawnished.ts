@@ -41,6 +41,7 @@ import {
   getMonstersCodec,
   getPlayerStateCodec,
   getRunCodec,
+  getStubCodec,
   type Bank,
   type BankArgs,
   type Contract,
@@ -51,6 +52,8 @@ import {
   type PlayerStateArgs,
   type Run,
   type RunArgs,
+  type Stub,
+  type StubArgs,
 } from "../accounts";
 import {
   getAskTideInstruction,
@@ -190,6 +193,7 @@ import {
   findMonstersPda,
   findPlayerPda,
   findRunPda,
+  findStubPda,
   findVaultPda,
 } from "../pdas";
 
@@ -202,6 +206,7 @@ export enum PawnishedAccount {
   Monsters,
   PlayerState,
   Run,
+  Stub,
 }
 
 export function identifyPawnishedAccount(
@@ -262,6 +267,17 @@ export function identifyPawnishedAccount(
     )
   ) {
     return PawnishedAccount.Run;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([229, 173, 11, 160, 195, 50, 101, 201]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Stub;
   }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_ACCOUNT, {
     accountData: data,
@@ -916,6 +932,7 @@ export type PawnishedPluginAccounts = {
   playerState: ReturnType<typeof getPlayerStateCodec> &
     SelfFetchFunctions<PlayerStateArgs, PlayerState>;
   run: ReturnType<typeof getRunCodec> & SelfFetchFunctions<RunArgs, Run>;
+  stub: ReturnType<typeof getStubCodec> & SelfFetchFunctions<StubArgs, Stub>;
 };
 
 export type PawnishedPluginInstructions = {
@@ -1052,6 +1069,7 @@ export type PawnishedPluginPdas = {
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
+  stub: typeof findStubPda;
   bufferRun: typeof findBufferRunPda;
   delegationRecordRun: typeof findDelegationRecordRunPda;
   delegationMetadataRun: typeof findDelegationMetadataRunPda;
@@ -1079,6 +1097,7 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
           monsters: addSelfFetchFunctions(client, getMonstersCodec()),
           playerState: addSelfFetchFunctions(client, getPlayerStateCodec()),
           run: addSelfFetchFunctions(client, getRunCodec()),
+          stub: addSelfFetchFunctions(client, getStubCodec()),
         },
         instructions: {
           askTide: (input, instructionConfig) =>
@@ -1336,6 +1355,10 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           delegationMetadataPlayer: (seeds, pdaConfig) =>
             findDelegationMetadataPlayerPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          stub: (seeds, pdaConfig) =>
+            findStubPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferRun: (seeds, pdaConfig) =>

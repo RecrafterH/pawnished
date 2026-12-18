@@ -22,4 +22,3 @@ export * from "./region";
 export * from "./roomSize";
 export * from "./spell";
 export * from "./ware";
-export * from "./worn";

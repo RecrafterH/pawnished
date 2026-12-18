@@ -65,31 +65,26 @@ pub mod pawnished {
 
     /// Opens a lobby with one purse for the whole room and takes the first
     /// seat. `session` is the key that will play the hero.
-    #[allow(clippy::too_many_arguments)]
-    pub fn create_run(
-        ctx: Context<CreateRun>,
+    pub fn create_run<'info>(
+        ctx: Context<'info, CreateRun<'info>>,
         run_id: u64,
         room: RoomSize,
         region: Region,
         purse: u64,
         hero: Hero,
         session: Pubkey,
-        worn: Vec<Worn>,
     ) -> Result<()> {
-        instructions::create_run::handle_create_run(
-            ctx, run_id, room, region, purse, hero, session, worn,
-        )
+        instructions::create_run::handle_create_run(ctx, run_id, room, region, purse, hero, session)
     }
 
     /// Takes the first free seat in a lobby.
-    pub fn join_run(
-        ctx: Context<JoinRun>,
+    pub fn join_run<'info>(
+        ctx: Context<'info, JoinRun<'info>>,
         hero: Hero,
         purse: u64,
         session: Pubkey,
-        worn: Vec<Worn>,
     ) -> Result<()> {
-        instructions::join_run::handle_join_run(ctx, hero, purse, session, worn)
+        instructions::join_run::handle_join_run(ctx, hero, purse, session)
     }
 
     /// Gives the seat up again. The last one out closes the room.

@@ -391,7 +391,6 @@ export class Session {
           purse: PURSE,
           hero: this.chosen,
           session: this.key.address,
-          worn,
           mint: this.heller.mint,
           walletHeller,
           contract,
@@ -430,7 +429,6 @@ export class Session {
             hero: this.chosen,
             purse: PURSE,
             session: this.key.address,
-            worn,
           }),
           worn,
         ),
@@ -590,9 +588,12 @@ export class Session {
     return (this.pocket = held);
   }
 
-  /** The tickets that fit a slot, and the one of them the hero wears into the next run. */
+  /**
+   * The tickets that fit a slot and that no hero in another run still wears,
+   * and the one of them the hero wears into the next run.
+   */
   wardrobe(slot: Slot): { fits: Ticket[]; wears?: Ticket } {
-    const fits = this.tickets.filter(({ gear }) => GEAR[gear].slot === slot);
+    const fits = this.tickets.filter(({ gear, worn }) => GEAR[gear].slot === slot && !worn);
     const picked = this.picked[slot];
     const wears =
       picked === null ? undefined : (fits.find(({ mint }) => mint === picked) ?? fits[0]);

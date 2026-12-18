@@ -12,8 +12,6 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
-  getArrayDecoder,
-  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -26,9 +24,9 @@ import {
   type AccountMeta,
   type AccountSignerMeta,
   type Address,
-  type Codec,
-  type Decoder,
-  type Encoder,
+  type FixedSizeCodec,
+  type FixedSizeDecoder,
+  type FixedSizeEncoder,
   type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
@@ -50,16 +48,7 @@ import {
 } from "@solana/program-client-core";
 import { findEscrowPda, findPlayerPda } from "../pdas";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
-import {
-  getHeroDecoder,
-  getHeroEncoder,
-  getWornDecoder,
-  getWornEncoder,
-  type Hero,
-  type HeroArgs,
-  type Worn,
-  type WornArgs,
-} from "../types";
+import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
 
 export const JOIN_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   72, 160, 125, 102, 106, 134, 246, 75,
@@ -114,40 +103,36 @@ export type JoinRunInstructionData = {
   hero: Hero;
   purse: bigint;
   session: Address;
-  worn: Array<Worn>;
 };
 
 export type JoinRunInstructionDataArgs = {
   hero: HeroArgs;
   purse: number | bigint;
   session: Address | HasAddress;
-  worn: Array<WornArgs>;
 };
 
-export function getJoinRunInstructionDataEncoder(): Encoder<JoinRunInstructionDataArgs> {
+export function getJoinRunInstructionDataEncoder(): FixedSizeEncoder<JoinRunInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["hero", getHeroEncoder()],
       ["purse", getU64Encoder()],
       ["session", getAddressEncoder()],
-      ["worn", getArrayEncoder(getWornEncoder())],
     ]),
     (value) => ({ ...value, discriminator: JOIN_RUN_DISCRIMINATOR }),
   );
 }
 
-export function getJoinRunInstructionDataDecoder(): Decoder<JoinRunInstructionData> {
+export function getJoinRunInstructionDataDecoder(): FixedSizeDecoder<JoinRunInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["hero", getHeroDecoder()],
     ["purse", getU64Decoder()],
     ["session", getAddressDecoder()],
-    ["worn", getArrayDecoder(getWornDecoder())],
   ]);
 }
 
-export function getJoinRunInstructionDataCodec(): Codec<
+export function getJoinRunInstructionDataCodec(): FixedSizeCodec<
   JoinRunInstructionDataArgs,
   JoinRunInstructionData
 > {
@@ -178,7 +163,6 @@ export type JoinRunAsyncInput<
   hero: JoinRunInstructionDataArgs["hero"];
   purse: JoinRunInstructionDataArgs["purse"];
   session: JoinRunInstructionDataArgs["session"];
-  worn: JoinRunInstructionDataArgs["worn"];
 };
 
 export async function getJoinRunInstructionAsync<
@@ -348,7 +332,6 @@ export type JoinRunInput<
   hero: JoinRunInstructionDataArgs["hero"];
   purse: JoinRunInstructionDataArgs["purse"];
   session: JoinRunInstructionDataArgs["session"];
-  worn: JoinRunInstructionDataArgs["worn"];
 };
 
 export function getJoinRunInstruction<

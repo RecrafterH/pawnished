@@ -12,8 +12,6 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
-  getArrayDecoder,
-  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -26,9 +24,9 @@ import {
   type AccountMeta,
   type AccountSignerMeta,
   type Address,
-  type Codec,
-  type Decoder,
-  type Encoder,
+  type FixedSizeCodec,
+  type FixedSizeDecoder,
+  type FixedSizeEncoder,
   type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
@@ -58,16 +56,12 @@ import {
   getRegionEncoder,
   getRoomSizeDecoder,
   getRoomSizeEncoder,
-  getWornDecoder,
-  getWornEncoder,
   type Hero,
   type HeroArgs,
   type Region,
   type RegionArgs,
   type RoomSize,
   type RoomSizeArgs,
-  type Worn,
-  type WornArgs,
 } from "../types";
 
 export const CREATE_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -132,7 +126,6 @@ export type CreateRunInstructionData = {
   purse: bigint;
   hero: Hero;
   session: Address;
-  worn: Array<Worn>;
 };
 
 export type CreateRunInstructionDataArgs = {
@@ -142,10 +135,9 @@ export type CreateRunInstructionDataArgs = {
   purse: number | bigint;
   hero: HeroArgs;
   session: Address | HasAddress;
-  worn: Array<WornArgs>;
 };
 
-export function getCreateRunInstructionDataEncoder(): Encoder<CreateRunInstructionDataArgs> {
+export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRunInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
@@ -155,13 +147,12 @@ export function getCreateRunInstructionDataEncoder(): Encoder<CreateRunInstructi
       ["purse", getU64Encoder()],
       ["hero", getHeroEncoder()],
       ["session", getAddressEncoder()],
-      ["worn", getArrayEncoder(getWornEncoder())],
     ]),
     (value) => ({ ...value, discriminator: CREATE_RUN_DISCRIMINATOR }),
   );
 }
 
-export function getCreateRunInstructionDataDecoder(): Decoder<CreateRunInstructionData> {
+export function getCreateRunInstructionDataDecoder(): FixedSizeDecoder<CreateRunInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["runId", getU64Decoder()],
@@ -170,11 +161,10 @@ export function getCreateRunInstructionDataDecoder(): Decoder<CreateRunInstructi
     ["purse", getU64Decoder()],
     ["hero", getHeroDecoder()],
     ["session", getAddressDecoder()],
-    ["worn", getArrayDecoder(getWornDecoder())],
   ]);
 }
 
-export function getCreateRunInstructionDataCodec(): Codec<
+export function getCreateRunInstructionDataCodec(): FixedSizeCodec<
   CreateRunInstructionDataArgs,
   CreateRunInstructionData
 > {
@@ -215,7 +205,6 @@ export type CreateRunAsyncInput<
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
   session: CreateRunInstructionDataArgs["session"];
-  worn: CreateRunInstructionDataArgs["worn"];
 };
 
 export async function getCreateRunInstructionAsync<
@@ -437,7 +426,6 @@ export type CreateRunInput<
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
   session: CreateRunInstructionDataArgs["session"];
-  worn: CreateRunInstructionDataArgs["worn"];
 };
 
 export function getCreateRunInstruction<

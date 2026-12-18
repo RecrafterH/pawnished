@@ -11,3 +11,4 @@ export * from "./contract";
 export * from "./monsters";
 export * from "./playerState";
 export * from "./run";
+export * from "./stub";

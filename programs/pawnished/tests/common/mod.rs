@@ -36,7 +36,7 @@ pub use {
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
         gear::ticket_mint, map::Map, Contract, Direction, Gear, Hero, Monsters, Phase, PlayerState,
-        Potion, Region, RoomSize, Run, Ware, Worn,
+        Potion, Region, RoomSize, Run, Stub, Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -60,8 +60,9 @@ pub struct World {
     pub mint: Pubkey,
     /// Compute units of the last transaction that went through.
     pub last_cost: u64,
-    /// The pawn tickets the next host shows at the door, to wear what they are for.
-    pub shown: Vec<Worn>,
+    /// The pawn tickets the next host shows at the door, by their mints, to
+    /// wear what they are for.
+    pub shown: Vec<Pubkey>,
 }
 
 impl World {
@@ -305,14 +306,11 @@ impl World {
                 purse,
                 hero: Hero::Garrick,
                 session,
-                worn: shown.clone(),
             },
         );
-        // The host's own token account for each ticket follows.
-        create.accounts.extend(shown.iter().map(|ticket| {
-            let (mint, _) = ticket_mint(ticket.gear, &ticket.run, &ticket.finder);
-            AccountMeta::new_readonly(ticket_address(&host.pubkey(), &mint), false)
-        }));
+        for mint in shown {
+            create.accounts.extend(self.showing(&host.pubkey(), &mint));
+        }
         let team = self.team.insecure_clone();
         self.send_to(Base, create, &[&team, host])?;
         Ok(run)
@@ -352,7 +350,6 @@ impl World {
                 hero: Hero::Wren,
                 purse,
                 session,
-                worn: vec![],
             },
             who,
         )
@@ -967,6 +964,35 @@ impl World {
         )
     }
 
+    /// What follows an instruction that opens a run for each ticket its
+    /// wallet shows: the wallet's token account, the ticket's stub and the
+    /// player account of whoever wore it last.
+    pub fn showing(&self, wallet: &Pubkey, mint: &Pubkey) -> [AccountMeta; 3] {
+        let stub = stub_address(mint);
+        let wearer = self.read::<Stub>(Base, &stub).wearer;
+        [
+            AccountMeta::new_readonly(ticket_address(wallet, mint), false),
+            AccountMeta::new(stub, false),
+            AccountMeta::new_readonly(wearer, false),
+        ]
+    }
+
+    /// Hands a wallet's pawn ticket to another wallet, as a sale would.
+    pub fn hand_over(&mut self, mint: &Pubkey, from: &Pubkey, to: &Pubkey) {
+        let mut account = self
+            .svm
+            .get_account_for(Base, &ticket_address(from, mint))
+            .unwrap();
+        // A token account names its owner after its mint.
+        account.data[32..64].copy_from_slice(to.as_ref());
+        self.svm
+            .set_account(ticket_address(to, mint), account)
+            .unwrap();
+        self.svm
+            .set_account(ticket_address(from, mint), Default::default())
+            .unwrap();
+    }
+
     /// The accounts for writing out the pawn ticket that waits on the host's contract.
     pub fn ticket_for(&self, wallet: &Pubkey) -> accounts::MintTicket {
         let waits = self.contract(wallet, Hero::Garrick);
@@ -978,6 +1004,7 @@ impl World {
             bank: bank_address(),
             mint,
             ticket: ticket_address(wallet, &mint),
+            stub: stub_address(&mint),
             token_program: token_2022::ID,
             associated_token_program: associated_token::ID,
             system_program: system_program::ID,
@@ -1338,6 +1365,10 @@ pub fn monsters_address(run: &Pubkey) -> Pubkey {
 /// Where a wallet keeps a pawn ticket.
 pub fn ticket_address(wallet: &Pubkey, mint: &Pubkey) -> Pubkey {
     associated_token::get_associated_token_address_with_program_id(wallet, mint, &token_2022::ID)
+}
+
+pub fn stub_address(mint: &Pubkey) -> Pubkey {
+    address(&[pawnished::STUB_SEED, mint.as_ref()])
 }
 
 pub fn contract_address(wallet: &Pubkey, hero: Hero) -> Pubkey {

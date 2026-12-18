@@ -102,4 +102,6 @@ pub enum PawnError {
     NoWare,
     #[msg("That is not something to throw or drink")]
     NotUsed,
+    #[msg("A hero in another run is wearing that")]
+    WornElsewhere,
 }
