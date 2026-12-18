@@ -689,8 +689,13 @@ svg {
   font-size: 13px;
 }
 
+#ways,
 #rooms {
   justify-content: flex-start;
+}
+
+#ways {
+  margin-bottom: 14px;
 }
 
 .row {
@@ -754,6 +759,7 @@ button:active {
 
 /* What lies over the game: the title, the Pawn Book and the story of a run. */
 #title,
+#return,
 #book,
 #story {
   position: fixed;
@@ -762,6 +768,7 @@ button:active {
 }
 
 #title[hidden],
+#return[hidden],
 #book[hidden],
 #story[hidden] {
   display: none;
@@ -771,6 +778,13 @@ button:active {
   position: fixed;
   top: 16px;
   left: 16px;
+}
+
+/* Shown over the square while the page finds the run it was in. */
+#return {
+  display: grid;
+  place-items: center;
+  background: var(--ink);
 }
 
 /* The title: the key art, and the words on its dark side. */
@@ -861,7 +875,8 @@ button:active {
 #book {
   display: flex;
   flex-wrap: wrap;
-  align-content: center;
+  /* Safe: pages too tall for the window start at its top, where they can be scrolled to. */
+  align-content: safe center;
   justify-content: center;
   gap: 0 6px;
   padding: 24px;
@@ -952,9 +967,10 @@ button:active {
 /* How the last run ended, as the Usurer tells it: one card over the dimmed square. */
 #story {
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 24px;
+  overflow-y: auto;
   background: #0b1418cc;
 }
 

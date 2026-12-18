@@ -22,6 +22,7 @@ import {
 export enum Dungeon {
   OldMint,
   Blackwood,
+  Hoard,
 }
 
 export type DungeonArgs = Dungeon;

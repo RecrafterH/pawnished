@@ -32,6 +32,9 @@ link.searchParams.delete("room");
 history.replaceState(null, "", link);
 // Whoever comes back to a run, or by an invitation, goes straight on.
 const title = invited || memory.get() ? undefined : showTitle();
+// Nor are they shown the square before the page knows where their run has got to.
+const cover = memory.get() ? document.getElementById("return")! : undefined;
+if (cover) cover.hidden = false;
 
 try {
   const [key, sponsor, heller, wallet] = await Promise.all([
@@ -44,23 +47,31 @@ try {
   // Measured while the player looks around, so that the first way down does not wait for it.
   void nearestRegion();
   if (wallet) await session.use(wallet);
-  const town = new Town(session);
+  const [town, play] = [new Town(session), new Play(session)];
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
     backgroundColor: "#0e1a1f",
     scale: { mode: Phaser.Scale.RESIZE },
     render: { pixelArt: true },
-    scene: [town, new Play(session)],
+    scene: [town, play],
   });
   showHud(session, town, () => {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
   showBook(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);
+  if (cover) {
+    const lift = setInterval(() => {
+      if (session.stage === "entering" || (session.inRun() && !play.entered)) return;
+      cover.hidden = true;
+      clearInterval(lift);
+    }, 50);
+  }
 } catch (error) {
   console.error(error);
   if (title) title.hidden = true;
+  if (cover) cover.hidden = true;
   const reason = error instanceof Error ? error.message : String(error);
   document.getElementById("note")!.textContent = `The game could not start. ${reason}`;
 }

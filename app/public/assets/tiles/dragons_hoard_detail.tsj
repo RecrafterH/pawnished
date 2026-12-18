@@ -1,0 +1,61 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "dragons_hoard_detail",
+ "image": "dragons_hoard_detail_tiles.png",
+ "imagewidth": 352,
+ "imageheight": 32,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "tilecount": 11,
+ "columns": 11,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "type": "detail_rubble"
+  },
+  {
+   "id": 1,
+   "type": "detail_straw"
+  },
+  {
+   "id": 2,
+   "type": "detail_bones"
+  },
+  {
+   "id": 3,
+   "type": "detail_scorch"
+  },
+  {
+   "id": 4,
+   "type": "detail_crack"
+  },
+  {
+   "id": 5,
+   "type": "detail_chains"
+  },
+  {
+   "id": 6,
+   "type": "detail_bridge"
+  },
+  {
+   "id": 7,
+   "type": "detail_bridge_v"
+  },
+  {
+   "id": 8,
+   "type": "detail_walltop_crack"
+  },
+  {
+   "id": 9,
+   "type": "detail_walltop_soot"
+  },
+  {
+   "id": 10,
+   "type": "detail_walltop_ember"
+  }
+ ]
+}

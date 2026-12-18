@@ -350,10 +350,10 @@ pub const SOLO_COLLECTION_FEE_PERCENT: u64 = 3;
 #[constant]
 pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
 
-/// The master of a dungeon, the Mintmaster under the Old Mint and the Alpha
-/// in Blackwood, wakes once in a run, after the gate has opened: the dice
-/// pick the moment as it opens, within this share of the time it stays
-/// open. The Usurer lends nothing by then, so no loan can be timed to him.
+/// The master of a dungeon, the Mintmaster under the Old Mint, the Alpha in
+/// Blackwood and the Dragon on his hoard, wakes once in a run, after the
+/// gate has opened: the dice pick the moment as it opens, within this share
+/// of the time it stays open. The Usurer lends nothing by then, so no loan can be timed to him.
 /// It is a short while, so that whoever owes always has time to fight him
 /// before their debt first doubles.
 #[constant]
@@ -496,6 +496,95 @@ pub const ALPHA_HIT: u16 = 15;
 
 #[constant]
 pub const ALPHA_REST_TICKS: u8 = 4;
+
+/// What a tick in molten gold or lava costs a hero, in tenths of a heart:
+/// most of a heart for every second they stay in it.
+#[constant]
+pub const SCALD_HIT: u16 = 2;
+
+/// A Hoard Wyrmling is as quick as a wolf and takes two hits. Half a second
+/// after it has taken aim it breathes fire down a line of three tiles, which
+/// costs every hero in it half a heart. Then it is out of breath for a
+/// second: the moment to hit back.
+#[constant]
+pub const WYRMLING_HEALTH: u8 = 2;
+
+#[constant]
+pub const WYRMLING_SIGHT: u8 = 5;
+
+#[constant]
+pub const WYRMLING_STEP_TICKS: u32 = 1;
+
+#[constant]
+pub const WYRMLING_REACH: u8 = 3;
+
+#[constant]
+pub const WYRMLING_HIT: u16 = 5;
+
+#[constant]
+pub const WYRMLING_REST_TICKS: u8 = 4;
+
+/// A Gold Golem is slow and takes four hits. Its fists break the floor in a
+/// cross, two tiles out each way, three quarters of a second after it has
+/// raised them. That costs a heart and a half, and it stands for as long
+/// again afterwards.
+#[constant]
+pub const GOLEM_HEALTH: u8 = 4;
+
+#[constant]
+pub const GOLEM_SIGHT: u8 = 5;
+
+#[constant]
+pub const GOLEM_STEP_TICKS: u32 = 2;
+
+#[constant]
+pub const GOLEM_REACH: u8 = 2;
+
+#[constant]
+pub const GOLEM_HIT: u16 = 15;
+
+#[constant]
+pub const GOLEM_WINDUP_TICKS: u8 = 3;
+
+#[constant]
+pub const GOLEM_REST_TICKS: u8 = 3;
+
+/// An Armoured Imp steals as a Pinchbat does, from five tiles off: it
+/// throws a hook down a line at the first hero in the way. It takes three
+/// hits, and after a throw it does nothing for two seconds.
+#[constant]
+pub const ARMOURED_HEALTH: u8 = 3;
+
+#[constant]
+pub const ARMOURED_SIGHT: u8 = 6;
+
+#[constant]
+pub const HOOK_REACH: u8 = 5;
+
+#[constant]
+pub const ARMOURED_REST_TICKS: u8 = 8;
+
+/// The Dragon notices a hero from far off. A second after he has drawn
+/// breath his fire fills three lines side by side, six tiles long, and
+/// costs every hero in them a heart and a half. Then he stands for three
+/// quarters of a second: the moment to go in.
+#[constant]
+pub const DRAGON_SIGHT: u8 = 8;
+
+#[constant]
+pub const DRAGON_STEP_TICKS: u32 = 2;
+
+#[constant]
+pub const DRAGON_REACH: u8 = 6;
+
+#[constant]
+pub const DRAGON_HIT: u16 = 15;
+
+#[constant]
+pub const DRAGON_WINDUP_TICKS: u8 = 4;
+
+#[constant]
+pub const DRAGON_REST_TICKS: u8 = 3;
 
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.

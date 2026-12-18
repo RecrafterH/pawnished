@@ -45,6 +45,10 @@ const MASTER_NEWS: Record<Dungeon, { stirs: string; awake: string }> = {
     stirs: "The wood goes quiet. Something big is waking.",
     awake: "Every blow knocks gold off him, and he calls his pack.",
   },
+  [Dungeon.Hoard]: {
+    stirs: "The gold shifts. Something big is waking.",
+    awake: "Every blow knocks gold off him. Keep out of his fire.",
+  },
 };
 
 /** What the Usurer's stall offers to pay off at once, in HELLER. Its last button pays it all. */

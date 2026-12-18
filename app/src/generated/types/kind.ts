@@ -26,6 +26,10 @@ export enum Kind {
   Thornling,
   Wisp,
   Alpha,
+  Wyrmling,
+  Golem,
+  Armoured,
+  Dragon,
 }
 
 export type KindArgs = Kind;

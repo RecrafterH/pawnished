@@ -11,9 +11,28 @@ export const ROWS = [Direction.Down, Direction.Up, Direction.Right, Direction.Le
 const CELL = { size: 48, feet: { x: 24, y: 43 } };
 /** A monster's attack has its own, larger sheet, with the usual cell set into each frame. */
 const ATTACK_CELL = { size: 96, columns: 8, inset: { x: 24, y: 20 } };
-/** The Alpha stands two tiles high: his sheets have larger cells, laid out the same way. */
-const BIG_CELL = { size: 96, feet: { x: 48, y: 86 }, shadow: 2 };
-const BIG_ATTACK_CELL = { size: 160, inset: { x: 32, y: 32 } };
+/**
+ * The Alpha stands two tiles high and the Dragon four wide: their sheets
+ * have larger cells, laid out the same way.
+ */
+type BigCell = {
+  size: number;
+  feet: { x: number; y: number };
+  shadow: number;
+  attack: { size: number; inset: { x: number; y: number } };
+};
+const ALPHA_CELL: BigCell = {
+  size: 96,
+  feet: { x: 48, y: 86 },
+  shadow: 2,
+  attack: { size: 160, inset: { x: 32, y: 32 } },
+};
+const DRAGON_CELL: BigCell = {
+  size: 192,
+  feet: { x: 96, y: 170 },
+  shadow: 4,
+  attack: { size: 256, inset: { x: 32, y: 32 } },
+};
 /** Where the feet are on a sheet whose cells are not the usual ones, in pixels. */
 const FEET = new Map<string, { x: number; y: number }>();
 
@@ -77,7 +96,7 @@ const MINTMASTER = {
  * its own and attacks with the frames it always has.
  */
 type Pack = Exclude<Kind, Kind.Mintmaster>;
-type Sheet = { sheet: string; rise?: string; plain?: true; big?: true; attacksAs?: string };
+type Sheet = { sheet: string; rise?: string; plain?: true; big?: BigCell; attacksAs?: string };
 const ENRAGED: Sheet = { sheet: "werewolf_enraged", attacksAs: "werewolf" };
 const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
@@ -88,7 +107,11 @@ const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Werewolf]: { sheet: "werewolf" },
   [Kind.Thornling]: { sheet: "thornling" },
   [Kind.Wisp]: { sheet: "wisp" },
-  [Kind.Alpha]: { sheet: "alpha", big: true },
+  [Kind.Alpha]: { sheet: "alpha", big: ALPHA_CELL },
+  [Kind.Wyrmling]: { sheet: "wyrmling" },
+  [Kind.Golem]: { sheet: "gold_golem" },
+  [Kind.Armoured]: { sheet: "imp_armoured" },
+  [Kind.Dragon]: { sheet: "dragon", big: DRAGON_CELL },
 };
 const SHEETS = [...Object.values(MONSTERS), ENRAGED];
 function sheetOf(kind: Kind, moon: boolean): string {
@@ -115,7 +138,7 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const one of TOWNSFOLK) sheet(one, CELL.size);
   for (const { sheet: monster, rise, plain, big, attacksAs } of SHEETS) {
-    const [cell, attack] = big ? [BIG_CELL, BIG_ATTACK_CELL] : [CELL, ATTACK_CELL];
+    const [cell, attack] = big ? [big, big.attack] : [CELL, ATTACK_CELL];
     sheet(monster, cell.size);
     if (big) FEET.set(monster, cell.feet);
     if (!plain && !attacksAs) {
@@ -210,20 +233,21 @@ const ASLEEP_TINT = 0x6f7aa8;
 
 /**
  * A dungeon's master asleep on a tile, as he lies until the dice wake him.
- * The Mintmaster has cells for it. The Alpha lies still in the dark.
+ * The Mintmaster has cells for it. The Alpha and the Dragon lie still in
+ * the dark.
  */
 export function sleepingMaster(
   scene: Phaser.Scene,
-  alpha: boolean,
+  master: Kind,
   x: number,
   y: number,
 ): Phaser.GameObjects.Sprite {
   const at = footing(x, y);
-  const sheet = alpha ? MONSTERS[Kind.Alpha].sheet : MINTMASTER.sheet;
-  const sprite = scene.add.sprite(at.x, at.y, sheet).setDepth(at.y);
+  const sprite = scene.add.sprite(at.x, at.y, sheetOf(master, false)).setDepth(at.y);
   const feet = feetOf(sprite.frame);
   sprite.setOrigin(feet.x, feet.y);
-  return alpha ? sprite.setTint(ASLEEP_TINT) : sprite.play(`${sheet}.sleep`);
+  if (master === Kind.Mintmaster) return sprite.play(`${MINTMASTER.sheet}.sleep`);
+  return sprite.setTint(ASLEEP_TINT);
 }
 
 /** Where on a sheet's frame the feet are, as a share of the frame. */
@@ -559,7 +583,7 @@ export class MonsterActor extends Actor {
   /** Gives the figure the shadow of what it is now. */
   private cast(kind: Kind): void {
     if (kind === Kind.Mintmaster) this.shadow.setScale(MINTMASTER.shadow);
-    else this.shadow.setScale(MONSTERS[kind].big ? BIG_CELL.shadow : 1);
+    else this.shadow.setScale(MONSTERS[kind].big?.shadow ?? 1);
   }
 
   /** A pale glint: a blow that did nothing to it, or a hero who walked into it. */

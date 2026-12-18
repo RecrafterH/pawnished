@@ -8,6 +8,7 @@ use crate::{constants::*, error::PawnError, map::Map, market::Market, monsters::
 pub enum Dungeon {
     OldMint,
     Blackwood,
+    Hoard,
 }
 
 impl Dungeon {
@@ -16,6 +17,7 @@ impl Dungeon {
         match self {
             Dungeon::OldMint => Gear::Hammer,
             Dungeon::Blackwood => Gear::Fang,
+            Dungeon::Hoard => Gear::Scale,
         }
     }
 }
@@ -129,6 +131,7 @@ pub enum Gear {
     Hound,
     Ferret,
     Fang,
+    Scale,
 }
 
 impl Gear {
@@ -145,6 +148,7 @@ impl Gear {
             Gear::Hound => "Hound",
             Gear::Ferret => "Ferret",
             Gear::Fang => "The Alpha's Fang",
+            Gear::Scale => "The Dragon's Scale",
         }
     }
 
@@ -154,7 +158,7 @@ impl Gear {
         match self {
             Gear::Ring | Gear::Purse => Some(0),
             Gear::Hound | Gear::Ferret => Some(1),
-            Gear::None | Gear::Hammer | Gear::Fang => None,
+            Gear::None | Gear::Hammer | Gear::Fang | Gear::Scale => None,
         }
     }
 }

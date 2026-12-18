@@ -12,6 +12,7 @@ import {
   decodeRun,
   Dungeon,
   getRunSize,
+  Kind,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
@@ -43,22 +44,49 @@ export function masterHealth(room: RoomSize): number {
 }
 
 /** What the page calls each dungeon, and what its files are named after. */
-export const DUNGEONS: Record<Dungeon, { name: string; files: string; master: string }> = {
-  [Dungeon.OldMint]: { name: "The Old Mint", files: "old_mint", master: "The Mintmaster" },
-  [Dungeon.Blackwood]: { name: "Blackwood", files: "blackwood", master: "The Alpha" },
+type Place = { name: string; files: string; master: string; kind: Kind };
+export const DUNGEONS: Record<Dungeon, Place> = {
+  [Dungeon.OldMint]: {
+    name: "The Old Mint",
+    files: "old_mint",
+    master: "The Mintmaster",
+    kind: Kind.Mintmaster,
+  },
+  [Dungeon.Blackwood]: {
+    name: "Blackwood",
+    files: "blackwood",
+    master: "The Alpha",
+    kind: Kind.Alpha,
+  },
+  [Dungeon.Hoard]: {
+    name: "The Dragon's Hoard",
+    files: "dragons_hoard",
+    master: "The Dragon",
+    kind: Kind.Dragon,
+  },
 };
 
-/** The shapes of the maps for each size of room, in the program's order. */
-const SHAPES: Record<RoomSize, string[]> = {
-  [RoomSize.Solo]: ["2x2", "2x3", "plus"],
-  [RoomSize.Duel]: ["2x2", "2x3", "plus"],
-  [RoomSize.Squad]: ["3x3", "3x3_arch"],
-  [RoomSize.Full]: ["4x4", "4x4_cross"],
+/**
+ * The shapes of the maps for each size of room, and how many places each
+ * has for its gate, in the program's order: every shape with its gate in
+ * the first place, then in the next.
+ */
+const SMALL = { shapes: ["2x2", "2x3", "plus"], gates: 2 };
+const SHAPES: Record<RoomSize, { shapes: string[]; gates: number }> = {
+  [RoomSize.Solo]: SMALL,
+  [RoomSize.Duel]: SMALL,
+  [RoomSize.Squad]: { shapes: ["3x3", "3x3_arch"], gates: 2 },
+  [RoomSize.Full]: { shapes: ["4x4", "4x4_cross"], gates: 4 },
 };
 
-/** The name of the map a run is played on, once the oracle has drawn it. */
-export function mapOf({ dungeon, room, layout }: Run): string {
-  return `${DUNGEONS[dungeon].files}_${SHAPES[room][layout]}`;
+/** A map as it is drawn, by the name of its files, and which of its places the gate stands in. */
+export type Drawn = { name: string; gate: number };
+
+/** The map a run is played on, once the oracle has drawn it. */
+export function mapOf({ dungeon, room, layout }: Run): Drawn {
+  const { shapes, gates } = SHAPES[room];
+  const shape = shapes[Math.floor(layout / gates)];
+  return { name: `${DUNGEONS[dungeon].files}_${shape}`, gate: layout % gates };
 }
 
 /** How long a run in a room lasts, in rollup slots, as the program has it. */

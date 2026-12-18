@@ -7,9 +7,11 @@
 //! called his loans in, and the Usurer himself, who comes for whoever's debt
 //! has crossed the red line. Blackwood has a pack of its own: Werewolves,
 //! which charge, Thornlings, which spit thorns down a line, Will-o'-wisps,
-//! which steal like the bats, and the Alpha in the Mintmaster's place. The
-//! chests of a run are kept here too, and what the heroes' abilities do to
-//! the monsters.
+//! which steal like the bats, and the Alpha in the Mintmaster's place. In
+//! the Dragon's Hoard it is Wyrmlings, which breathe fire down a line, Gold
+//! Golems, which pound the floor in a cross, Armoured Imps, which hook a
+//! purse from afar, and the Dragon. The chests of a run are kept here too,
+//! and what the heroes' abilities do to the monsters.
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -39,6 +41,10 @@ pub enum Kind {
     Thornling,
     Wisp,
     Alpha,
+    Wyrmling,
+    Golem,
+    Armoured,
+    Dragon,
 }
 
 /// The places in the list kept for the imps, one for each seat, just
@@ -49,22 +55,28 @@ pub const IMPS: usize = MAX_MONSTERS - 1 - MAX_SEATS;
 pub const MASTER: usize = IMPS - 1;
 
 impl Kind {
-    /// What wakes in place `i` of a map's pack. Most are slimes, and the
-    /// last places belong to the others, a few to each kind: under the Old
-    /// Mint to the Pinchbats and, after them, the Safebacks, in Blackwood
-    /// to the Werewolves, the Thornlings and the Will-o'-wisps.
+    /// What wakes in place `i` of a map's pack. Under the Old Mint most are
+    /// slimes, and the last places belong to a few Pinchbats and, after
+    /// them, Safebacks. The other dungeons have no slimes: Blackwood is
+    /// mostly Thornlings, with a few Werewolves and Will-o'-wisps, and the
+    /// Hoard is Armoured Imps, Gold Golems and Wyrmlings.
+    /// The extra ones of the surge are the kind a dungeon has most of.
     fn of(dungeon: Dungeon, map: &Map, i: usize) -> Kind {
         let (pack, few) = (map.slimes(), map.slimes() / PACK_SHARE);
-        if i >= pack {
-            return Kind::Slime;
-        }
-        match (dungeon, (pack - 1 - i) / few) {
+        let group = match i < pack {
+            true => (pack - 1 - i) / few,
+            false => usize::MAX,
+        };
+        match (dungeon, group) {
             (Dungeon::OldMint, 0) => Kind::Safeback,
             (Dungeon::OldMint, 1) => Kind::Pinchbat,
+            (Dungeon::OldMint, _) => Kind::Slime,
             (Dungeon::Blackwood, 0) => Kind::Wisp,
-            (Dungeon::Blackwood, 1 | 2) => Kind::Thornling,
             (Dungeon::Blackwood, 3 | 4) => Kind::Werewolf,
-            _ => Kind::Slime,
+            (Dungeon::Blackwood, _) => Kind::Thornling,
+            (Dungeon::Hoard, 0 | 4 | 6) => Kind::Armoured,
+            (Dungeon::Hoard, 1 | 5) => Kind::Golem,
+            (Dungeon::Hoard, _) => Kind::Wyrmling,
         }
     }
 
@@ -73,11 +85,17 @@ impl Kind {
         match dungeon {
             Dungeon::OldMint => Kind::Mintmaster,
             Dungeon::Blackwood => Kind::Alpha,
+            Dungeon::Hoard => Kind::Dragon,
         }
     }
 
     fn is_master(self) -> bool {
-        matches!(self, Kind::Mintmaster | Kind::Alpha)
+        matches!(self, Kind::Mintmaster | Kind::Alpha | Kind::Dragon)
+    }
+
+    /// Whether it goes for a hero's purse and not for their health.
+    fn steals(self) -> bool {
+        matches!(self, Kind::Pinchbat | Kind::Wisp | Kind::Armoured)
     }
 
     fn health(self, room: RoomSize) -> u8 {
@@ -90,7 +108,10 @@ impl Kind {
             Kind::Werewolf => WEREWOLF_HEALTH,
             Kind::Thornling => THORNLING_HEALTH,
             Kind::Wisp => WISP_HEALTH,
-            Kind::Mintmaster | Kind::Alpha => room.master_health(),
+            Kind::Wyrmling => WYRMLING_HEALTH,
+            Kind::Golem => GOLEM_HEALTH,
+            Kind::Armoured => ARMOURED_HEALTH,
+            Kind::Mintmaster | Kind::Alpha | Kind::Dragon => room.master_health(),
         }
     }
 
@@ -106,6 +127,10 @@ impl Kind {
             Kind::Thornling => THORNLING_SIGHT,
             Kind::Wisp => WISP_SIGHT,
             Kind::Alpha => ALPHA_SIGHT,
+            Kind::Wyrmling => WYRMLING_SIGHT,
+            Kind::Golem => GOLEM_SIGHT,
+            Kind::Armoured => ARMOURED_SIGHT,
+            Kind::Dragon => DRAGON_SIGHT,
         }
     }
 
@@ -115,6 +140,9 @@ impl Kind {
         match self {
             Kind::Slime | Kind::Hoarder => room.windup_ticks(),
             Kind::Pinchbat | Kind::Thornling | Kind::Wisp => SLIME_WINDUP_TICKS,
+            Kind::Wyrmling | Kind::Armoured => SLIME_WINDUP_TICKS,
+            Kind::Golem => GOLEM_WINDUP_TICKS,
+            Kind::Dragon => DRAGON_WINDUP_TICKS,
             Kind::Safeback => SAFEBACK_WINDUP_TICKS,
             Kind::Imp => IMP_WINDUP_TICKS,
             Kind::Mintmaster => MINTMASTER_WINDUP_TICKS,
@@ -147,6 +175,10 @@ impl Kind {
             Kind::Thornling => THORNLING_REST_TICKS,
             Kind::Wisp => WISP_REST_TICKS,
             Kind::Alpha => ALPHA_REST_TICKS,
+            Kind::Wyrmling => WYRMLING_REST_TICKS,
+            Kind::Golem => GOLEM_REST_TICKS,
+            Kind::Armoured => ARMOURED_REST_TICKS,
+            Kind::Dragon => DRAGON_REST_TICKS,
         }
     }
 
@@ -157,6 +189,19 @@ impl Kind {
             Kind::Werewolf => (WEREWOLF_REACH, WEREWOLF_HIT),
             Kind::Alpha => (ALPHA_REACH, ALPHA_HIT),
             _ => (SLIME_REACH, SLIME_HIT),
+        }
+    }
+
+    /// How far down a line it strikes from where it stands, for those that
+    /// do not leap: a thorn, a breath of fire, a hook, a fist on the floor.
+    fn reach(self) -> u8 {
+        match self {
+            Kind::Thornling => THORNLING_REACH,
+            Kind::Wyrmling => WYRMLING_REACH,
+            Kind::Golem => GOLEM_REACH,
+            Kind::Armoured => HOOK_REACH,
+            Kind::Dragon => DRAGON_REACH,
+            _ => 1,
         }
     }
 }
@@ -215,8 +260,8 @@ pub struct Monster {
     pub home: Option<[u8; 2]>,
     /// The way it looks. A Safeback's shell covers it from there.
     pub facing: Direction,
-    /// The seat whose coins a Pinchbat or a Will-o'-wisp holds: see
-    /// `Monsters::stolen`.
+    /// The seat whose coins a Pinchbat, a Will-o'-wisp or an Armoured Imp
+    /// holds: see `Monsters::stolen`.
     pub robbed: Option<u8>,
     /// What it is under, for as many ticks as `spell_ticks` says.
     pub spell: Spell,
@@ -294,9 +339,9 @@ pub struct Monsters {
     pub damage: [u16; MAX_SEATS],
     /// The damage each seat's hero can take, set as the room goes down.
     pub health: [u16; MAX_SEATS],
-    /// The HELLER a Pinchbat or a Will-o'-wisp holds of each seat's hero.
-    /// Only one ever holds a hero's coins, and they are theirs again when
-    /// it dies.
+    /// The HELLER a Pinchbat, a Will-o'-wisp or an Armoured Imp holds of
+    /// each seat's hero. Only one ever holds a hero's coins, and they are
+    /// theirs again when it dies.
     pub stolen: [u64; MAX_SEATS],
     /// How many ticks had been played when each seat's hero fell. Zero for
     /// the living: nothing attacks in the first ticks.
@@ -366,7 +411,7 @@ impl Monsters {
         // The moon rises once over Blackwood, no sooner than a quarter into
         // the run, and has set again before time is up.
         self.moon_at = match run.dungeon {
-            Dungeon::OldMint => 0,
+            Dungeon::OldMint | Dungeon::Hoard => 0,
             Dungeon::Blackwood => {
                 let ticks = (run.room.run_slots() / TICK_SLOTS) as u32;
                 let within = ticks - ticks / 4 - MOON_TICKS;
@@ -557,8 +602,19 @@ impl Monsters {
                     self.act(run, map, players, i);
                 }
             }
+            self.scald(map, players);
             self.collect(run, map, players);
             self.ticks += 1;
+        }
+    }
+
+    /// Molten gold and lava cost whoever stands in them a little health
+    /// with every tick.
+    fn scald(&mut self, map: &Map, players: Players) {
+        for player in players {
+            if map.burns(player.x, player.y) && !self.is_out(player) {
+                self.wound(player.seat, SCALD_HIT);
+            }
         }
     }
 
@@ -664,14 +720,17 @@ impl Monsters {
         let pace = slowed
             * match kind {
                 Kind::Slime | Kind::Hoarder => SLIME_STEP_TICKS,
-                Kind::Pinchbat | Kind::Wisp if laden => LADEN_STEP_TICKS,
-                Kind::Pinchbat | Kind::Wisp => PINCHBAT_STEP_TICKS,
+                _ if laden => LADEN_STEP_TICKS,
+                Kind::Pinchbat | Kind::Wisp | Kind::Armoured => PINCHBAT_STEP_TICKS,
                 Kind::Safeback => SAFEBACK_STEP_TICKS,
                 Kind::Imp => IMP_STEP_TICKS,
                 Kind::Mintmaster => MINTMASTER_STEP_TICKS,
                 Kind::Werewolf => WEREWOLF_STEP_TICKS,
                 Kind::Thornling => THORNLING_STEP_TICKS,
                 Kind::Alpha => ALPHA_STEP_TICKS,
+                Kind::Wyrmling => WYRMLING_STEP_TICKS,
+                Kind::Golem => GOLEM_STEP_TICKS,
+                Kind::Dragon => DRAGON_STEP_TICKS,
             };
         let steps = self.ticks.is_multiple_of(pace);
         let purse = (self.lure.x, self.lure.y);
@@ -685,13 +744,16 @@ impl Monsters {
                     Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => {
                         (monster.x, monster.y) = self.pounce(map, players, monster, direction)
                     }
-                    Kind::Pinchbat | Kind::Wisp => {
-                        self.pinch(run, players, &mut monster, direction)
+                    Kind::Pinchbat | Kind::Wisp | Kind::Armoured => {
+                        self.pinch(run, map, players, &mut monster, direction)
                     }
                     Kind::Safeback => self.slam(players, monster),
                     Kind::Imp => self.levy(run, players, monster, direction),
                     Kind::Mintmaster => self.stamp(players, monster),
                     Kind::Thornling => self.spit(map, players, monster, direction),
+                    Kind::Wyrmling => self.burn(map, players, monster, direction, WYRMLING_HIT),
+                    Kind::Golem => self.pound(map, players, monster),
+                    Kind::Dragon => self.firestorm(map, players, monster, direction),
                 }
                 monster.aim = None;
                 monster.wait = kind.rest_ticks(moon);
@@ -746,19 +808,27 @@ impl Monsters {
     }
 
     /// The Pinchbat swoops at the tile it aimed at and takes a share of the
-    /// coins of whoever still stands there, unless another bat has theirs.
-    /// A Will-o'-wisp does the same.
-    fn pinch(&mut self, run: &Run, players: Players, bat: &mut Monster, direction: Direction) {
-        let (x, y) = direction.from(bat.x, bat.y);
-        let unguarded = |p: &&Account<PlayerState>| !self.is_guarded(p.seat);
-        let Some(victim) = self.player_at(players, x, y).filter(unguarded) else {
+    /// coins of whoever still stands there, unless another thief has
+    /// theirs. A Will-o'-wisp does the same, and an Armoured Imp throws its
+    /// hook down the line it aimed along, at the first hero in the way.
+    fn pinch(
+        &mut self,
+        run: &Run,
+        map: &Map,
+        players: Players,
+        thief: &mut Monster,
+        direction: Direction,
+    ) {
+        let hooked = ray(map, (thief.x, thief.y), direction, thief.kind.reach())
+            .find_map(|(x, y)| self.player_at(players, x, y));
+        let Some(victim) = hooked.filter(|p| !self.is_guarded(p.seat)) else {
             return;
         };
         let loot = run.carried(victim, self) * PINCH_PERCENT / 100;
         let taken = &mut self.stolen[victim.seat as usize];
         if *taken == 0 && loot > 0 {
             *taken = loot;
-            bat.robbed = Some(victim.seat);
+            thief.robbed = Some(victim.seat);
         }
     }
 
@@ -785,14 +855,53 @@ impl Monsters {
     /// The Thornling's thorn flies along its aim, over monsters and chests,
     /// and hurts the first hero in its way, unless a wall is.
     fn spit(&mut self, map: &Map, players: Players, thornling: Monster, direction: Direction) {
-        let mut at = (thornling.x, thornling.y);
-        for _ in 0..THORNLING_REACH {
-            at = direction.from(at.0, at.1);
-            if map.is_wall(at.0, at.1) {
-                return;
+        let hit = ray(map, (thornling.x, thornling.y), direction, THORNLING_REACH)
+            .find_map(|(x, y)| self.player_at(players, x, y));
+        if let Some(seat) = hit.map(|p| p.seat) {
+            self.wound(seat, THORN_HIT);
+        }
+    }
+
+    /// A Wyrmling's fire fills the line it aimed along, as far as it reaches
+    /// or up to a wall, and hurts every hero in it. An arm of the Golem's
+    /// cross and a line of the Dragon's fire do the same.
+    fn burn(
+        &mut self,
+        map: &Map,
+        players: Players,
+        monster: Monster,
+        direction: Direction,
+        hit: u16,
+    ) {
+        for (x, y) in ray(map, (monster.x, monster.y), direction, monster.kind.reach()) {
+            if let Some(seat) = self.player_at(players, x, y).map(|p| p.seat) {
+                self.wound(seat, hit);
             }
-            if let Some(seat) = self.player_at(players, at.0, at.1).map(|p| p.seat) {
-                return self.wound(seat, THORN_HIT);
+        }
+    }
+
+    /// The Gold Golem's fists come down, and the floor breaks in a cross
+    /// around it: every hero on one of its arms is hurt.
+    fn pound(&mut self, map: &Map, players: Players, golem: Monster) {
+        for direction in Direction::ALL {
+            self.burn(map, players, golem, direction, GOLEM_HIT);
+        }
+    }
+
+    /// The Dragon's fire is three lines wide: the one he aimed along and
+    /// the one at either side of it. A wall stops each line on its own.
+    fn firestorm(&mut self, map: &Map, players: Players, dragon: Monster, direction: Direction) {
+        self.burn(map, players, dragon, direction, DRAGON_HIT);
+        for side in direction.sides() {
+            let (x, y) = side.from(dragon.x, dragon.y);
+            if !map.is_wall(x, y) {
+                self.burn(
+                    map,
+                    players,
+                    Monster { x, y, ..dragon },
+                    direction,
+                    DRAGON_HIT,
+                );
             }
         }
     }
@@ -813,11 +922,12 @@ impl Monsters {
 
     /// The Mintmaster strikes gold blanks that come alive: dead slimes of
     /// the pack wake on free floor two steps from him. The Alpha howls for
-    /// his Werewolves the same way.
+    /// his Werewolves the same way, and the Dragon's eggs hatch Wyrmlings.
     fn call_pack(&mut self, run: &Run, players: Players, master: Monster) {
         let map = Map::of(run);
         let kind = match master.kind {
             Kind::Alpha => Kind::Werewolf,
+            Kind::Dragon => Kind::Wyrmling,
             _ => Kind::Slime,
         };
         let mut dead = (0..map.slimes()).filter(|&i| Kind::of(run.dungeon, map, i) == kind);
@@ -919,8 +1029,8 @@ impl Monsters {
     }
 
     /// The closest player a monster can notice. The lower seat wins a tie.
-    /// A Pinchbat with empty claws has no eyes for a hero who has been
-    /// robbed already, and an imp none for one who owes nothing.
+    /// A thief with empty claws has no eyes for a hero who has been robbed
+    /// already, and an imp none for one who owes nothing.
     fn nearest<'a>(&self, players: Players<'a, '_>, monster: Monster) -> Option<&'a PlayerState> {
         let hunts = monster.robbed.is_none();
         let mut nearest = None;
@@ -935,7 +1045,7 @@ impl Monsters {
                 continue;
             }
             let spared = match monster.kind {
-                Kind::Pinchbat | Kind::Wisp => hunts && self.stolen[player.seat as usize] > 0,
+                kind if kind.steals() => hunts && self.stolen[player.seat as usize] > 0,
                 Kind::Imp => !self.owes(player),
                 // An imp finds whoever owes; nothing else sees into the shade.
                 _ => self.ticks < self.shaded_until[player.seat as usize],
@@ -1271,24 +1381,39 @@ fn toward(from: (u8, u8), to: (u8, u8)) -> Direction {
     }
 }
 
+/// The tiles down a line from one, as far as it reaches or a wall stops it.
+fn ray(
+    map: &Map,
+    from: (u8, u8),
+    direction: Direction,
+    reach: u8,
+) -> impl Iterator<Item = (u8, u8)> + '_ {
+    let mut at = from;
+    (0..reach).map_while(move |_| {
+        at = direction.from(at.0, at.1);
+        (!map.is_wall(at.0, at.1)).then_some(at)
+    })
+}
+
 /// The direction in which a monster would strike at a player on `prey`, if
 /// it can from where it stands. A slime pounces in a straight line, as far
-/// as it reaches and with no wall between, and so does a wolf's charge and
-/// a Thornling's thorn. A Pinchbat swoops at the tile next to it, a wisp
-/// reaches for the purse there, and an imp takes its fee there. A Safeback
-/// slams whoever is beside it, at a corner too, and the Mintmaster's hammer
-/// reaches whoever is a few steps from him.
+/// as it reaches and with no wall between, and so does a wolf's charge, a
+/// Thornling's thorn, a Wyrmling's fire, an Armoured Imp's hook, an arm of
+/// the Gold Golem's cross and the middle of the Dragon's fire. A Pinchbat
+/// swoops at the tile next to it, a wisp reaches for the purse there, and
+/// an imp takes its fee there. A Safeback slams whoever is beside it, at a
+/// corner too, and the Mintmaster's hammer reaches whoever is a few steps
+/// from him.
 fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
     let from = (monster.x, monster.y);
     let reach = match monster.kind {
         Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => monster.kind.leap().0,
-        Kind::Thornling => THORNLING_REACH,
-        Kind::Pinchbat | Kind::Imp | Kind::Wisp => 1,
         Kind::Safeback => return beside(from, prey).then(|| toward(from, prey)),
         Kind::Mintmaster => {
             let gap = from.0.abs_diff(prey.0) + from.1.abs_diff(prey.1);
             return (gap <= MINTMASTER_REACH).then(|| toward(from, prey));
         }
+        kind => kind.reach(),
     };
     let direction = match (prey.0.cmp(&from.0), prey.1.cmp(&from.1)) {
         (Equal, Less) => Direction::Up,
@@ -1297,15 +1422,7 @@ fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
         (Less, Equal) => Direction::Left,
         _ => return None,
     };
-    let mut at = from;
-    for _ in 0..reach {
-        at = direction.from(at.0, at.1);
-        if at == prey {
-            return Some(direction);
-        }
-        if map.is_wall(at.0, at.1) {
-            break;
-        }
-    }
-    None
+    ray(map, from, direction, reach)
+        .any(|at| at == prey)
+        .then_some(direction)
 }

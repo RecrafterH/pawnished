@@ -24,6 +24,12 @@ export const ALPHA_SIGHT: number = 8;
 
 export const ALPHA_STEP_TICKS: number = 2;
 
+export const ARMOURED_HEALTH: number = 3;
+
+export const ARMOURED_REST_TICKS: number = 8;
+
+export const ARMOURED_SIGHT: number = 6;
+
 export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
@@ -55,6 +61,18 @@ export const DASH_TILES: number = 2;
 export const DEATH_BURN_PERCENT: bigint = 10n;
 
 export const DEBT_STIR_PERCENT: bigint = 50n;
+
+export const DRAGON_HIT: number = 15;
+
+export const DRAGON_REACH: number = 6;
+
+export const DRAGON_REST_TICKS: number = 3;
+
+export const DRAGON_SIGHT: number = 8;
+
+export const DRAGON_STEP_TICKS: number = 2;
+
+export const DRAGON_WINDUP_TICKS: number = 4;
 
 export const EARLY_SLOTS: bigint = 10n;
 
@@ -88,6 +106,20 @@ export const GATE_SALE_PERCENT: bigint = 80n;
 
 export const GLOW_TILES: number = 2;
 
+export const GOLEM_HEALTH: number = 4;
+
+export const GOLEM_HIT: number = 15;
+
+export const GOLEM_REACH: number = 2;
+
+export const GOLEM_REST_TICKS: number = 3;
+
+export const GOLEM_SIGHT: number = 5;
+
+export const GOLEM_STEP_TICKS: number = 2;
+
+export const GOLEM_WINDUP_TICKS: number = 3;
+
 export const GUARD_TICKS: number = 2;
 
 export const HASTE_SLOTS: bigint = 600n;
@@ -116,6 +148,8 @@ export const HOARDER_DISTANCE: number = 8;
 export const HOARDER_HEALTH: number = 9;
 
 export const HOARDER_TICKS: number = 240;
+
+export const HOOK_REACH: number = 5;
 
 export const IMP_HEALTH: number = 1;
 
@@ -243,6 +277,8 @@ export const SAFEBACK_WINDUP_TICKS: number = 3;
 
 export const SALE_PRESSURE_BPS: bigint = 2500n;
 
+export const SCALD_HIT: number = 2;
+
 export const SHADE_TICKS: number = 10;
 
 export const SHADOW_SIGHT: number = 3;
@@ -354,3 +390,15 @@ export const WISP_HEALTH: number = 1;
 export const WISP_REST_TICKS: number = 8;
 
 export const WISP_SIGHT: number = 6;
+
+export const WYRMLING_HEALTH: number = 2;
+
+export const WYRMLING_HIT: number = 5;
+
+export const WYRMLING_REACH: number = 3;
+
+export const WYRMLING_REST_TICKS: number = 4;
+
+export const WYRMLING_SIGHT: number = 5;
+
+export const WYRMLING_STEP_TICKS: number = 1;

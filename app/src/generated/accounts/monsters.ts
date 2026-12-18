@@ -119,9 +119,9 @@ export type Monsters = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
-   * The HELLER a Pinchbat or a Will-o'-wisp holds of each seat's hero.
-   * Only one ever holds a hero's coins, and they are theirs again when
-   * it dies.
+   * The HELLER a Pinchbat, a Will-o'-wisp or an Armoured Imp holds of
+   * each seat's hero. Only one ever holds a hero's coins, and they are
+   * theirs again when it dies.
    */
   stolen: Array<bigint>;
   /**
@@ -205,9 +205,9 @@ export type MonstersArgs = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
-   * The HELLER a Pinchbat or a Will-o'-wisp holds of each seat's hero.
-   * Only one ever holds a hero's coins, and they are theirs again when
-   * it dies.
+   * The HELLER a Pinchbat, a Will-o'-wisp or an Armoured Imp holds of
+   * each seat's hero. Only one ever holds a hero's coins, and they are
+   * theirs again when it dies.
    */
   stolen: Array<number | bigint>;
   /**

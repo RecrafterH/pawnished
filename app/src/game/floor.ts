@@ -1,6 +1,14 @@
 import { Direction } from "../generated";
 
-/** A dungeon floor, read from the same text file the program is built with. */
+/** The floor in front of each place a map has for its gate, as its file marks them. */
+const SILLS = "ghij";
+
+/**
+ * A dungeon floor, read from the same text file the program is built with,
+ * with its gate in one of the places the file has for it. As on chain, the
+ * floor in front of that place is `g` and its doorway wall, and the other
+ * places are open floor.
+ */
 export class Floor {
   readonly rows: string[];
   readonly width: number;
@@ -12,8 +20,13 @@ export class Floor {
   /** Where the dungeon's master sleeps: under the Old Mint, the floor in front of the coin press. */
   press = { x: 0, y: 0 };
 
-  constructor(text: string) {
-    this.rows = text.trimEnd().split("\n");
+  constructor(text: string, gate: number) {
+    const [sill, doorway] = [SILLS[gate], SILLS[gate].toUpperCase()];
+    const drawn = (mark: string) => (mark === sill ? "g" : mark === doorway ? "#" : ".");
+    this.rows = text
+      .trimEnd()
+      .split("\n")
+      .map((row) => row.replace(/[g-jH-J]/g, drawn));
     this.width = this.rows[0].length;
     this.height = this.rows.length;
     this.rows.forEach((row, y) => {
@@ -27,6 +40,11 @@ export class Floor {
   /** Everything outside the map counts as wall, as it does on chain. */
   isWall(x: number, y: number): boolean {
     return this.rows[y]?.[x] === undefined || this.rows[y][x] === "#";
+  }
+
+  /** Whether a tile burns whoever stands on it: molten gold, lava. */
+  burns(x: number, y: number): boolean {
+    return this.rows[y]?.[x] === "~";
   }
 
   /** Whether a tile is right in front of the gate. */

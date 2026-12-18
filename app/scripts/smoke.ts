@@ -3,14 +3,16 @@
 import { readFileSync } from "node:fs";
 import { generateKeyPairSigner } from "@solana/kit";
 import { Heller } from "../src/chain/heller";
+import type { Drawn } from "../src/chain/lobbies";
 import { Session, type Kept } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
 import { Direction, Dungeon, RoomSize } from "../src/generated";
 
-const floorOf = (map: string) =>
+const floorOf = ({ name, gate }: Drawn) =>
   new Floor(
-    readFileSync(new URL(`../../programs/pawnished/maps/${map}.txt`, import.meta.url), "utf8"),
+    readFileSync(new URL(`../../programs/pawnished/maps/${name}.txt`, import.meta.url), "utf8"),
+    gate,
   );
 let remembered: Kept | null = null;
 const session = new Session(

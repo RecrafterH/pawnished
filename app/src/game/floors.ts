@@ -1,3 +1,4 @@
+import type { Drawn } from "../chain/lobbies";
 import { Floor } from "./floor";
 
 /** Every map the program is built with, by the name of its file. */
@@ -12,8 +13,9 @@ const FLOORS = new Map(
 const built = new Map<string, Floor>();
 
 /** The floor of a map, as `mapOf` names it. */
-export function floorOf(map: string): Floor {
-  let floor = built.get(map);
-  if (!floor) built.set(map, (floor = new Floor(FLOORS.get(map)!)));
+export function floorOf({ name, gate }: Drawn): Floor {
+  const key = `${name} ${gate}`;
+  let floor = built.get(key);
+  if (!floor) built.set(key, (floor = new Floor(FLOORS.get(name)!, gate)));
   return floor;
 }

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { Drawn } from "../chain/lobbies";
 
 /** One tile, in pixels of the art. */
 export const TILE = 32;
@@ -16,7 +17,7 @@ const FLOOR_DEPTH = -1;
 const LIGHT_DEPTH = 1_000_000;
 
 /** The drawn map of the town above the dungeon. */
-export const TOWN = "town";
+export const TOWN: Drawn = { name: "town", gate: 0 };
 /** Markers that are drawn. The rest say where things happen. */
 const STANDING = new Set(["prop", "landmark", "sign", "wall_decor", "bounty_board"]);
 const STALL = "landmark:usurer_stall";
@@ -25,8 +26,9 @@ export const MERCHANT_STALL = "prop:stall_merchant";
 /** The last frame of the gate's sheet: open, with its lamps lit. Frame 0 is shut, and it rises in between. */
 export const GATE_LIT = 4;
 /**
- * Every map's gate stands against its north wall. Each dungeon has its own
- * sheet for it and a patch of floor before it, named after its first tileset.
+ * A map's gate stands against a north wall, in one of the places the map
+ * is marked with for it. Each dungeon has its own sheet for it and a patch
+ * of floor before it, named after its first tileset.
  */
 const GATE = {
   frame: 96,
@@ -42,7 +44,7 @@ const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128 };
 
 type Marker = { name: string; type: string; x: number; y: number; width: number; height: number };
 type Layer = { name: string; type: string; data?: number[]; objects?: Marker[] };
-type Drawn = {
+type Tiled = {
   width: number;
   height: number;
   tilesets: { firstgid: number; source: string }[];
@@ -106,15 +108,15 @@ export class Dungeon {
   private gate?: Phaser.GameObjects.Image;
   private readonly flickers: Flicker[] = [];
 
-  /** Loads a map and everything it is drawn with, then builds it. */
-  static async load(scene: Phaser.Scene, name: string): Promise<Dungeon> {
+  /** Loads a map and everything it is drawn with, then builds it with its gate in one of its places. */
+  static async load(scene: Phaser.Scene, { name, gate: stands }: Drawn): Promise<Dungeon> {
     await load(scene, (loader) => {
       if (!scene.cache.json.exists(name)) loader.json(name, `assets/maps/${name}.tmj`);
       if (!scene.cache.json.exists(`${name}.lights`)) {
         loader.json(`${name}.lights`, `assets/maps/${name}_lights.json`);
       }
     });
-    const drawn: Drawn = scene.cache.json.get(name);
+    const drawn: Tiled = scene.cache.json.get(name);
     const sets = drawn.tilesets.map(({ source }) => source.slice(source.lastIndexOf("/") + 1, -4));
     await load(scene, (loader) => {
       for (const set of sets) {
@@ -140,16 +142,21 @@ export class Dungeon {
       }
     });
     const lights = scene.cache.json.get(`${name}.lights`);
-    return new Dungeon(scene, drawn, tilesets, markers, lights, sets[0]);
+    // In the order the program's maps are built with: where it is drawn first.
+    const gates = ["exit_gate", "exit_gate_candidate"].flatMap((type) =>
+      markers.filter((marker) => marker.type === type),
+    );
+    return new Dungeon(scene, drawn, tilesets, markers, lights, sets[0], gates[stands]);
   }
 
   private constructor(
     scene: Phaser.Scene,
-    drawn: Drawn,
+    drawn: Tiled,
     tilesets: Tileset[],
     readonly markers: Marker[],
     lights: Lights,
     place: string,
+    gate?: Marker,
   ) {
     this.width = drawn.width * TILE;
     this.height = drawn.height * TILE;
@@ -200,7 +207,7 @@ export class Dungeon {
         const foot = marker.y + marker.height;
         const prop = scene.add.image(marker.x, foot, pictureOf(marker)).setOrigin(0, 1);
         this.things.push(prop.setDepth(foot));
-      } else if (marker.type === "exit_gate") {
+      } else if (marker === gate) {
         const { offset, apron } = GATE;
         const decal = scene.add.image(
           marker.x + apron.x,

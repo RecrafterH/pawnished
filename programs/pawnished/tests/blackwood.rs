@@ -200,10 +200,10 @@ fn blackwood_has_a_pack_of_its_own_on_a_map_of_its_own() {
     let monsters = w.monsters(run);
     let pack = &monsters.list[..map.slimes()];
     let count = |kind: Kind| pack.iter().filter(|m| m.kind == kind).count();
-    // Seventeen wait on a squad map: a few of each kind, the rest slimes.
+    // Seventeen wait on a squad map: mostly Thornlings, and no slime.
     assert_eq!(
         [Kind::Wisp, Kind::Thornling, Kind::Werewolf, Kind::Slime].map(count),
-        [2, 4, 4, 7]
+        [2, 11, 4, 0]
     );
     assert!(pack.iter().all(|m| map.lairs().contains(&(m.x, m.y))));
 
@@ -279,7 +279,8 @@ fn the_oracle_draws_the_map_and_puts_everyone_on_it() {
         let run = w.play_as_drawn(RoomSize::Solo, &[host.insecure_clone()]);
         let state = w.run(run);
         let map = Map::of(&state);
-        drawn[state.layout as usize] = true;
+        // Each is drawn with its gate in one of two places.
+        drawn[state.layout as usize / 2] = true;
 
         assert_eq!(position(&w, run, &host), map.spawn(0));
         let monsters = w.monsters(run);

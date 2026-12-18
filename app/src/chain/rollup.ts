@@ -21,6 +21,8 @@ import { refusal } from "./errors";
 
 /** A rollup blockhash is good for a minute; ours is never older than this. */
 const BLOCKHASH_MS = 20_000;
+/** A transaction the rollup has not taken in this long counts as not sent. */
+const SEND_MS = 10_000;
 /** How often the slot clock is set against the rollup's. */
 const CLOCK_MS = 2_000;
 /** How long to wait before watching an account again after the connection dropped. */
@@ -103,6 +105,7 @@ export class Rollup {
         method: "sendTransaction",
         params: [wire, { encoding: "base64" }],
       }),
+      signal: AbortSignal.timeout(SEND_MS),
     });
     if (!reply.ok) throw new Error(`The rollup does not answer (${reply.status}).`);
     const { error } = (await reply.json()) as { error?: { message: string } };

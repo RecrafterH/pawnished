@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
-import { DUNGEONS } from "../chain/lobbies";
+import { DUNGEONS, type Drawn } from "../chain/lobbies";
 import { isMaster, type Cast, type Session } from "../chain/session";
 import {
   Direction,
@@ -8,8 +8,8 @@ import {
   Gear,
   Ware,
   Hero,
+  HOOK_REACH,
   Kind,
-  MINTMASTER_REACH,
   Potion,
   THORNLING_REACH,
   SLOTS_PER_SECOND,
@@ -27,8 +27,8 @@ import {
   sleepingMaster,
   type MonsterEvent,
 } from "./actors";
+import { danger, ray } from "./danger";
 import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, TILE } from "./dungeon";
-import { ahead } from "./floor";
 import { Collector, Usurer } from "./usurer";
 import { Walking } from "./walking";
 
@@ -46,7 +46,7 @@ const MUSIC = {
   volume: 0.35,
   fadeMs: 1500,
 };
-const loopOf = (map: string) => MUSIC.loops.find((place) => map.startsWith(place))!;
+const loopOf = (map: Drawn) => MUSIC.loops.find((place) => map.name.startsWith(place))!;
 
 /** A slime waking is heard all run long, so it is quiet, never twice the same, and only from near by. */
 const WAKES = {
@@ -85,6 +85,7 @@ const SOUNDS = [
   "hoarder_wakes",
   "mintmaster_wakes",
   "alpha_howl",
+  "windup_breath",
   "chest_open",
   "hound_growl",
   "ability_garrick",
@@ -113,6 +114,7 @@ const EFFECTS = {
   vial: { file: "fx/oswin_vial_16.png", size: 16, ms: 180 },
   splash: { file: "fx/oswin_splash_32.png", size: 32, ms: 240 },
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
+  fissure: { file: "fx/crack_32.png", size: 32, ms: 400 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
   fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
   fragment_haste: { file: "fx/fragment_haste_burst_64.png", size: 64, ms: 480 },
@@ -165,10 +167,12 @@ const MONSTER_SOUNDS: Partial<Record<MonsterEvent, string>> = {
   stole: "pinchbat_steal",
 };
 /**
- * A Safeback winds up with a sound of its own, as does the Mintmaster, and
- * a blow on its shell rings dull.
+ * A Safeback winds up with a sound of its own, as do a Gold Golem and every
+ * dungeon's master but the Dragon, who draws breath as a Wyrmling does. A
+ * blow on a Safeback's shell rings dull.
  */
 const SLAM_SOUND = "windup_slam";
+const BREATH_SOUND = "windup_breath";
 const SHELL = { sound: "sword_hit", detune: -900 };
 
 /** A chest: shut on its first frame, and its lid comes up over the rest. */
@@ -176,14 +180,35 @@ const CHEST = { key: "chest", file: "fx/chest_32.png", ms: 360, open: 3 };
 /** The bar over a chest that fills while our hero works on its lock. */
 const LOCK = { width: 24, height: 4, above: 8, back: 0x1c1410, fill: 0xe0a83a };
 /**
- * The floor the Mintmaster's hammer is about to throw. The sheet has a
+ * The floor a blow is about to land on: the Mintmaster's hammer, a
+ * Wyrmling's or the Dragon's fire, a Gold Golem's fists. The sheet has a
  * picture for every way a marked tile can have marked neighbours, so the
  * tiles are drawn with one outline around all of them: a column for each,
  * counted up from the neighbour above, to the right, below and to the left.
  */
 const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
-/** A Thornling's thorn in flight: two frames for each way it can fly, in the rows of a figure's sheet. */
-const THORN = { key: "thorn", file: "fx/thorn_12.png", size: 12, columns: 2, msPerTile: 50 };
+/**
+ * What flies down a monster's line when it strikes, as far as the first
+ * hero in the way: a Thornling's thorn and an Armoured Imp's hook. Each has
+ * two frames for every way it can fly, in the rows of a figure's sheet.
+ */
+/** What a key asks the hero to do. */
+type Deed = "strike" | "open" | "ability" | "flask" | "draught";
+/** How long a key pressed while the hero is busy still counts, in milliseconds. */
+const KEPT_MS = 250;
+
+type Missile = { key: string; file: string; size: number; reach: number };
+const MISSILES: Partial<Record<Kind, Missile>> = {
+  [Kind.Thornling]: { key: "thorn", file: "fx/thorn_12.png", size: 12, reach: THORNLING_REACH },
+  [Kind.Armoured]: { key: "hook", file: "fx/hook_16.png", size: 16, reach: HOOK_REACH },
+};
+const MISSILE = { columns: 2, msPerTile: 50 };
+/** What is left for a moment on the floor a blow has landed on. */
+const SCORCH: Partial<Record<Kind, EffectKey>> = {
+  [Kind.Wyrmling]: "fire",
+  [Kind.Dragon]: "fire",
+  [Kind.Golem]: "fissure",
+};
 
 /**
  * A pet at our hero's heels. It never fights and nothing can hurt it. The
@@ -229,10 +254,9 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const { key, file } of [CHEST, MARK, ...Object.values(PETS)]) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
   }
-  loader.spritesheet(THORN.key, `assets/${THORN.file}`, {
-    frameWidth: THORN.size,
-    frameHeight: THORN.size,
-  });
+  for (const { key, file, size } of Object.values(MISSILES)) {
+    loader.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
+  }
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
 }
 
@@ -266,7 +290,7 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
 /** The run as the player sees and hears it. Everything shown comes from the session. */
 export class Play extends Phaser.Scene {
   /** The name of the map that is laid out, or on its way. */
-  private map?: string;
+  private map?: Drawn;
   private dungeon?: Dungeon;
   private hero?: HeroActor;
   private rivals = new Map<number, RivalActor>();
@@ -287,8 +311,8 @@ export class Play extends Phaser.Scene {
   private sleeper?: Phaser.GameObjects.Sprite;
   /** Mags's false purse, for as long as it lies there. */
   private purse?: Phaser.GameObjects.Sprite;
-  /** The marked floor under the Mintmaster's raised hammer. */
-  private marks: Phaser.GameObjects.Image[] = [];
+  /** The marked floor each monster is about to strike, for as long as it has its aim. */
+  private marks: Phaser.GameObjects.Image[][] = [];
   private usurers: Usurer[] = [];
   private merchants: Bystander[] = [];
   private atStall = false;
@@ -316,9 +340,15 @@ export class Play extends Phaser.Scene {
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
   private struck = { x: 0, y: 0 };
+  private queued?: { deed: Deed; until: number };
 
   constructor(private readonly session: Session) {
     super("play");
+  }
+
+  /** Whether our hero stands in the dungeon on screen. */
+  get entered(): boolean {
+    return this.hero !== undefined;
   }
 
   create(): void {
@@ -351,7 +381,7 @@ export class Play extends Phaser.Scene {
       this.enter();
     }
     this.dungeon.update(time);
-    if (session.stage === "playing") this.command();
+    if (session.stage === "playing") this.command(time);
     else this.quiet();
 
     const stepMs = (Number(session.stepSlots()) * 1000) / Number(SLOTS_PER_SECOND);
@@ -369,6 +399,8 @@ export class Play extends Phaser.Scene {
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
       this.hero!.hurt();
+      const { x, y } = session.hero;
+      if (session.floor?.burns(x, y)) this.effect("fire", x, y);
       this.sound.play(health > 0 ? "hero_hit" : "death");
       if (health === 0) this.hero!.fall();
     }
@@ -408,19 +440,28 @@ export class Play extends Phaser.Scene {
       this.aims[index] = isSome(monster.aim) ? monster.aim.value : undefined;
       const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon));
       const event = actor.update(monster, TICK_MS, this.moon);
-      if (monster.kind === Kind.Mintmaster) this.warn(monster);
+      if (this.aims[index] !== wasAimed) this.warn(index, monster);
       if (!event) return;
-      if (event === "strike" && monster.kind === Kind.Thornling && wasAimed !== undefined) {
-        this.thorn(monster, wasAimed);
+      const { kind } = monster;
+      if (event === "strike" && wasAimed !== undefined) {
+        this.fly(monster, wasAimed);
+        const scorch = SCORCH[kind];
+        if (scorch) {
+          for (const tile of danger(session.floor!, monster, wasAimed)) {
+            this.effect(scorch, tile.x, tile.y);
+          }
+        }
       }
-      const heavy = monster.kind === Kind.Safeback || isMaster(monster.kind);
-      const sound = event === "windup" && heavy ? SLAM_SOUND : MONSTER_SOUNDS[event];
+      const breathes = kind === Kind.Wyrmling || kind === Kind.Dragon;
+      const heavy = kind === Kind.Safeback || kind === Kind.Golem || isMaster(kind);
+      const windup = breathes ? BREATH_SOUND : heavy ? SLAM_SOUND : MONSTER_SOUNDS.windup;
+      const sound = event === "windup" ? windup : MONSTER_SOUNDS[event];
       if (sound) this.sound.play(sound);
       if (event === "woke") this.woke(monster);
-      if (event === "strike" && monster.kind === Kind.Mintmaster) {
+      if (event === "strike" && kind === Kind.Mintmaster)
         this.effect("shockwave", monster.x, monster.y);
+      if (event === "strike" && (kind === Kind.Mintmaster || kind === Kind.Dragon))
         this.cameras.main.shake(140, 0.007);
-      }
       if (event === "hit") this.effect("hit", monster.x, monster.y);
       if (event === "death") {
         this.effect("coins", monster.x, monster.y);
@@ -504,8 +545,8 @@ export class Play extends Phaser.Scene {
     if (asleep === !!this.sleeper) return;
     this.sleeper?.destroy();
     const press = session.floor?.press;
-    const alpha = session.run?.dungeon === Place.Blackwood;
-    this.sleeper = asleep && press ? sleepingMaster(this, alpha, press.x, press.y) : undefined;
+    const master = DUNGEONS[session.run?.dungeon ?? Place.OldMint].kind;
+    this.sleeper = asleep && press ? sleepingMaster(this, master, press.x, press.y) : undefined;
   }
 
   /** The moon rises over Blackwood and sets again: heard, and seen as a pale flash. */
@@ -518,57 +559,50 @@ export class Play extends Phaser.Scene {
     this.cameras.main.flash(600, 190, 200, 255);
   }
 
-  /** A Thornling's thorn flies down its line: as far as it reaches, to the first wall or into a hero. */
-  private thorn({ x, y }: Monster, way: Direction): void {
-    const floor = this.session.floor!;
-    let [to, tiles] = [{ x, y }, 0];
-    for (; tiles < THORNLING_REACH; tiles++) {
-      const next = ahead(to.x, to.y, way);
-      if (floor.isWall(next.x, next.y)) break;
-      to = next;
-      if (this.session.party.some((hero) => hero.x === to.x && hero.y === to.y)) {
-        tiles++;
-        break;
-      }
-    }
+  /** A thorn or a hook flies down its monster's line: as far as it reaches, to the first wall or into a hero. */
+  private fly(monster: Monster, way: Direction): void {
+    const missile = MISSILES[monster.kind];
+    if (!missile) return;
+    const { x, y } = monster;
+    const line = ray(this.session.floor!, monster, way, missile.reach);
+    const struck = line.findIndex((tile) =>
+      this.session.party.some((hero) => hero.x === tile.x && hero.y === tile.y),
+    );
+    const tiles = struck < 0 ? line.length : struck + 1;
     if (tiles === 0) return;
+    const to = line[tiles - 1];
     const centre = (tile: number) => tile * TILE + TILE / 2;
-    const frame = ROWS.indexOf(way) * THORN.columns;
-    const thorn = this.add.sprite(centre(x), centre(y), THORN.key, frame);
-    thorn.setDepth((Math.max(y, to.y) + 1) * TILE);
+    const frame = ROWS.indexOf(way) * MISSILE.columns;
+    const flying = this.add.sprite(centre(x), centre(y), missile.key, frame);
+    flying.setDepth((Math.max(y, to.y) + 1) * TILE);
     this.tweens.add({
-      targets: thorn,
+      targets: flying,
       x: centre(to.x),
       y: centre(to.y),
-      duration: tiles * THORN.msPerTile,
-      onComplete: () => thorn.destroy(),
+      duration: tiles * MISSILE.msPerTile,
+      onComplete: () => flying.destroy(),
     });
   }
 
   /**
-   * Marks the floor within the Mintmaster's reach for as long as he has his
-   * hammer raised. Walls are left out: nobody stands there.
+   * Marks the floor a monster's blow will land on for as long as it has its
+   * aim, when the blow covers more than a tile. Called when its aim changes.
    */
-  private warn(mintmaster: Monster): void {
-    const raised = mintmaster.health > 0 && isSome(mintmaster.aim);
-    if (raised === this.marks.length > 0) return;
-    this.unmark();
-    if (!raised) return;
-    const floor = this.session.floor!;
-    const marked = (x: number, y: number) =>
-      Math.abs(x - mintmaster.x) + Math.abs(y - mintmaster.y) <= MINTMASTER_REACH &&
-      !floor.isWall(x, y);
-    for (let y = mintmaster.y - MINTMASTER_REACH; y <= mintmaster.y + MINTMASTER_REACH; y++) {
-      for (let x = mintmaster.x - MINTMASTER_REACH; x <= mintmaster.x + MINTMASTER_REACH; x++) {
-        if (!marked(x, y)) continue;
-        const sides = [marked(x, y - 1), marked(x + 1, y), marked(x, y + 1), marked(x - 1, y)];
-        const column = sides.reduce((sum, side, bit) => sum + (side ? 1 << bit : 0), 0);
-        const at = { x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 };
-        this.marks.push(this.add.image(at.x, at.y, MARK.key, column).setDepth(0));
-      }
-    }
+  private warn(index: number, monster: Monster): void {
+    this.unmark(index);
+    const aim = this.aims[index];
+    if (aim === undefined || monster.health === 0) return;
+    const tiles = danger(this.session.floor!, monster, aim);
+    const marked = (x: number, y: number) => tiles.some((tile) => tile.x === x && tile.y === y);
+    const marks = tiles.map(({ x, y }) => {
+      const sides = [marked(x, y - 1), marked(x + 1, y), marked(x, y + 1), marked(x - 1, y)];
+      const column = sides.reduce((sum, side, bit) => sum + (side ? 1 << bit : 0), 0);
+      return this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, MARK.key, column).setDepth(0);
+    });
+    if (marks.length === 0) return;
+    this.marks[index] = marks;
     this.tweens.add({
-      targets: this.marks,
+      targets: marks,
       alpha: 0.4,
       duration: MARK.pulseMs,
       yoyo: true,
@@ -576,10 +610,13 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  private unmark(): void {
-    this.tweens.killTweensOf(this.marks);
-    this.marks.forEach((mark) => mark.destroy());
-    this.marks = [];
+  /** Takes one monster's marks off the floor, or everyone's. */
+  private unmark(index?: number): void {
+    const gone = index === undefined ? this.marks.flat() : (this.marks[index] ?? []);
+    this.tweens.killTweensOf(gone);
+    gone.forEach((mark) => mark.destroy());
+    if (index === undefined) this.marks = [];
+    else delete this.marks[index];
   }
 
   /**
@@ -608,7 +645,7 @@ export class Play extends Phaser.Scene {
   }
 
   /** Loads and lays out the map of a run; the old one goes. */
-  private build(map: string): void {
+  private build(map: Drawn): void {
     this.map = map;
     this.clear();
     this.dungeon?.destroy();
@@ -825,6 +862,7 @@ export class Play extends Phaser.Scene {
 
   /** Takes the figures of the last run off the map. */
   private clear(): void {
+    this.queued = undefined;
     this.hero?.destroy();
     this.hero = undefined;
     this.rivals.forEach((rival) => rival.destroy());
@@ -858,30 +896,56 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  /** Turns the keys held into steps and swings, and E into opening the chest next to the hero. */
-  private command(): void {
+  /**
+   * Turns the keys held into steps and swings, and E into opening the chest
+   * next to the hero. A key pressed in the middle of a step is kept for a
+   * moment, so that it takes the hero's next free one.
+   */
+  private command(time: number): void {
     const { session } = this;
-    if (this.strike.some((key) => Phaser.Input.Keyboard.JustDown(key))) {
-      const struck = session.swing();
-      if (struck) this.swing(struck);
-    }
-    const chest = Phaser.Input.Keyboard.JustDown(this.open!) && session.openChest();
-    // Its fragments burst out of the chest, as those of a kill do out of the monster.
-    if (chest) this.struck = { x: chest.x, y: chest.y };
-    const cast = Phaser.Input.Keyboard.JustDown(this.ability!) && session.useAbility();
-    if (cast) this.cast(cast);
-    // A flask is thrown the way the hero faces, and burns where it bursts.
-    const burns = Phaser.Input.Keyboard.JustDown(this.flask!) && session.useWare(Ware.Flask);
-    if (burns) {
-      this.hero!.swing();
-      for (const { x, y } of burns) this.effect("fire", x, y);
-      this.sound.play("ability_oswin");
-    }
-    if (Phaser.Input.Keyboard.JustDown(this.draught!) && session.useWare(Ware.Shade)) {
-      this.sound.play("potion_brew");
+    // Every key is asked, so that none of them is found pressed a frame late.
+    const down = (key?: Phaser.Input.Keyboard.Key) => !!key && Phaser.Input.Keyboard.JustDown(key);
+    const keys: [Deed, (Phaser.Input.Keyboard.Key | undefined)[]][] = [
+      ["strike", this.strike],
+      ["open", [this.open]],
+      ["ability", [this.ability]],
+      ["flask", [this.flask]],
+      ["draught", [this.draught]],
+    ];
+    const [pressed] = keys.filter(([, held]) => held.filter(down).length > 0).map(([deed]) => deed);
+    if (pressed) this.queued = { deed: pressed, until: time + KEPT_MS };
+    if (this.queued && time > this.queued.until) this.queued = undefined;
+    if (this.queued && session.canAct()) {
+      this.perform(this.queued.deed);
+      this.queued = undefined;
     }
     const direction = this.walking!.held();
     if (direction !== undefined && session.step(direction)) this.walking!.footstep();
+  }
+
+  /** Does what a key asked for. */
+  private perform(deed: Deed): void {
+    const { session } = this;
+    if (deed === "strike") {
+      const struck = session.swing();
+      if (struck) this.swing(struck);
+    } else if (deed === "open") {
+      const chest = session.openChest();
+      // Its fragments burst out of the chest, as those of a kill do out of the monster.
+      if (chest) this.struck = { x: chest.x, y: chest.y };
+    } else if (deed === "ability") {
+      const cast = session.useAbility();
+      if (cast) this.cast(cast);
+    } else if (deed === "flask") {
+      // A flask is thrown the way the hero faces, and burns where it bursts.
+      const burns = session.useWare(Ware.Flask);
+      if (!burns) return;
+      this.hero!.swing();
+      for (const { x, y } of burns) this.effect("fire", x, y);
+      this.sound.play("ability_oswin");
+    } else if (session.useWare(Ware.Shade)) {
+      this.sound.play("potion_brew");
+    }
   }
 
   /** Shows and sounds a swing of our hero's weapon and where it landed. */

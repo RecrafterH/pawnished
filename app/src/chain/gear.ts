@@ -68,6 +68,12 @@ export const GEAR: Record<
     does: "A trophy. Whoever holds it brought the Alpha down.",
     from: "From the Alpha, in Blackwood.",
   },
+  [Gear.Scale]: {
+    name: "The Dragon's Scale",
+    file: "ticket_scale",
+    does: "A trophy. Whoever holds it brought the Dragon down.",
+    from: "From the Dragon, on his hoard.",
+  },
   [Gear.Ferret]: {
     name: "Ferret",
     file: "ticket_ferret",

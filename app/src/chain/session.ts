@@ -53,6 +53,7 @@ import {
   MERCHANT_FEE_PERCENT,
   PRICE_CEILING_BPS,
   PRICE_FLOOR_BPS,
+  MAX_TICKS_PER_CALL,
   TIDE_TICKS,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
@@ -115,6 +116,7 @@ import type { Heller } from "./heller";
 import {
   asLobby,
   DUNGEONS,
+  type Drawn,
   mapOf,
   masterHealth,
   openLobby,
@@ -142,12 +144,18 @@ export const PURSE = 25n * HELLER;
 const MS_PER_SLOT = 1000 / Number(SLOTS_PER_SECOND);
 /** How long we give the rollup and Solana to show an account. */
 const PATIENCE_MS = 60_000;
+/** How long one question to a chain may go unanswered before it is asked again. */
+const ASK_MS = 15_000;
+/** A rollup takes its time to hand a run back to Solana on a busy day. */
+const HOMECOMING_MS = 180_000;
 /**
  * The crank keeps the monsters moving and asks the oracle for the tide. A
  * page steps in only for a tick that is still missing this long after it
  * fell due, and for a mark nobody has asked for this many ticks into a wave.
  */
 const LATE_TICK_SLOTS = 30;
+/** How many tick transactions go out at once when a run has fallen behind. */
+const CATCH_UP_CALLS = 8;
 const LATE_ASK_TICKS = 4;
 /** A room that nobody else came to in this long is given up, and nobody is sent to one that old. */
 const LOBBY_PATIENCE_SECONDS = 300;
@@ -175,7 +183,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * loans to the next, as the program has them.
  */
 /** Whether a monster is the one that wakes once in a run of its dungeon. */
-export const isMaster = (kind: Kind) => kind === Kind.Mintmaster || kind === Kind.Alpha;
+const MASTERS = new Set(Object.values(DUNGEONS).map((dungeon) => dungeon.kind));
+export const isMaster = (kind: Kind) => MASTERS.has(kind);
 
 function gateSlots(room: RoomSize): number {
   const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
@@ -247,7 +256,7 @@ export class Session {
   /** Everyone in the run, ourselves included, in seat order. */
   party: PlayerState[] = [];
   /** The map the run is played on, by name, and its floor. Known once the run has begun. */
-  map?: string;
+  map?: Drawn;
   floor?: Floor;
   hero = { x: 0, y: 0 };
   facing = Direction.Down;
@@ -317,7 +326,7 @@ export class Session {
     private readonly sponsor: Sponsor,
     private readonly heller: Heller,
     private readonly memory: Memory,
-    private readonly floorOf: (map: string) => Floor,
+    private readonly floorOf: (map: Drawn) => Floor,
   ) {
     this.owner = key.address;
   }
@@ -728,7 +737,8 @@ export class Session {
 
   /** Whether a run is on screen: one being played, or one just ended and on its way home. */
   inRun(): boolean {
-    return this.stage === "playing" || this.stage === "leaving";
+    // A run that was over when we found it is wrapped up from the square.
+    return this.map !== undefined && (this.stage === "playing" || this.stage === "leaving");
   }
 
   /** Our health left, in tenths of a heart. */
@@ -1484,7 +1494,8 @@ export class Session {
     return struck;
   }
 
-  private canAct(): boolean {
+  /** Whether the hero is free to step, strike or cast right now. */
+  canAct(): boolean {
     const inside = this.stage === "playing" && !!this.player && this.isInside(this.player);
     return inside && performance.now() >= this.readyAt;
   }
@@ -1570,6 +1581,7 @@ export class Session {
   private async play(run: Address): Promise<void> {
     await this.locate(run);
     this.run = this.monsters = this.player = undefined;
+    this.map = this.floor = undefined;
     this.party = [];
     this.broughtHome = this.paid = this.cut = this.ticket = undefined;
     this.signing = false;
@@ -1590,7 +1602,8 @@ export class Session {
       seated(left).map(async (wallet) => (await findPlayerPda({ run, wallet }))[0]),
     );
     this.rollup = await Rollup.open(ROLLUPS[left.region], this.key);
-    if (atHome) return this.wrapUp();
+    const found = "Fetching the run you were in…";
+    if (atHome) return this.wrapUp(found);
 
     this.note = "Walking down…";
     const rollup = this.rollup;
@@ -1603,7 +1616,7 @@ export class Session {
     // A room that was called off has ended without ever beginning, whoever called it.
     const calledOff = "The room never got down. The purses go back…";
     if (arrived.phase === Phase.Ended)
-      return this.wrapUp(arrived.endsAtSlot === 0n ? calledOff : undefined);
+      return this.wrapUp(arrived.endsAtSlot === 0n ? calledOff : found);
     // The oracle draws the map as the run begins: nobody knows it sooner.
     const begun = arrived.phase === Phase.Starting ? await this.begin() : arrived;
     if (!begun || begun.phase === Phase.Ended) return this.wrapUp(calledOff);
@@ -1752,6 +1765,27 @@ export class Session {
     return getAskTideInstruction({ payer: this.key, run, monsters });
   }
 
+  /**
+   * Plays the ticks a run still owes, several transactions at a time. A run
+   * falls far behind when nobody kept it going: a browser slows a page it
+   * has hidden to a crawl.
+   */
+  private async catchUp(): Promise<void> {
+    const { run, monsters } = this.at!;
+    const rollup = this.rollup!;
+    for (let before = -1; ;) {
+      const [played, ledger] = await Promise.all([rollup.fetch(run), rollup.fetch(monsters)]);
+      if (!played.exists || !ledger.exists) return;
+      const { ticks } = decodeMonsters(ledger).data;
+      const due = this.tickAt(decodeRun(played).data, rollup.slot());
+      // Our clock can be a tick ahead of the rollup's: then there is nothing left to play.
+      if (ticks >= due || ticks === before) return;
+      before = ticks;
+      const calls = Math.min(Math.ceil((due - ticks) / MAX_TICKS_PER_CALL), CATCH_UP_CALLS);
+      await Promise.allSettled(Array.from({ length: calls }, () => rollup.send(this.tick())));
+    }
+  }
+
   /** Ends the run on the rollup, waits for it on Solana and closes it there. */
   private async wrapUp(note?: string): Promise<void> {
     this.stage = "leaving";
@@ -1777,10 +1811,13 @@ export class Session {
       try {
         await rollup.send(settleRun);
       } catch (error) {
-        const code = error instanceof Refused ? error.code : undefined;
-        if (code === PAWNISHED_ERROR__TICKS_BEHIND) await rollup.send(this.tick()).catch(() => {});
-        // Anything but "not yet" means it has ended already and is on its way.
-        return code !== PAWNISHED_ERROR__TICKS_BEHIND && code !== PAWNISHED_ERROR__NOT_OVER;
+        // What never reached the program is sent again.
+        if (!(error instanceof Refused)) return false;
+        if (error.code === PAWNISHED_ERROR__TICKS_BEHIND) await this.catchUp();
+        // Any no but "not yet" means it has ended already and is on its way.
+        return (
+          error.code !== PAWNISHED_ERROR__TICKS_BEHIND && error.code !== PAWNISHED_ERROR__NOT_OVER
+        );
       }
       return true;
     });
@@ -1790,7 +1827,8 @@ export class Session {
     await this.bringHome(player, () =>
       rollup.send(settlePlayer).then(
         () => true,
-        () => true,
+        // A no means the player is on the way home already.
+        (error) => error instanceof Refused,
       ),
     );
 
@@ -1854,7 +1892,7 @@ export class Session {
       if (await this.isHome(address)) return true;
       settled ||= await settle();
       return false;
-    });
+    }, HOMECOMING_MS);
   }
 
   /** Whether an account is back on Solana in our program's hands, or gone. */
@@ -1899,10 +1937,14 @@ export class Session {
   }
 
   /** Asks until there is an answer. Chains take a moment to show things. */
-  private async eventually<T>(ask: () => Promise<T | undefined | false>): Promise<T> {
-    const deadline = performance.now() + PATIENCE_MS;
+  private async eventually<T>(
+    ask: () => Promise<T | undefined | false>,
+    patience = PATIENCE_MS,
+  ): Promise<T> {
+    const deadline = performance.now() + patience;
     for (;;) {
-      const answer = await ask();
+      // A request that gets no reply must not hold everything up: it is asked again.
+      const answer = await Promise.race([ask(), sleep(ASK_MS).then(() => undefined)]);
       if (answer !== undefined && answer !== false) return answer;
       if (performance.now() > deadline) throw new Error("The chain did not answer in time.");
       await sleep(300);

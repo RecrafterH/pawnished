@@ -1245,9 +1245,13 @@ pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
     (w, host, run)
 }
 
-/// The floor in front of the gate.
+/// The floor in front of the gate on the map the tests are played on.
 pub fn gate(room: RoomSize) -> (u8, u8) {
-    let map = first_map(room);
+    gate_of(first_map(room))
+}
+
+/// The floor in front of a map's gate.
+pub fn gate_of(map: &Map) -> (u8, u8) {
     (0..=u8::MAX)
         .flat_map(|y| (0..=u8::MAX).map(move |x| (x, y)))
         .find(|&(x, y)| map.at_gate(x, y))
