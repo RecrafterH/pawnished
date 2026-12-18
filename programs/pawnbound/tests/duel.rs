@@ -3,8 +3,8 @@ mod common;
 use {
     common::*,
     pawnbound::{
-        KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES, PLAYER_HIT,
-        SLIME_SIGHT, TOLL_BURN_PERCENT,
+        CUT_PERCENT, KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES,
+        PLAYER_HIT, SLIME_SIGHT, TOLL_BURN_PERCENT,
     },
 };
 
@@ -82,7 +82,11 @@ fn whoever_strikes_a_hero_down_takes_most_of_what_they_lose() {
     let supply = w.supply();
     w.bring_home(run, &[a.pubkey(), b.pubkey()]);
     assert_eq!(w.pocket(&b.pubkey()), POCKET - PURSE + KEPT);
-    assert_eq!(w.pocket(&a.pubkey()), POCKET + spoils - toll);
+    // The Usurer takes his cut of what the winner made, toward their contract.
+    let cut = (spoils - toll) * CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&a.pubkey()), POCKET + spoils - toll - cut);
+    let contract: Contract = w.read(Base, &contract_address(&a.pubkey(), Hero::Garrick));
+    assert_eq!(contract.repaid, cut);
     let burned = lost * KILL_BURN_PERCENT / 100 + toll * TOLL_BURN_PERCENT / 100;
     assert_eq!(w.supply(), supply - burned);
     assert_eq!(w.heller(&escrow_address(&run)), 0);

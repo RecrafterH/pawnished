@@ -33,6 +33,11 @@ export type Debtor = {
   weapon: string;
   /** What C does, and the seconds it rests after. */
   ability: { name: string; does: string; seconds: bigint };
+  /**
+   * What they left with the Usurer, its picture among the heirlooms, and
+   * the line their story ends on once they are redeemed and have it back.
+   */
+  heirloom: { name: string; file: string; back: string };
   says: string;
   reach: Reach;
   /** How long a swing takes, in percent of a sword's. */
@@ -52,6 +57,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 100n,
     health: PLAYER_HEALTH + HEART,
+    heirloom: {
+      name: "His sword",
+      file: "pawned_sword",
+      back: "The sword hangs at his side again.",
+    },
     ability: {
       name: "Shield bash",
       does: "throws back the monster in front and stops every blow for half a second.",
@@ -68,6 +78,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 80n,
     health: PLAYER_HEALTH - HEART,
+    heirloom: {
+      name: "Her guild token",
+      file: "guild_token",
+      back: "The guild has no claim on her now.",
+    },
     ability: {
       name: "Dash",
       does: "two tiles at once, and no monster catches her on the way.",
@@ -84,6 +99,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "thrown",
     swingPercent: 180n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "His first flask",
+      file: "first_flask",
+      back: "The flask is his again. It still holds no gold.",
+    },
     ability: {
       name: "Frost bomb",
       does: "bursts around the first monster in its way and slows what lives through it.",
@@ -100,6 +120,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "sweep",
     swingPercent: 160n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "The deed to the vaults",
+      file: "vault_deed",
+      back: "The vaults he dug are his by deed.",
+    },
     ability: {
       name: "Ground crack",
       does: "splits the floor under everything in the three tiles ahead.",
@@ -116,6 +141,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "line",
     swingPercent: 130n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "A seed from the last tree",
+      file: "seed_of_the_last_tree",
+      back: "The seed is hers to plant.",
+    },
     ability: {
       name: "Vine snare",
       does: "holds the first monster in her line still for a moment.",
@@ -133,6 +163,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 100n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "The unsigned contract",
+      file: "unsigned_contract",
+      back: "The contract stays unsigned. She works for herself.",
+    },
     ability: {
       name: "Shadow step",
       does: "puts her behind the nearest monster with a blade in its back.",
@@ -149,6 +184,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "line",
     swingPercent: 100n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "His pipes",
+      file: "his_pipes",
+      back: "Every tune he plays is his own again.",
+    },
     ability: {
       name: "Panic pipes",
       does: "send every monster near him running.",
@@ -165,6 +205,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 130n,
     health: PLAYER_HEALTH,
+    heirloom: {
+      name: "Her coin die",
+      file: "coin_die",
+      back: "The die is hers. She swears she will strike true ones.",
+    },
     ability: {
       name: "False purse",
       does: "thrown ahead, it draws the monsters near it away from her.",

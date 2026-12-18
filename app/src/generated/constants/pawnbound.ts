@@ -34,7 +34,13 @@ export const COLLECTION_FEE_PERCENT: bigint = 2n;
 
 export const COLLECTION_TICKS: number = 60;
 
+export const CONTRACT_SEED: ReadonlyUint8Array = new Uint8Array([
+  99, 111, 110, 116, 114, 97, 99, 116,
+]);
+
 export const CRACK_REACH: number = 3;
+
+export const CUT_PERCENT: bigint = 10n;
 
 export const DASH_TILES: number = 2;
 
@@ -81,6 +87,9 @@ export const HEAVY_BLOW: number = 2;
 export const H_E_L_L_E_R: bigint = 1000000n;
 
 export const HELLER_DECIMALS: number = 6;
+
+export const HERO_DEBTS: string =
+  "[160000000, 100000000, 150000000, 140000000, 130000000, 110000000, 120000000, 100000000]";
 
 export const HOARDER_DISTANCE: number = 8;
 
@@ -148,7 +157,7 @@ export const MINTMASTER_WARNING_TICKS: number = 20;
 
 export const MINTMASTER_WINDUP_TICKS: number = 3;
 
-export const MINTMASTER_WITHIN_PERCENT: number = 25;
+export const MINTMASTER_WITHIN_PERCENT: number = 10;
 
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,
@@ -255,6 +264,8 @@ export const THROW_HOLD_TICKS: number = 4;
 export const THROW_NEAR: number = 2;
 
 export const THROW_PERCENT: bigint = 5n;
+
+export const TICKET_NAME: string = "The Mintmaster's Hammer";
 
 export const TICK_SLOTS: bigint = 25n;
 

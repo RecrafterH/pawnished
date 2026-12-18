@@ -79,6 +79,7 @@ export type CreateRunInstruction<
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
+  TAccountContract extends string | AccountMeta<string> = string,
   TAccountBank extends string | AccountMeta<string> = string,
   TAccountMint extends string | AccountMeta<string> = string,
   TAccountEscrow extends string | AccountMeta<string> = string,
@@ -100,6 +101,7 @@ export type CreateRunInstruction<
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
       TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
+      TAccountContract extends string ? WritableAccount<TAccountContract> : TAccountContract,
       TAccountBank extends string ? ReadonlyAccount<TAccountBank> : TAccountBank,
       TAccountMint extends string ? ReadonlyAccount<TAccountMint> : TAccountMint,
       TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
@@ -175,6 +177,7 @@ export type CreateRunAsyncInput<
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountContract extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
@@ -188,6 +191,8 @@ export type CreateRunAsyncInput<
   run?: TAccountRun;
   monsters?: TAccountMonsters;
   player?: TAccountPlayer;
+  /** Opened the first time a wallet goes down with this debtor. */
+  contract: TAccountContract;
   bank?: TAccountBank;
   mint: TAccountMint;
   escrow?: TAccountEscrow;
@@ -208,6 +213,7 @@ export async function getCreateRunInstructionAsync<
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
+  TAccountContract extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
@@ -222,6 +228,7 @@ export async function getCreateRunInstructionAsync<
     TAccountRun,
     TAccountMonsters,
     TAccountPlayer,
+    TAccountContract,
     TAccountBank,
     TAccountMint,
     TAccountEscrow,
@@ -241,6 +248,10 @@ export async function getCreateRunInstructionAsync<
       InstructionAccountInputAddress<TAccountMonsters>
     >,
     ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountContract,
+      InstructionAccountInputAddress<TAccountContract>
+    >,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
@@ -273,6 +284,7 @@ export async function getCreateRunInstructionAsync<
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
+    contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
@@ -338,6 +350,7 @@ export async function getCreateRunInstructionAsync<
       getAccountMeta("run", accounts.run),
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
+      getAccountMeta("contract", accounts.contract),
       getAccountMeta("bank", accounts.bank),
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("escrow", accounts.escrow),
@@ -357,6 +370,10 @@ export async function getCreateRunInstructionAsync<
       InstructionAccountInputAddress<TAccountMonsters>
     >,
     ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountContract,
+      InstructionAccountInputAddress<TAccountContract>
+    >,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
@@ -381,6 +398,7 @@ export type CreateRunInput<
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountContract extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
@@ -394,6 +412,8 @@ export type CreateRunInput<
   run: TAccountRun;
   monsters: TAccountMonsters;
   player: TAccountPlayer;
+  /** Opened the first time a wallet goes down with this debtor. */
+  contract: TAccountContract;
   bank: TAccountBank;
   mint: TAccountMint;
   escrow: TAccountEscrow;
@@ -414,6 +434,7 @@ export function getCreateRunInstruction<
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
+  TAccountContract extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
@@ -428,6 +449,7 @@ export function getCreateRunInstruction<
     TAccountRun,
     TAccountMonsters,
     TAccountPlayer,
+    TAccountContract,
     TAccountBank,
     TAccountMint,
     TAccountEscrow,
@@ -446,6 +468,10 @@ export function getCreateRunInstruction<
     InstructionAccountInputAddress<TAccountMonsters>
   >,
   ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+  ResolvedInstructionAccountMeta<
+    TAccountContract,
+    InstructionAccountInputAddress<TAccountContract>
+  >,
   ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
   ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
   ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
@@ -477,6 +503,7 @@ export function getCreateRunInstruction<
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
+    contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
@@ -509,6 +536,7 @@ export function getCreateRunInstruction<
       getAccountMeta("run", accounts.run),
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
+      getAccountMeta("contract", accounts.contract),
       getAccountMeta("bank", accounts.bank),
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("escrow", accounts.escrow),
@@ -528,6 +556,10 @@ export function getCreateRunInstruction<
       InstructionAccountInputAddress<TAccountMonsters>
     >,
     ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountContract,
+      InstructionAccountInputAddress<TAccountContract>
+    >,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
@@ -558,12 +590,14 @@ export type ParsedCreateRunInstruction<
     run: TAccountMetas[2];
     monsters: TAccountMetas[3];
     player: TAccountMetas[4];
-    bank: TAccountMetas[5];
-    mint: TAccountMetas[6];
-    escrow: TAccountMetas[7];
-    walletHeller: TAccountMetas[8];
-    tokenProgram: TAccountMetas[9];
-    systemProgram: TAccountMetas[10];
+    /** Opened the first time a wallet goes down with this debtor. */
+    contract: TAccountMetas[5];
+    bank: TAccountMetas[6];
+    mint: TAccountMetas[7];
+    escrow: TAccountMetas[8];
+    walletHeller: TAccountMetas[9];
+    tokenProgram: TAccountMetas[10];
+    systemProgram: TAccountMetas[11];
   };
   data: CreateRunInstructionData;
 };
@@ -576,10 +610,10 @@ export function parseCreateRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedCreateRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 11) {
+  if (instruction.accounts.length < 12) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 11,
+      expectedAccountMetas: 12,
     });
   }
   let accountIndex = 0;
@@ -596,6 +630,7 @@ export function parseCreateRunInstruction<
       run: getNextAccount(),
       monsters: getNextAccount(),
       player: getNextAccount(),
+      contract: getNextAccount(),
       bank: getNextAccount(),
       mint: getNextAccount(),
       escrow: getNextAccount(),

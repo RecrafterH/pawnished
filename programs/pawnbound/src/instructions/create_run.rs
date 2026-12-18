@@ -6,7 +6,7 @@ use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*
 /// Opens a lobby and seats its creator as host. Their purse goes into the
 /// run's escrow, which the run itself signs for.
 #[derive(Accounts)]
-#[instruction(run_id: u64)]
+#[instruction(run_id: u64, room: RoomSize, region: Region, purse: u64, hero: Hero)]
 pub struct CreateRun<'info> {
     /// Pays rent and fees. Can be the team's fee payer, so a player needs no SOL.
     #[account(mut)]
@@ -37,6 +37,15 @@ pub struct CreateRun<'info> {
         bump
     )]
     pub player: Account<'info, PlayerState>,
+    /// Opened the first time a wallet goes down with this debtor.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Contract::INIT_SPACE,
+        seeds = [CONTRACT_SEED, wallet.key().as_ref(), &[hero as u8]],
+        bump
+    )]
+    pub contract: Account<'info, Contract>,
     #[account(seeds = [BANK_SEED], bump = bank.bump, has_one = mint)]
     pub bank: Account<'info, Bank>,
     pub mint: Account<'info, Mint>,
@@ -102,6 +111,10 @@ pub fn handle_create_run(
         ctx.bumps.player,
     );
     ctx.accounts.player.set_inner(player);
+    let contract = &mut ctx.accounts.contract;
+    contract.wallet = wallet;
+    contract.hero = hero;
+    contract.bump = ctx.bumps.contract;
 
     heller::send(
         &ctx.accounts.token_program,

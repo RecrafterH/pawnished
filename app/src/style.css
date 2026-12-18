@@ -499,6 +499,75 @@ svg {
   font-size: 16px;
 }
 
+/* What the debtor left with the Usurer, and how much of the debt is paid off. */
+#debtor-contract {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#debtor-contract > div {
+  flex-grow: 1;
+}
+
+#debtor-heirloom {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  filter: grayscale(1) brightness(0.6);
+}
+
+#debtor-contract.redeemed #debtor-heirloom {
+  filter: none;
+}
+
+#debtor-contract.redeemed .bar {
+  display: none;
+}
+
+#debtor-contract.redeemed #debtor-owes {
+  color: var(--violet);
+}
+
+#debtor-contract .bar {
+  margin-top: 4px;
+  height: 6px;
+}
+
+#debtor-repaid {
+  background: var(--violet);
+}
+
+/* The pawn ticket a run left in the wallet, shown with its verdict. */
+#ticket {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+#ticket[hidden] {
+  display: none;
+}
+
+#ticket img {
+  width: 104px;
+  image-rendering: pixelated;
+}
+
+#ticket p {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+#ticket #ticket-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+#ticket a {
+  color: var(--amber);
+}
+
 #debtor #debtor-says {
   color: var(--amber);
   font-style: italic;
@@ -508,6 +577,7 @@ svg {
 @media (max-width: 900px) {
   .wordmark,
   #debtor-debt,
+  #debtor-contract,
   #debtor-weapon,
   #debtor-says {
     display: none;

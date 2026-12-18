@@ -37,11 +37,14 @@ import {
 } from "@solana/program-client-core";
 import {
   getBankCodec,
+  getContractCodec,
   getMonstersCodec,
   getPlayerStateCodec,
   getRunCodec,
   type Bank,
   type BankArgs,
+  type Contract,
+  type ContractArgs,
   type Monsters,
   type MonstersArgs,
   type PlayerState,
@@ -63,11 +66,13 @@ import {
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
   getLootChestInstruction,
+  getMintTicketInstructionAsync,
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getOpenChestInstruction,
   getProcessUndelegationInstructionAsync,
   getReadyRunInstruction,
+  getRepayInstructionAsync,
   getSellDustInstruction,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
@@ -89,11 +94,13 @@ import {
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
   parseLootChestInstruction,
+  parseMintTicketInstruction,
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseOpenChestInstruction,
   parseProcessUndelegationInstruction,
   parseReadyRunInstruction,
+  parseRepayInstruction,
   parseSellDustInstruction,
   parseSettlePlayerInstruction,
   parseSettleRunInstruction,
@@ -115,6 +122,7 @@ import {
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
   type LootChestInput,
+  type MintTicketAsyncInput,
   type MovePlayerInput,
   type OpenBankAsyncInput,
   type OpenChestInput,
@@ -131,11 +139,13 @@ import {
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
   type ParsedLootChestInstruction,
+  type ParsedMintTicketInstruction,
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedOpenChestInstruction,
   type ParsedProcessUndelegationInstruction,
   type ParsedReadyRunInstruction,
+  type ParsedRepayInstruction,
   type ParsedSellDustInstruction,
   type ParsedSettlePlayerInstruction,
   type ParsedSettleRunInstruction,
@@ -146,6 +156,7 @@ import {
   type ParsedUseAbilityInstruction,
   type ProcessUndelegationAsyncInput,
   type ReadyRunInput,
+  type RepayAsyncInput,
   type SellDustInput,
   type SettlePlayerInput,
   type SettleRunInput,
@@ -179,6 +190,7 @@ export const PAWNBOUND_PROGRAM_ADDRESS =
 
 export enum PawnboundAccount {
   Bank,
+  Contract,
   Monsters,
   PlayerState,
   Run,
@@ -198,6 +210,17 @@ export function identifyPawnboundAccount(
     )
   ) {
     return PawnboundAccount.Bank;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([172, 138, 115, 242, 121, 67, 183, 26]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundAccount.Contract;
   }
   if (
     containsBytes(
@@ -252,11 +275,13 @@ export enum PawnboundInstruction {
   LeaveLobby,
   LeaveRun,
   LootChest,
+  MintTicket,
   MovePlayer,
   OpenBank,
   OpenChest,
   ProcessUndelegation,
   ReadyRun,
+  Repay,
   SellDust,
   SettlePlayer,
   SettleRun,
@@ -418,6 +443,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([159, 167, 223, 60, 138, 6, 23, 29]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.MintTicket;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([17, 58, 68, 221, 186, 117, 140, 231]),
       ),
       0,
@@ -468,6 +504,17 @@ export function identifyPawnboundInstruction(
     )
   ) {
     return PawnboundInstruction.ReadyRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([234, 103, 67, 82, 208, 234, 219, 166]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.Repay;
   }
   if (
     containsBytes(
@@ -579,6 +626,7 @@ export type ParsedPawnboundInstruction<
   | ({ instructionType: PawnboundInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.LootChest } & ParsedLootChestInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.MintTicket } & ParsedMintTicketInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenChest } & ParsedOpenChestInstruction<TProgram>)
@@ -586,6 +634,7 @@ export type ParsedPawnboundInstruction<
       instructionType: PawnboundInstruction.ProcessUndelegation;
     } & ParsedProcessUndelegationInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ReadyRun } & ParsedReadyRunInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.Repay } & ParsedRepayInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.SellDust } & ParsedSellDustInstruction<TProgram>)
   | ({
       instructionType: PawnboundInstruction.SettlePlayer;
@@ -693,6 +742,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseLootChestInstruction(instruction),
       };
     }
+    case PawnboundInstruction.MintTicket: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.MintTicket,
+        ...parseMintTicketInstruction(instruction),
+      };
+    }
     case PawnboundInstruction.MovePlayer: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -727,6 +783,10 @@ export function parsePawnboundInstruction<TProgram extends string>(
         instructionType: PawnboundInstruction.ReadyRun,
         ...parseReadyRunInstruction(instruction),
       };
+    }
+    case PawnboundInstruction.Repay: {
+      assertIsInstructionWithAccounts(instruction);
+      return { instructionType: PawnboundInstruction.Repay, ...parseRepayInstruction(instruction) };
     }
     case PawnboundInstruction.SellDust: {
       assertIsInstructionWithAccounts(instruction);
@@ -803,6 +863,7 @@ export type PawnboundPlugin = {
 
 export type PawnboundPluginAccounts = {
   bank: ReturnType<typeof getBankCodec> & SelfFetchFunctions<BankArgs, Bank>;
+  contract: ReturnType<typeof getContractCodec> & SelfFetchFunctions<ContractArgs, Contract>;
   monsters: ReturnType<typeof getMonstersCodec> & SelfFetchFunctions<MonstersArgs, Monsters>;
   playerState: ReturnType<typeof getPlayerStateCodec> &
     SelfFetchFunctions<PlayerStateArgs, PlayerState>;
@@ -862,6 +923,10 @@ export type PawnboundPluginInstructions = {
     input: LootChestInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getLootChestInstruction> & SelfPlanAndSendFunctions;
+  mintTicket: (
+    input: MakeOptional<MintTicketAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getMintTicketInstructionAsync> & SelfPlanAndSendFunctions;
   movePlayer: (
     input: MovePlayerInput,
     config?: { programAddress?: Address | HasAddress },
@@ -882,6 +947,10 @@ export type PawnboundPluginInstructions = {
     input: MakeOptional<ReadyRunInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getReadyRunInstruction> & SelfPlanAndSendFunctions;
+  repay: (
+    input: RepayAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getRepayInstructionAsync> & SelfPlanAndSendFunctions;
   sellDust: (
     input: SellDustInput,
     config?: { programAddress?: Address | HasAddress },
@@ -950,6 +1019,7 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
       pawnbound: <PawnboundPlugin>{
         accounts: {
           bank: addSelfFetchFunctions(client, getBankCodec()),
+          contract: addSelfFetchFunctions(client, getContractCodec()),
           monsters: addSelfFetchFunctions(client, getMonstersCodec()),
           playerState: addSelfFetchFunctions(client, getPlayerStateCodec()),
           run: addSelfFetchFunctions(client, getRunCodec()),
@@ -1051,6 +1121,14 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          mintTicket: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getMintTicketInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           movePlayer: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1087,6 +1165,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
+            ),
+          repay: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getRepayInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
             ),
           sellDust: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(

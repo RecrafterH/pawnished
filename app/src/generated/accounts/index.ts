@@ -7,6 +7,7 @@
  */
 
 export * from "./bank";
+export * from "./contract";
 export * from "./monsters";
 export * from "./playerState";
 export * from "./run";

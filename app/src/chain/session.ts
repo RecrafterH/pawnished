@@ -57,6 +57,7 @@ import {
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
   getReadyRunInstruction,
+  getRepayInstructionAsync,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -93,6 +94,7 @@ import {
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
 import { DEBTORS, reached, swingSlots } from "../heroes";
+import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
@@ -185,6 +187,8 @@ export type WayOut = {
   debt: bigint;
   /** What the hero takes home. Below zero, it is what they are short. */
   home: bigint;
+  /** The Usurer's cut of it, toward the debtor's contract. */
+  cut: bigint;
 };
 
 type Tile = { x: number; y: number };
@@ -226,6 +230,12 @@ export class Session {
   broughtHome?: bigint;
   /** What the gate and the Usurer took from a hero who walked out. */
   paid?: { toll: bigint; loan: bigint };
+  /** How the wallet's debtors stand with the Usurer, in the order of `Hero`. */
+  standings?: Standing[];
+  /** His cut of the last run, which went toward the debtor's contract. */
+  cut?: bigint;
+  /** The pawn ticket the last run left in the wallet, by its mint. */
+  ticket?: Address;
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
@@ -238,6 +248,8 @@ export class Session {
   private readyAt = 0;
   private underway = 0;
   private astray = false;
+  /** Whether a payment at the Usurer's stall is on its way. */
+  private repaying = false;
   /** The chest the hero has set to work on, with the moment and their health then. */
   private picking?: { chest: Chest; since: number; health: number };
   /** Until when a use of the ability is taken as sent, before the chain says so itself. */
@@ -287,7 +299,7 @@ export class Session {
     if (!this.canChangeWallet()) return;
     this.own = wallet;
     this.owner = (wallet ?? this.key).address;
-    this.pocket = undefined;
+    this.pocket = this.standings = undefined;
     await this.count().catch(() => {});
   }
 
@@ -346,6 +358,7 @@ export class Session {
     const runId = BigInt(Date.now());
     const [run] = await findRunPda({ wallet: this.owner, runId });
     const walletHeller = await this.heller.accountOf(this.owner);
+    const contract = await contractOf(this.owner, this.chosen);
 
     if (alone) this.note = "Opening the Old Mint…";
     // Remembered first: the page may be closed while the transaction is on its way.
@@ -363,6 +376,7 @@ export class Session {
         session: this.key.address,
         mint: this.heller.mint,
         walletHeller,
+        contract,
       });
     // A wallet is shown a transaction of its own: small, and nothing in it
     // but its purse. A guest going down alone does it all in one.
@@ -382,6 +396,7 @@ export class Session {
     this.note = "Taking a seat…";
     this.memory.set({ run, owner: this.owner });
     const walletHeller = await this.heller.accountOf(this.owner);
+    const contract = await contractOf(this.owner, this.chosen);
     try {
       await this.pay(async ({ payer, wallet }) => [
         await getJoinRunInstructionAsync({
@@ -389,6 +404,7 @@ export class Session {
           wallet,
           run,
           walletHeller,
+          contract,
           hero: this.chosen,
           purse: PURSE,
           session: this.key.address,
@@ -531,14 +547,67 @@ export class Session {
     await this.attempt(async () => {
       await this.count();
       if (await this.pickUp()) return;
+      await this.collectTickets();
       this.stage = "idle";
       if (invited) await this.join(invited);
     });
   }
 
-  /** Looks into the wallet. */
+  /** Looks into the wallet, and into the Usurer's book on its debtors. */
   private async count(): Promise<bigint> {
-    return (this.pocket = await this.heller.held(this.owner));
+    const [held, book] = await Promise.all([
+      this.heller.held(this.owner),
+      standings(this.solana, this.owner),
+    ]);
+    this.standings = book;
+    return (this.pocket = held);
+  }
+
+  /**
+   * Has the pawn tickets written out that wait on the wallet's contracts.
+   * A payout never waits for one, so one that could not be written stays
+   * there, and is tried again the next time the wallet is looked into.
+   */
+  private async collectTickets(): Promise<void> {
+    for (const [hero, standing] of (this.standings ?? []).entries()) {
+      if (!standing.ticketDue) continue;
+      let mint: Address | undefined;
+      await this.pay(async ({ payer }) => {
+        const ticket = await writeTicket(payer, this.owner, hero);
+        mint = ticket.mint;
+        return [ticket.instruction];
+      }).then(
+        () => {
+          this.ticket = mint;
+          standing.ticketDue = false;
+        },
+        (error) => console.warn(error),
+      );
+    }
+  }
+
+  /**
+   * Pays down the chosen debtor's contract at the Usurer's stall, out of the
+   * wallet. He takes no more than they owe.
+   */
+  async repay(amount: bigint): Promise<void> {
+    if (!this.canChoose() || this.repaying) return;
+    this.repaying = true;
+    try {
+      const [contract, walletHeller] = await Promise.all([
+        contractOf(this.owner, this.chosen),
+        this.heller.accountOf(this.owner),
+      ]);
+      await this.pay(async ({ wallet }) => [
+        await getRepayInstructionAsync({ wallet, contract, walletHeller, amount }),
+      ]);
+      await this.count();
+    } catch (error) {
+      console.error(error);
+      this.note = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.repaying = false;
+    }
   }
 
   /** Goes back into the remembered run. False if there is none, or it never came to be. */
@@ -823,7 +892,9 @@ export class Session {
     if (this.gateOpensIn() > 0 || player.leftAtSlot > 0n) return undefined;
     const [toll, debt] = [this.toll(), this.debt()];
     const dust = (((player.dust * this.price()) / 10_000n) * GATE_SALE_PERCENT) / 100n;
-    return { dust, toll, debt, home: this.carried() + dust - debt - toll };
+    const home = this.carried() + dust - debt - toll;
+    const standing = this.standings?.[player.hero];
+    return { dust, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
   }
 
   /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
@@ -1290,7 +1361,7 @@ export class Session {
     await this.locate(run);
     this.run = this.monsters = this.player = undefined;
     this.party = [];
-    this.broughtHome = this.paid = undefined;
+    this.broughtHome = this.paid = this.cut = this.ticket = undefined;
     this.signing = false;
     this.ticksSent = this.waveAsked = this.readyAt = this.underway = 0;
     this.astray = false;
@@ -1525,13 +1596,17 @@ export class Session {
           loan: this.debtAt(this.run, this.player, left) + this.collected() - borrowed + fee,
         };
       }
+      const { hero } = this.player;
       const before = await this.count();
+      const repaid = this.standings![hero].repaid;
       const walletHeller = await this.heller.accountOf(this.owner);
+      const contract = await contractOf(this.owner, hero);
       await this.pay(async () => [
         await getClosePlayerInstructionAsync({
           run,
           monsters,
           player,
+          contract,
           playerRent,
           runRent,
           mint: this.heller.mint,
@@ -1542,6 +1617,8 @@ export class Session {
         if ((await this.atHome(player)).exists) throw error;
       });
       this.broughtHome = (await this.count()) - before;
+      this.cut = this.standings![hero].repaid - repaid;
+      await this.collectTickets();
     }
     this.forget();
     this.stage = "over";

@@ -1,3 +1,5 @@
+import { owing } from "./chain/contracts";
+import { explorer } from "./chain/endpoints";
 import { seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
@@ -15,6 +17,7 @@ import {
   MINTMASTER_WARNING_TICKS,
   SLOTS_PER_SECOND,
   TICK_SLOTS,
+  TICKET_NAME,
 } from "./generated";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
@@ -27,6 +30,9 @@ const NEWS_SECONDS = 8;
 const PRESS_WARNING_SECONDS = Number(
   (BigInt(MINTMASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
 );
+
+/** What the Usurer's stall offers to pay off at once, in HELLER. Its last button pays it all. */
+const REPAYMENTS = [5n, 25n, undefined];
 
 /** The debtor picked last, by their number in the program's `Hero`. */
 const HERO_KEY = "pawnbound.hero";
@@ -75,7 +81,7 @@ function verdict(session: Session): string {
   const imps = fees > 0n ? ` His imps took ${coins(fees)} in fees.` : "";
   if (paid) {
     const loan = paid.loan > 0n ? ` and the loan ${coins(paid.loan)}` : "";
-    return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.${imps}`;
+    return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.${imps}${hisCut(session)}`;
   }
   const how = session.slain()
     ? "A rival struck you down"
@@ -90,6 +96,59 @@ function verdict(session: Session): string {
         ? " The Usurer was paid first."
         : "";
   return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}${imps}`;
+}
+
+/** What the Usurer took of the last run's profit toward the debtor's contract. */
+function hisCut(session: Session): string {
+  const { cut, player, standings } = session;
+  if (!cut || !player) return "";
+  const { name } = DEBTORS[player.hero];
+  const standing = standings?.[player.hero];
+  const redeemed = standing && owing(standing) === 0n ? ` ${name} is redeemed.` : "";
+  return ` The Usurer's cut was ${coins(cut)}, toward ${name}'s debt.${redeemed}`;
+}
+
+/** What the Usurer says at his stall in town about the chosen debtor's contract. */
+function contract(session: Session): string {
+  const { name } = DEBTORS[session.chosen];
+  const standing = session.standings?.[session.chosen];
+  if (!standing) return "";
+  const left = owing(standing);
+  if (left === 0n) return `${name} is redeemed. I take no cut any more.`;
+  if (!standing.opened) {
+    return `${name} owes me ${coins(left)} HELLER. Go down once as ${name}, and you can pay it off here.`;
+  }
+  return `${name} owes me ${coins(left)} of ${coins(standing.debt)} HELLER. I take a tenth of what a run makes, or you pay me here.`;
+}
+
+/**
+ * Returns what draws how the chosen debtor stands with the Usurer, on their
+ * contract in the corner: the heirloom he holds, and how much is paid off.
+ */
+function contractCard(session: Session): () => void {
+  const [card, owes, bar] = [
+    element("debtor-contract"),
+    element("debtor-owes"),
+    element("debtor-repaid"),
+  ];
+  const picture = element<HTMLImageElement>("debtor-heirloom");
+  return () => {
+    const { heirloom } = DEBTORS[session.chosen];
+    const standing = session.standings?.[session.chosen];
+    const redeemed = standing !== undefined && owing(standing) === 0n;
+    card.classList.toggle("redeemed", redeemed);
+    const file = `/assets/heirlooms/${heirloom.file}_64.png`;
+    if (!picture.src.endsWith(file)) picture.src = file;
+    const paid = standing
+      ? ` ${coins(standing.repaid)} of ${coins(standing.debt)} HELLER paid off.`
+      : "";
+    write(
+      owes,
+      redeemed ? `Redeemed. ${heirloom.back}` : `${heirloom.name} is with the Usurer.${paid}`,
+    );
+    const share = standing ? Number((standing.repaid * 100n) / standing.debt) : 0;
+    bar.style.width = `${share}%`;
+  };
 }
 
 /** Who is at the door of the room the player waits at, and what happens next. */
@@ -137,7 +196,9 @@ function tollkeeper(session: Session): string {
   const rest =
     out.home < 0n
       ? ` You are ${running(-out.home)} short. Earn it from the slimes, or the gate stays shut.`
-      : ` You walk out with ${running(out.home)}.`;
+      : out.cut > 0n
+        ? ` You walk out with ${running(out.home - out.cut)}, after the Usurer's cut of ${running(out.cut)}.`
+        : ` You walk out with ${running(out.home)}.`;
   return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${rest}`;
 }
 
@@ -328,6 +389,21 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     element("pocket"),
     element("status"),
   ];
+  const [repay, ticket, terms] = [element("repay"), element("ticket"), element("contract")];
+  const showContract = contractCard(session);
+  const ticketLink = element<HTMLAnchorElement>("ticket-link");
+  write(element("ticket-name"), `You carried out ${TICKET_NAME}.`);
+  const repayments = REPAYMENTS.map((whole) => {
+    const amount = whole === undefined ? undefined : whole * HELLER;
+    const button = document.createElement("button");
+    button.textContent = whole === undefined ? "Pay it all" : `Pay ${whole}`;
+    button.addEventListener("click", () => {
+      const standing = session.standings?.[session.chosen];
+      if (standing) void session.repay(amount ?? owing(standing));
+    });
+    return { button, amount };
+  });
+  repay.append(...repayments.map(({ button }) => button));
   const [debt, owed, bar] = [element("debt"), element("owed"), element("debt-bar")];
   const afterCall = element("debt-next");
   element("debt-line").style.left = `${LIQUIDATION_PERCENT}%`;
@@ -355,6 +431,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   let dunnedSince: number | undefined;
   /** When the Mintmaster was first seen awake. */
   let mintmasterSince: number | undefined;
+  let hammerSince: number | undefined;
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
@@ -473,6 +550,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
    * owes him.
    */
   const news = (): string => {
+    hammerSince = session.player?.hammer ? (hammerSince ?? performance.now()) : undefined;
+    if (hammerSince !== undefined && performance.now() - hammerSince < NEWS_SECONDS * 1000) {
+      return "The Mintmaster's hammer is yours. Carry it out, and so is its pawn ticket.";
+    }
     const mintmaster = session.mintmaster()?.monster;
     mintmasterSince = mintmaster ? (mintmasterSince ?? performance.now()) : undefined;
     if (mintmaster && performance.now() - mintmasterSince! < NEWS_SECONDS * 1000) {
@@ -649,6 +730,17 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
         `${held === undefined ? "" : `${coins(held)} HELLER in your wallet. `}Whoever comes with none is fronted a purse.`,
       );
       element("wallet").hidden = !session.canChangeWallet();
+      showContract();
+      write(terms, contract(session));
+      const standing = session.standings?.[session.chosen];
+      const left = standing ? owing(standing) : 0n;
+      repay.hidden = !free || !standing?.opened || left === 0n;
+      repayments.forEach(({ button, amount }) => {
+        const sum = amount === undefined || amount > left ? left : amount;
+        button.disabled = (held ?? 0n) < sum;
+      });
+      ticket.hidden = !session.ticket;
+      if (session.ticket) ticketLink.href = explorer(session.ticket);
     }
     requestAnimationFrame(draw);
   };

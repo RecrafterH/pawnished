@@ -21,6 +21,10 @@ pub const FAUCET_SEED: &[u8] = b"faucet";
 #[constant]
 pub const ESCROW_SEED: &[u8] = b"escrow";
 
+/// A debtor's contract with the Usurer: `[CONTRACT_SEED, wallet, hero]`.
+#[constant]
+pub const CONTRACT_SEED: &[u8] = b"contract";
+
 /// The largest room. Every run reserves this many seats.
 pub const MAX_SEATS: usize = 8;
 
@@ -349,8 +353,10 @@ pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
 /// The Mintmaster wakes once in a run, after the gate has opened: the dice
 /// pick the moment as it opens, within this share of the time it stays
 /// open. The Usurer lends nothing by then, so no loan can be timed to him.
+/// It is a short while, so that whoever owes always has time to fight him
+/// before their debt first doubles.
 #[constant]
-pub const MINTMASTER_WITHIN_PERCENT: u32 = 25;
+pub const MINTMASTER_WITHIN_PERCENT: u32 = 10;
 
 /// The press is heard for five seconds before he gets up: the dice never
 /// pick a moment sooner than that after the gate has opened.
@@ -612,3 +618,31 @@ pub const PURSE_TICKS: u32 = 8;
 
 #[constant]
 pub const PURSE_SIGHT: u8 = 4;
+
+/// What each debtor owes the Usurer on the contract they came to him with,
+/// in the order of `Hero`. Placeholders until the economy is simulated.
+#[constant]
+pub const HERO_DEBTS: [u64; 8] = [
+    160 * HELLER,
+    100 * HELLER,
+    150 * HELLER,
+    140 * HELLER,
+    130 * HELLER,
+    110 * HELLER,
+    120 * HELLER,
+    100 * HELLER,
+];
+
+/// The Usurer's cut of what a run paid a debtor above the purse it cost
+/// them. It goes to the vault and counts toward their contract.
+#[constant]
+pub const CUT_PERCENT: u64 = 10;
+
+/// The pawn ticket for the Mintmaster's hammer, which whoever strikes him
+/// down carries out through the gate. `TICKET_URI` points to its picture
+/// for wallets and stays empty until the game has a host.
+#[constant]
+pub const TICKET_NAME: &str = "The Mintmaster's Hammer";
+pub const TICKET_SYMBOL: &str = "PAWN";
+pub const TICKET_URI: &str = "";
+pub const TICKET_MAP: &str = "The Old Mint";

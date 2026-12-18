@@ -17,6 +17,8 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
+  getBooleanDecoder,
+  getBooleanEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -127,6 +129,11 @@ export type PlayerState = {
    * while they are inside.
    */
   leftAtSlot: bigint;
+  /**
+   * Whether they struck the Mintmaster down and carry his hammer. Out
+   * through the gate with it, and its pawn ticket is theirs.
+   */
+  hammer: boolean;
   bump: number;
 };
 
@@ -200,6 +207,11 @@ export type PlayerStateArgs = {
    * while they are inside.
    */
   leftAtSlot: number | bigint;
+  /**
+   * Whether they struck the Mintmaster down and carry his hammer. Out
+   * through the gate with it, and its pawn ticket is theirs.
+   */
+  hammer: boolean;
   bump: number;
 };
 
@@ -232,6 +244,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["chestSlot", getU64Encoder()],
       ["chestWounds", getU16Encoder()],
       ["leftAtSlot", getU64Encoder()],
+      ["hammer", getBooleanEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -266,6 +279,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["chestSlot", getU64Decoder()],
     ["chestWounds", getU16Decoder()],
     ["leftAtSlot", getU64Decoder()],
+    ["hammer", getBooleanDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -334,5 +348,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 247;
+  return 248;
 }

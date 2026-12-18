@@ -18,7 +18,12 @@
 //! he comes for a debt, and `leave_run` pays the toll at the gate. Whoever is
 //! still inside when time is up loses what a fallen hero loses. When it is
 //! over, `settle_run` and `settle_player` send everything back to Solana,
-//! where `close_player` pays each player out of the escrow and cleans up.
+//! where `close_player` pays each player out of the escrow and cleans up,
+//! and `mint_ticket` writes out the pawn ticket for what a hero carried out.
+//!
+//! Every debtor also has a contract with the Usurer that outlasts the runs.
+//! His cut of a run's profit counts toward it at `close_player`, and
+//! `repay` pays it down from the wallet.
 
 pub mod constants;
 pub mod dice;
@@ -195,10 +200,21 @@ pub mod pawnbound {
         instructions::settle_player::handle_settle_player(ctx)
     }
 
-    /// Back on Solana: pays a player out, less what they owe the Usurer, and
-    /// closes their account, and with the last one the run itself. The rent
-    /// returns to whoever paid it.
+    /// Writes out the pawn ticket for what a hero carried out of a run that
+    /// has been paid out, as a token of its own in their wallet.
+    pub fn mint_ticket(ctx: Context<MintTicket>) -> Result<()> {
+        instructions::mint_ticket::handle_mint_ticket(ctx)
+    }
+
+    /// Back on Solana: pays a player out, less what they owe the Usurer and
+    /// his cut toward their contract, and closes their account, and with the
+    /// last one the run itself. The rent returns to whoever paid it.
     pub fn close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         instructions::close_player::handle_close_player(ctx)
+    }
+
+    /// Pays down a debtor's contract with the Usurer out of the wallet.
+    pub fn repay(ctx: Context<Repay>, amount: u64) -> Result<()> {
+        instructions::repay::handle_repay(ctx, amount)
     }
 }

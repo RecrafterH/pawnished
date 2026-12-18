@@ -1,6 +1,7 @@
 // The payer service: holds the team's sponsor wallet and pays for what
 // players do on Solana, so that they need no SOL. It signs nothing but this
-// program's lobby and closing instructions, and never sees a player's key.
+// program's instructions for the lobby, for closing a run and for a debtor's
+// contract, and never sees a player's key.
 //
 // The sponsor wallet signs every transaction it pays for, so it must stay a
 // wallet with a little SOL and nothing else: no tokens, no authority over
@@ -54,7 +55,10 @@ const LOW_LAMPORTS = 200_000_000n;
 /** Below this nothing new is started. What is left pays for bringing runs home. */
 const EMPTY_LAMPORTS = 50_000_000n;
 
-/** What the team pays for: the faucet and everything a run needs on Solana. */
+/**
+ * What the team pays for: the faucet, everything a run needs on Solana, a
+ * pawn ticket, and the fee of a payment at the Usurer's stall.
+ */
 const SPONSORED = new Set([
   PawnboundInstruction.ClaimHeller,
   PawnboundInstruction.CreateRun,
@@ -62,13 +66,16 @@ const SPONSORED = new Set([
   PawnboundInstruction.LeaveLobby,
   PawnboundInstruction.StartRun,
   PawnboundInstruction.DelegatePlayer,
+  PawnboundInstruction.MintTicket,
   PawnboundInstruction.ClosePlayer,
+  PawnboundInstruction.Repay,
 ]);
 /** The ones that cost rent and rollup fees. */
 const COSTLY = new Set([
   PawnboundInstruction.ClaimHeller,
   PawnboundInstruction.CreateRun,
   PawnboundInstruction.JoinRun,
+  PawnboundInstruction.MintTicket,
 ]);
 
 const sponsor = await createKeyPairSignerFromBytes(

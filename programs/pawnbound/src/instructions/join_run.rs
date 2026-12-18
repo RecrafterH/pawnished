@@ -8,6 +8,7 @@ use crate::{constants::*, error::PawnError, heller, state::*};
 /// sit twice in one room. The guest names the purse they agreed to: a host
 /// can close a room and open it again at the same address with a larger one.
 #[derive(Accounts)]
+#[instruction(hero: Hero)]
 pub struct JoinRun<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
@@ -26,6 +27,15 @@ pub struct JoinRun<'info> {
         bump
     )]
     pub player: Account<'info, PlayerState>,
+    /// Opened the first time a wallet goes down with this debtor.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Contract::INIT_SPACE,
+        seeds = [CONTRACT_SEED, wallet.key().as_ref(), &[hero as u8]],
+        bump
+    )]
+    pub contract: Account<'info, Contract>,
     #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
     pub escrow: Account<'info, TokenAccount>,
     #[account(mut, token::mint = escrow.mint, token::authority = wallet)]
@@ -53,6 +63,10 @@ pub fn handle_join_run(
         ctx.bumps.player,
     );
     ctx.accounts.player.set_inner(player);
+    let contract = &mut ctx.accounts.contract;
+    contract.wallet = wallet;
+    contract.hero = hero;
+    contract.bump = ctx.bumps.contract;
 
     heller::send(
         &ctx.accounts.token_program,

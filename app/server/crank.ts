@@ -20,6 +20,7 @@ import {
   type MaybeEncodedAccount,
   type Instruction,
 } from "@solana/kit";
+import { contractOf, earnedTicket, writeTicket } from "../src/chain/contracts";
 import { ROLLUPS, SOLANA } from "../src/chain/endpoints";
 import { Refused } from "../src/chain/errors";
 import { Heller } from "../src/chain/heller";
@@ -399,13 +400,15 @@ async function bringHome(
     return watch.settlePlayer(run, player.address);
   }
   if (waited < CLOSE_GRACE_MS) return;
-  const { wallet, rentPayer } = decodePlayerState(player).data;
+  const seat = decodePlayerState(player).data;
+  const { wallet, rentPayer } = seat;
   const sponsor = await Sponsor.find(PAYER_URL);
   await sponsor.send([
     await getClosePlayerInstructionAsync({
       run,
       monsters,
       player: player.address,
+      contract: await contractOf(wallet, seat.hero),
       playerRent: rentPayer,
       runRent: charge.run.rentPayer,
       mint: heller.mint,
@@ -413,6 +416,12 @@ async function bringHome(
     }),
   ]);
   say(charge, `paid out ${wallet}`);
+  if (!earnedTicket(seat)) return;
+  // The payout does not wait for it. If this fails, the game's page writes
+  // it out the next time the wallet comes by.
+  const ticket = await writeTicket(sponsor.signer, wallet, seat.hero);
+  await sponsor.send([ticket.instruction]);
+  say(charge, `wrote out a pawn ticket for ${wallet}`);
 }
 
 const heller = await Heller.find();

@@ -88,4 +88,8 @@ pub enum PawnError {
     NotOpening,
     #[msg("A blow broke your hold on the chest")]
     Interrupted,
+    #[msg("This debtor owes the Usurer nothing more")]
+    NothingOwed,
+    #[msg("There is no pawn ticket to write out")]
+    NoTicket,
 }

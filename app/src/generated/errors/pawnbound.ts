@@ -101,6 +101,10 @@ export const PAWNBOUND_ERROR__ABILITY_RESTING = 0x1798; // 6040
 export const PAWNBOUND_ERROR__NOT_OPENING = 0x1799; // 6041
 /** Interrupted: A blow broke your hold on the chest */
 export const PAWNBOUND_ERROR__INTERRUPTED = 0x179a; // 6042
+/** NothingOwed: This debtor owes the Usurer nothing more */
+export const PAWNBOUND_ERROR__NOTHING_OWED = 0x179b; // 6043
+/** NoTicket: There is no pawn ticket to write out */
+export const PAWNBOUND_ERROR__NO_TICKET = 0x179c; // 6044
 
 export type PawnboundError =
   | typeof PAWNBOUND_ERROR__ABILITY_RESTING
@@ -126,7 +130,9 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__NO_MORE_THROWS
   | typeof PAWNBOUND_ERROR__NO_STALL
   | typeof PAWNBOUND_ERROR__NOT_AT_GATE
+  | typeof PAWNBOUND_ERROR__NOTHING_OWED
   | typeof PAWNBOUND_ERROR__NOT_HUNTED
+  | typeof PAWNBOUND_ERROR__NO_TICKET
   | typeof PAWNBOUND_ERROR__NOT_IN_NEED
   | typeof PAWNBOUND_ERROR__NOT_OPENING
   | typeof PAWNBOUND_ERROR__NOT_OVER
@@ -173,7 +179,9 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
     [PAWNBOUND_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNBOUND_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
+    [PAWNBOUND_ERROR__NOTHING_OWED]: `This debtor owes the Usurer nothing more`,
     [PAWNBOUND_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
+    [PAWNBOUND_ERROR__NO_TICKET]: `There is no pawn ticket to write out`,
     [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNBOUND_ERROR__NOT_OPENING]: `You are not opening a chest`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,

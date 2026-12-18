@@ -13,7 +13,7 @@ use {
         },
         AccountSerialize, InstructionData, ToAccountMetas,
     },
-    anchor_spl::{associated_token, token},
+    anchor_spl::{associated_token, token, token_2022},
     ephemeral_rollups_sdk::{
         consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
         cpi::DELEGATION_PROGRAM_ID,
@@ -21,7 +21,7 @@ use {
         vrf::consts::VRF_PROGRAM_ID,
     },
     magicsvm::MagicSVM,
-    pawnbound::{accounts, instruction as ix, oracle, CALM_TICKS, PINCHBAT_SIGHT},
+    pawnbound::{accounts, instruction as ix, oracle, CALM_TICKS, CONTRACT_SEED, PINCHBAT_SIGHT},
     solana_account::Account,
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
@@ -35,7 +35,8 @@ pub use {
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnbound::{
-        map::Map, Direction, Hero, Monsters, Phase, PlayerState, Potion, Region, RoomSize, Run,
+        map::Map, Contract, Direction, Hero, Monsters, Phase, PlayerState, Potion, Region,
+        RoomSize, Run,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -285,6 +286,7 @@ impl World {
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &host.pubkey()),
+                contract: contract_address(&host.pubkey(), Hero::Garrick),
                 bank: bank_address(),
                 mint: self.mint,
                 escrow: escrow_address(&run),
@@ -329,6 +331,7 @@ impl World {
                 wallet: who.pubkey(),
                 run,
                 player: player_address(&run, &who.pubkey()),
+                contract: contract_address(&who.pubkey(), Hero::Wren),
                 escrow: escrow_address(&run),
                 wallet_heller,
                 token_program: token::ID,
@@ -752,16 +755,8 @@ impl World {
 
     /// Marks a hero as gone through the gate, wherever they stand.
     pub fn spirit_away(&mut self, run: Pubkey, who: &Keypair) {
-        let address = player_address(&run, &who.pubkey());
-        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
-        // `left_at_slot` is the last field before the bump.
-        let at = account.data.len() - 9;
-        account.data[at..at + 8].copy_from_slice(&self.slot().to_le_bytes());
-        self.svm
-            .ephemeral_mut()
-            .set_account(address, account)
-            .unwrap();
-        assert_eq!(self.player(run, who).left_at_slot, self.slot());
+        let slot = self.slot();
+        self.set_player(run, who, |player| player.left_at_slot = slot);
     }
 
     pub fn tick(&mut self, run: Pubkey) -> Result<(), String> {
@@ -863,10 +858,18 @@ impl World {
 
     /// The accounts for paying out and closing a player, with all rent to one address.
     pub fn closing(&self, run: Pubkey, wallet: &Pubkey, rent_to: Pubkey) -> accounts::ClosePlayer {
+        let player = player_address(&run, wallet);
+        // A seat that is gone has no hero any more. Closing it fails on the seat.
+        let hero = self
+            .svm
+            .get_account_for(Base, &player)
+            .and_then(|seat| PlayerState::try_deserialize(&mut seat.data.as_slice()).ok())
+            .map_or(Hero::Garrick, |seat| seat.hero);
         accounts::ClosePlayer {
             run,
             monsters: monsters_address(&run),
-            player: player_address(&run, wallet),
+            player,
+            contract: contract_address(wallet, hero),
             player_rent: rent_to,
             run_rent: rent_to,
             escrow: escrow_address(&run),
@@ -880,6 +883,70 @@ impl World {
     pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
         let team = self.team.insecure_clone();
         self.send(accounts, ix::ClosePlayer {}, &team)
+    }
+
+    /// A wallet's contract with the Usurer for one of its debtors.
+    pub fn contract(&self, wallet: &Pubkey, hero: Hero) -> Contract {
+        self.read(Base, &contract_address(wallet, hero))
+    }
+
+    /// Says what a debtor has paid off so far, whatever they really have.
+    pub fn set_repaid(&mut self, wallet: &Pubkey, hero: Hero, repaid: u64) {
+        let address = contract_address(wallet, hero);
+        let mut contract = self.contract(wallet, hero);
+        contract.repaid = repaid;
+        let mut account = self.svm.get_account_for(Base, &address).unwrap();
+        contract
+            .try_serialize(&mut account.data.as_mut_slice())
+            .unwrap();
+        self.svm.set_account(address, account).unwrap();
+    }
+
+    /// Pays down a debtor's contract out of the wallet.
+    pub fn repay(&mut self, who: &Keypair, hero: Hero, amount: u64) -> Result<(), String> {
+        self.send(
+            accounts::Repay {
+                wallet: who.pubkey(),
+                contract: contract_address(&who.pubkey(), hero),
+                wallet_heller: self.heller_address(&who.pubkey()),
+                vault: vault_address(),
+                token_program: token::ID,
+            },
+            ix::Repay { amount },
+            who,
+        )
+    }
+
+    /// The accounts for writing out the host's pawn ticket as this mint.
+    pub fn ticket_for(&self, wallet: &Pubkey, mint: Pubkey) -> accounts::MintTicket {
+        accounts::MintTicket {
+            payer: self.team.pubkey(),
+            contract: contract_address(wallet, Hero::Garrick),
+            wallet: *wallet,
+            bank: bank_address(),
+            mint,
+            ticket: ticket_address(wallet, &mint),
+            token_program: token_2022::ID,
+            associated_token_program: associated_token::ID,
+            system_program: system_program::ID,
+        }
+    }
+
+    /// Back on Solana, sent and paid for by the team. Returns the ticket's mint.
+    pub fn mint_ticket(&mut self, wallet: &Pubkey) -> Result<Pubkey, String> {
+        let mint = Keypair::new();
+        self.mint_ticket_with(self.ticket_for(wallet, mint.pubkey()), &mint)?;
+        Ok(mint.pubkey())
+    }
+
+    pub fn mint_ticket_with(
+        &mut self,
+        accounts: accounts::MintTicket,
+        mint: &Keypair,
+    ) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        let write_out = instruction(accounts, ix::MintTicket {});
+        self.send_to(Base, write_out, &[&team, mint])
     }
 
     /// Brings an ended run back to Solana and pays everyone out.
@@ -1218,6 +1285,16 @@ pub fn program_data_address() -> Pubkey {
 
 pub fn monsters_address(run: &Pubkey) -> Pubkey {
     address(&[pawnbound::MONSTERS_SEED, run.as_ref()])
+}
+
+/// Where a wallet keeps a pawn ticket.
+pub fn ticket_address(wallet: &Pubkey, mint: &Pubkey) -> Pubkey {
+    associated_token::get_associated_token_address_with_program_id(wallet, mint, &token_2022::ID)
+}
+
+pub fn contract_address(wallet: &Pubkey, hero: Hero) -> Pubkey {
+    let seeds = [CONTRACT_SEED, wallet.as_ref(), &[hero as u8]];
+    Pubkey::find_program_address(&seeds, &pawnbound::ID).0
 }
 
 pub fn player_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {

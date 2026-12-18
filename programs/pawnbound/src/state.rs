@@ -122,6 +122,11 @@ pub enum Reach {
 }
 
 impl Hero {
+    /// What they owe the Usurer on their contract.
+    pub const fn debt(self) -> u64 {
+        HERO_DEBTS[self as usize]
+    }
+
     /// Garrick's armour is worth a heart, and Wren is a heart short for
     /// being so light on her feet.
     pub const fn health(self) -> u16 {
@@ -272,6 +277,40 @@ pub struct Bank {
     pub bump: u8,
     pub vault_bump: u8,
     pub faucet_bump: u8,
+}
+
+/// What one of a wallet's debtors has paid off the debt they came to the
+/// Usurer with. It lives on Solana and outlasts every run: his cut of each
+/// run's profit counts toward it, and so does whatever the wallet brings to
+/// his stall. Once it is paid, the debtor is redeemed and he takes no more.
+#[account]
+#[derive(InitSpace)]
+pub struct Contract {
+    pub wallet: Pubkey,
+    pub hero: Hero,
+    pub repaid: u64,
+    /// The run whose pawn ticket is still to be written out for them, or
+    /// the default key for none. It waits here so that no payout ever waits
+    /// for a ticket. Should a second one fall due meanwhile, it takes the
+    /// place of the first.
+    pub ticket_run: Pubkey,
+    pub bump: u8,
+}
+
+impl Contract {
+    pub fn ticket_due(&self) -> bool {
+        self.ticket_run != Pubkey::default()
+    }
+
+    pub fn owed(&self) -> u64 {
+        self.hero.debt().saturating_sub(self.repaid)
+    }
+
+    /// The Usurer's cut of what a run paid above the purse it cost. A run
+    /// without profit pays him nothing, so he never eats into a stake.
+    pub fn cut(&self, profit: u64) -> u64 {
+        (profit * CUT_PERCENT / 100).min(self.owed())
+    }
 }
 
 /// One descent into the dungeon: first a lobby, then the run itself.
@@ -609,6 +648,9 @@ pub struct PlayerState {
     /// The rollup slot at which the hero went out through the gate. Zero
     /// while they are inside.
     pub left_at_slot: u64,
+    /// Whether they struck the Mintmaster down and carry his hammer. Out
+    /// through the gate with it, and its pawn ticket is theirs.
+    pub hammer: bool,
     pub bump: u8,
 }
 
@@ -646,6 +688,7 @@ impl PlayerState {
             ability_slot: 0,
             chest_slot: 0,
             chest_wounds: 0,
+            hammer: false,
             left_at_slot: 0,
             bump,
         }
@@ -670,6 +713,12 @@ impl PlayerState {
                 Ok(player)
             })
             .collect()
+    }
+
+    /// Whether they have earned a pawn ticket: only what a hero gets out
+    /// with is theirs.
+    pub fn ticket_due(&self) -> bool {
+        self.hammer && self.left_at_slot != 0
     }
 
     /// A hero can only do something while they are in the dungeon and alive.

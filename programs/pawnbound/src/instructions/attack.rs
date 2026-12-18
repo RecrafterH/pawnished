@@ -100,6 +100,9 @@ pub fn land(
 ) {
     let blow = monsters.hit(run, players, i, swing, dice);
     player.dust += run.mintmaster_drop(player.borrowed) * blow.knocked as u64;
+    // Only a blow at the Mintmaster knocks anything off, and his last one
+    // leaves the hammer to whoever struck it.
+    player.hammer |= blow.killed && blow.knocked > 0;
     if let Some(potion) = blow.fragment {
         let held = &mut player.fragments[potion as usize];
         *held = held.saturating_add(1);

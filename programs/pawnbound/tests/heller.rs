@@ -152,6 +152,7 @@ fn a_purse_is_paid_from_the_players_own_heller() {
         wallet: guest.pubkey(),
         run,
         player: player_address(&run, &guest.pubkey()),
+        contract: contract_address(&guest.pubkey(), Hero::Wren),
         escrow: escrow_address(&run),
         wallet_heller,
         token_program: anchor_spl::token::ID,

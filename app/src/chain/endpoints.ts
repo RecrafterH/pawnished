@@ -3,6 +3,10 @@ import { Region } from "../generated";
 /** Solana itself: lobbies open and runs close here. */
 export const SOLANA = "https://rpc.magicblock.app/devnet";
 
+/** Where anyone can look up what an address on Solana holds. */
+export const explorer = (address: string): string =>
+  `https://explorer.solana.com/address/${address}?cluster=devnet`;
+
 /** MagicBlock's rollups, where a run is played. */
 export const ROLLUPS: Record<Region, string> = {
   [Region.Asia]: "https://devnet-as.magicblock.app",
