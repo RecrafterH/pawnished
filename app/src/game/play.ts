@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
-import type { Session } from "../chain/session";
+import type { Cast, Session } from "../chain/session";
+import { DEBTORS } from "../heroes";
 import {
   Direction,
   Hero,
@@ -19,6 +20,7 @@ import {
   HeroActor,
   RivalActor,
   MonsterActor,
+  ROWS,
   sleepingMintmaster,
   type MonsterEvent,
 } from "./actors";
@@ -71,11 +73,22 @@ const SOUNDS = [
   "hoarder_wakes",
   "mintmaster_wakes",
   "chest_open",
+  "ability_garrick",
+  "ability_wren",
+  "ability_oswin",
+  "ability_brannoc",
+  "ability_sylvae",
+  "ability_kestrel",
+  "ability_pell",
+  "ability_mags",
   ...WAKES.takes,
   MUSIC.key,
 ];
-/** One-shot effects: a row of frames each, square unless they say how wide. */
-type Effect = { file: string; size: number; wide?: number; ms: number };
+/**
+ * One-shot effects: a row of frames each, square unless they say how wide.
+ * One that turns has a row for each way a hero can face.
+ */
+type Effect = { file: string; size: number; wide?: number; ms: number; turns?: true };
 const EFFECTS = {
   slash: { file: "fx/slash_48.png", size: 48, ms: 160 },
   mallet: { file: "fx/mags_impact_48.png", size: 48, ms: 300 },
@@ -96,6 +109,14 @@ const EFFECTS = {
   heart: { file: "fx/heart_drop_24.png", size: 24, ms: 640 },
   heal: { file: "fx/heal_32.png", size: 32, ms: 320 },
   shockwave: { file: "fx/coin_shockwave_160.png", size: 160, ms: 420 },
+  shield: { file: "fx/garrick_shield_64.png", size: 64, ms: 300, turns: true },
+  dash: { file: "fx/wren_dash_64.png", size: 64, ms: 240, turns: true },
+  frost: { file: "fx/oswin_frost_64.png", size: 64, ms: 320, turns: true },
+  crack: { file: "fx/brannoc_crack_96x32.png", size: 32, wide: 96, ms: 360 },
+  vine: { file: "fx/sylvae_vine_64.png", size: 64, ms: 420, turns: true },
+  shadow: { file: "fx/kestrel_step_64.png", size: 64, ms: 360, turns: true },
+  notes: { file: "fx/pell_notes_64.png", size: 64, ms: 480, turns: true },
+  purse: { file: "fx/mags_purse_64.png", size: 64, ms: 480, turns: true },
 } satisfies Record<string, Effect>;
 type EffectKey = keyof typeof EFFECTS;
 /**
@@ -137,6 +158,8 @@ const SHELL = { sound: "sword_hit", detune: -900 };
 
 /** A chest: shut on its first frame, and its lid comes up over the rest. */
 const CHEST = { key: "chest", file: "fx/chest_32.png", ms: 360, open: 3 };
+/** The bar over a chest that fills while our hero works on its lock. */
+const LOCK = { width: 24, height: 4, above: 8, back: 0x1c1410, fill: 0xe0a83a };
 /**
  * The floor the Mintmaster's hammer is about to throw. The sheet has a
  * picture for every way a marked tile can have marked neighbours, so the
@@ -144,6 +167,21 @@ const CHEST = { key: "chest", file: "fx/chest_32.png", ms: 360, open: 3 };
  * counted up from the neighbour above, to the right, below and to the left.
  */
 const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
+
+/**
+ * What an ability looks like where it lands. Oswin's bomb and Brannoc's
+ * crack are drawn in ways of their own, and Mags's purse is drawn where the
+ * chain has it.
+ */
+const ABILITIES: Partial<Record<Hero, EffectKey>> = {
+  [Hero.Garrick]: "shield",
+  [Hero.Wren]: "dash",
+  [Hero.Sylvae]: "vine",
+  [Hero.Kestrel]: "shadow",
+  [Hero.Pell]: "notes",
+};
+/** The frost bursts over the tiles around where the bomb lands. */
+const FROST_SCALE = 2;
 
 const TURN = {
   [Direction.Right]: 0,
@@ -164,8 +202,20 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
 }
 
 export function animateRun(anims: Phaser.Animations.AnimationManager): void {
-  for (const [key, { ms }] of Object.entries(EFFECTS)) {
-    anims.create({ key, frames: anims.generateFrameNumbers(key), duration: ms });
+  for (const [key, { ms, turns }] of Object.entries<Effect>(EFFECTS)) {
+    const frames = anims.generateFrameNumbers(key);
+    if (!turns) {
+      anims.create({ key, frames, duration: ms });
+      continue;
+    }
+    const row = frames.length / ROWS.length;
+    ROWS.forEach((facing, at) =>
+      anims.create({
+        key: `${key}.${facing}`,
+        frames: frames.slice(at * row, (at + 1) * row),
+        duration: ms,
+      }),
+    );
   }
   anims.create({
     key: CHEST.key,
@@ -185,8 +235,12 @@ export class Play extends Phaser.Scene {
   private monsters: MonsterActor[] = [];
   /** The chests of the run, each with whether it has been seen open. */
   private chests: { sprite: Phaser.GameObjects.Sprite; open: boolean }[] = [];
+  /** The bar over the chest our hero is opening: its back and what has filled. */
+  private lock?: Phaser.GameObjects.Rectangle[];
   /** The Mintmaster asleep at his press, until he wakes. */
   private sleeper?: Phaser.GameObjects.Sprite;
+  /** Mags's false purse, for as long as it lies there. */
+  private purse?: Phaser.GameObjects.Sprite;
   /** The marked floor under the Mintmaster's raised hammer. */
   private marks: Phaser.GameObjects.Image[] = [];
   private usurers: Usurer[] = [];
@@ -208,6 +262,7 @@ export class Play extends Phaser.Scene {
   private walking?: Walking;
   private strike: Phaser.Input.Keyboard.Key[] = [];
   private open?: Phaser.Input.Keyboard.Key;
+  private ability?: Phaser.Input.Keyboard.Key;
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
@@ -223,6 +278,7 @@ export class Play extends Phaser.Scene {
     this.strike = ["SPACE", "J"].map((name) => this.input.keyboard!.addKey(name));
     // E is also the key of the gate and the Merchant, which the page listens for itself.
     this.open = this.input.keyboard!.addKey("E", false);
+    this.ability = this.input.keyboard!.addKey("C", false);
 
     this.cameras.main.setRoundPixels(true);
     this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this));
@@ -303,7 +359,21 @@ export class Play extends Phaser.Scene {
       }
     });
     this.stock();
+    this.pick();
     this.doze();
+    this.bait();
+  }
+
+  /** Lays a false purse where the chain has one, whoever threw it. */
+  private bait(): void {
+    const lure = this.session.lure();
+    if (!lure === !this.purse) return;
+    this.purse?.destroy();
+    this.purse = undefined;
+    if (!lure) return;
+    const at = { x: lure.x * TILE + TILE / 2, y: lure.y * TILE + TILE / 2 };
+    this.purse = this.add.sprite(at.x, at.y, "purse").setDepth((lure.y + 1) * TILE);
+    this.purse.play({ key: `purse.${Direction.Down}`, repeat: -1 });
   }
 
   /** Lays the Mintmaster down at his press for as long as he sleeps. */
@@ -599,8 +669,12 @@ export class Play extends Phaser.Scene {
     this.monsters = [];
     this.chests.forEach((chest) => chest.sprite.destroy());
     this.chests = [];
+    this.lock?.forEach((bar) => bar.destroy());
+    this.lock = undefined;
     this.sleeper?.destroy();
     this.sleeper = undefined;
+    this.purse?.destroy();
+    this.purse = undefined;
     this.unmark();
   }
 
@@ -623,9 +697,11 @@ export class Play extends Phaser.Scene {
       const struck = session.swing();
       if (struck) this.swing(struck);
     }
-    // Its fragments burst out of the chest, as those of a kill do out of the monster.
     const chest = Phaser.Input.Keyboard.JustDown(this.open!) && session.openChest();
+    // Its fragments burst out of the chest, as those of a kill do out of the monster.
     if (chest) this.struck = { x: chest.x, y: chest.y };
+    const cast = Phaser.Input.Keyboard.JustDown(this.ability!) && session.useAbility();
+    if (cast) this.cast(cast);
     const direction = this.walking!.held();
     if (direction !== undefined && session.step(direction)) this.walking!.footstep();
   }
@@ -672,10 +748,66 @@ export class Play extends Phaser.Scene {
     if (hero === Hero.Kestrel && away) this.effect("backstab", struck[0].x, struck[0].y);
   }
 
-  /** Plays a one-shot effect over a tile. */
-  private effect(key: EffectKey, x: number, y: number): Phaser.GameObjects.Sprite {
+  /**
+   * Fills a bar over the chest our hero is working on, so that standing
+   * still reads as work and not as a hitch. It is gone the moment the lock
+   * gives or a blow breaks their hold.
+   */
+  private pick(): void {
+    const picks = this.session.picks();
+    if (!picks) {
+      this.lock?.forEach((bar) => bar.destroy());
+      this.lock = undefined;
+      return;
+    }
+    const at = { x: picks.x * TILE + TILE / 2 - LOCK.width / 2, y: picks.y * TILE - LOCK.above };
+    this.lock ??= [LOCK.back, LOCK.fill].map((colour) =>
+      this.add
+        .rectangle(at.x, at.y, LOCK.width, LOCK.height, colour)
+        .setOrigin(0, 0.5)
+        .setDepth((picks.y + 2) * TILE),
+    );
+    this.lock[1].setScale(picks.done, 1);
+  }
+
+  /** Shows and sounds our hero's ability where it lands. */
+  private cast({ hero, direction, from, tiles }: Cast): void {
+    const [to] = tiles;
+    this.hero!.swing();
+    this.sound.play(`ability_${DEBTORS[hero].name.toLowerCase()}`);
+    // What it kills leaves its fragments there.
+    this.struck = to;
+    switch (hero) {
+      case Hero.Brannoc: {
+        const crack = this.effect("crack", from.x, from.y);
+        crack.setOrigin(TILE / 2 / crack.width, 0.5).setAngle(TURN[direction]);
+        break;
+      }
+      case Hero.Oswin:
+        this.tweens.add({
+          targets: this.effect("vial", from.x, from.y),
+          x: to.x * TILE + TILE / 2,
+          y: to.y * TILE + TILE / 2,
+          duration: EFFECTS.vial.ms,
+          onComplete: () => this.effect("frost", to.x, to.y, direction).setScale(FROST_SCALE),
+        });
+        break;
+      default: {
+        const effect = ABILITIES[hero];
+        if (effect) this.effect(effect, to.x, to.y, direction);
+      }
+    }
+  }
+
+  /** Plays a one-shot effect over a tile, turned the way a hero faces if it has a row for that. */
+  private effect(
+    key: EffectKey,
+    x: number,
+    y: number,
+    facing?: Direction,
+  ): Phaser.GameObjects.Sprite {
     const sprite = this.add.sprite(x * TILE + TILE / 2, y * TILE + TILE / 2, key);
-    sprite.setDepth((y + 2) * TILE).play(key);
+    sprite.setDepth((y + 2) * TILE).play(facing === undefined ? key : `${key}.${facing}`);
     return sprite.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sprite.destroy());
   }
 }

@@ -12,6 +12,9 @@ import {
   LOBBY_SECONDS,
   Potion,
   RoomSize,
+  MINTMASTER_WARNING_TICKS,
+  SLOTS_PER_SECOND,
+  TICK_SLOTS,
 } from "./generated";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
@@ -21,7 +24,9 @@ const ESCAPED_KEY = "pawnbound.escaped";
 const NEWS_SECONDS = 8;
 
 /** The coin press is heard this long before the Mintmaster wakes. */
-const PRESS_WARNING_SECONDS = 5;
+const PRESS_WARNING_SECONDS = Number(
+  (BigInt(MINTMASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
+);
 
 /** The debtor picked last, by their number in the program's `Hero`. */
 const HERO_KEY = "pawnbound.hero";
@@ -271,6 +276,7 @@ function showDebtors(session: Session): void {
     element("debtor-weapon"),
     element("debtor-says"),
   ];
+  const skill = element("debtor-ability");
   const pick = (hero: Hero) => {
     const debtor = DEBTORS[hero];
     session.chosen = hero;
@@ -279,6 +285,7 @@ function showDebtors(session: Session): void {
     showHearts(hearts, debtor.health, debtor.health);
     write(debt, debtor.debt);
     write(weapon, debtor.weapon);
+    write(skill, `${debtor.ability.name} on C: ${debtor.ability.does}`);
     write(says, `“${debtor.says}”`);
   };
   const cast = Object.keys(DEBTORS).length;
@@ -339,6 +346,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
   const [brew, omen] = [element("brew"), element("omen")];
   const [boss, bossBar] = [element("boss"), element("boss-bar")];
+  const [ability, abilityIcon] = [element("ability"), element("ability-icon")];
+  const [abilityName, abilityKey] = [element("ability-name"), element("ability-key")];
   let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
   /** When the Hoarder that is about was first seen, on the page's clock. */
   let hoarderSince: number | undefined;
@@ -525,7 +534,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     if (inRun) {
       const out = session.isWatching();
       const playing = session.stage === "playing" && !out;
-      const hint = playing && session.chest() ? "E · Open the chest" : "";
+      const hint = playing && session.chest() && !session.picks() ? "E · Open the chest" : "";
       status.hidden = playing && hint === "";
       write(status, out ? watching(session) : hint || session.note);
       // Whoever is out and watches sees how he fares, too.
@@ -557,6 +566,16 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       }
       spent.hidden = !brews || (session.fragments()?.potionsLeft ?? 1) > 0;
       brew.hidden = spent.hidden && chips.every(({ chip }) => chip.hidden);
+      ability.hidden = !playing || !session.player;
+      if (!ability.hidden) {
+        const { hero } = session.player!;
+        const rest = session.abilityRest();
+        // The pictures stand in a row, in the order of the heroes.
+        abilityIcon.style.backgroundPositionX = `${(hero * 100) / 7}%`;
+        write(abilityName, DEBTORS[hero].ability.name);
+        write(abilityKey, rest > 0 ? `${Math.ceil(rest)} s` : "C");
+        ability.classList.toggle("ready", rest === 0);
+      }
       const word = session.stage === "playing" ? news() : "";
       omen.hidden = word === "";
       write(omen, word);

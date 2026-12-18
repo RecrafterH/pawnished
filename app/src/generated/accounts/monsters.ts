@@ -61,6 +61,8 @@ import {
   getCollectorEncoder,
   getDiceDecoder,
   getDiceEncoder,
+  getLureDecoder,
+  getLureEncoder,
   getMarketDecoder,
   getMarketEncoder,
   getMonsterDecoder,
@@ -71,6 +73,8 @@ import {
   type CollectorArgs,
   type Dice,
   type DiceArgs,
+  type Lure,
+  type LureArgs,
   type Market,
   type MarketArgs,
   type Monster,
@@ -133,6 +137,13 @@ export type Monsters = {
    * them down.
    */
   slainBy: Array<Option<number>>;
+  /**
+   * The tick until which no monster's blow lands on each seat's hero:
+   * Garrick behind his shield, Wren in her dash.
+   */
+  guardedUntil: Array<number>;
+  /** The last false purse thrown. A new one takes the place of the old. */
+  lure: Lure;
   /** The Merchant's price for dust lives here too: see `Market`. */
   market: Market;
   /** The dust the monsters of this run have still to leave, at par. */
@@ -192,6 +203,13 @@ export type MonstersArgs = {
    * them down.
    */
   slainBy: Array<OptionOrNullable<number>>;
+  /**
+   * The tick until which no monster's blow lands on each seat's hero:
+   * Garrick behind his shield, Wren in her dash.
+   */
+  guardedUntil: Array<number>;
+  /** The last false purse thrown. A new one takes the place of the old. */
+  lure: LureArgs;
   /** The Merchant's price for dust lives here too: see `Market`. */
   market: MarketArgs;
   /** The dust the monsters of this run have still to leave, at par. */
@@ -223,6 +241,8 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["chased", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["fees", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
+      ["guardedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
+      ["lure", getLureEncoder()],
       ["market", getMarketEncoder()],
       ["dustLeft", getU64Encoder()],
       ["dice", getDiceEncoder()],
@@ -250,6 +270,8 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["chased", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["fees", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
+    ["guardedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
+    ["lure", getLureDecoder()],
     ["market", getMarketDecoder()],
     ["dustLeft", getU64Decoder()],
     ["dice", getDiceDecoder()],

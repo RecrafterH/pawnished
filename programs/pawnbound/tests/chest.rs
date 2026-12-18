@@ -21,9 +21,17 @@ fn by_a_chest() -> (World, Keypair, Pubkey) {
     (w, host, run)
 }
 
-fn open(w: &mut World, run: Pubkey, who: &Keypair) -> Result<(), String> {
+/// Sets to work on the chest next to the hero.
+fn start(w: &mut World, run: Pubkey, who: &Keypair) -> Result<(), String> {
     let number = ready(w, run, who);
     w.open_chest(run, who, number)
+}
+
+/// Works on its lock until it gives, and takes what is in it.
+fn open(w: &mut World, run: Pubkey, who: &Keypair) -> Result<(), String> {
+    start(w, run, who)?;
+    w.wait_slots(CHEST_SLOTS);
+    w.loot_chest(run, who)
 }
 
 #[test]
@@ -67,7 +75,7 @@ fn it_holds_more_for_whoever_has_borrowed() {
 fn a_chest_is_opened_once() {
     let (mut w, host, run) = by_a_chest();
     open(&mut w, run, &host).unwrap();
-    fails_with(open(&mut w, run, &host), "NoChest");
+    fails_with(start(&mut w, run, &host), "NoChest");
     assert_eq!(w.player(run, &host).dust, DROP);
 }
 
@@ -75,7 +83,65 @@ fn a_chest_is_opened_once() {
 fn nobody_opens_one_from_two_steps_away() {
     let (mut w, host, run) = by_a_chest();
     step(&mut w, run, &host, Down);
-    fails_with(open(&mut w, run, &host), "NoChest");
+    fails_with(start(&mut w, run, &host), "NoChest");
+}
+
+#[test]
+fn it_pays_nothing_before_its_lock_has_given() {
+    let (mut w, host, run) = by_a_chest();
+    start(&mut w, run, &host).unwrap();
+    assert_eq!(w.player(run, &host).dust, 0);
+    assert!(!w.monsters(run).chests[0].open);
+
+    w.wait_slots(CHEST_SLOTS / 2);
+    fails_with(w.loot_chest(run, &host), "TooSoon");
+    w.wait_slots(CHEST_SLOTS / 2);
+    w.loot_chest(run, &host).unwrap();
+    assert_eq!(w.player(run, &host).dust, DROP);
+}
+
+#[test]
+fn a_blow_breaks_the_heros_hold_on_it() {
+    let (mut w, host, run) = by_a_chest();
+    start(&mut w, run, &host).unwrap();
+    w.set_monsters(run, |monsters| monsters.damage[0] += 1);
+    w.wait_slots(CHEST_SLOTS);
+    fails_with(w.loot_chest(run, &host), "Interrupted");
+
+    // The chest is still there for another try.
+    open(&mut w, run, &host).unwrap();
+    assert_eq!(w.player(run, &host).dust, DROP);
+}
+
+#[test]
+fn whoever_does_something_else_lets_go_of_it() {
+    let (mut w, host, run) = by_a_chest();
+    fails_with(w.loot_chest(run, &host), "NotOpening");
+
+    start(&mut w, run, &host).unwrap();
+    step(&mut w, run, &host, Down);
+    step(&mut w, run, &host, Up);
+    fails_with(w.loot_chest(run, &host), "NotOpening");
+    assert_eq!(w.player(run, &host).dust, 0);
+}
+
+#[test]
+fn of_two_at_one_chest_the_quicker_has_it() {
+    let mut w = World::new();
+    let [first, second] = humans();
+    let run = w.play(
+        RoomSize::Squad,
+        &[first.insecure_clone(), second.insecure_clone()],
+    );
+    w.place(run, &first, BESIDE);
+    w.place(run, &second, (CHEST.0 + 1, CHEST.1));
+    start(&mut w, run, &first).unwrap();
+    start(&mut w, run, &second).unwrap();
+    w.wait_slots(CHEST_SLOTS);
+
+    w.loot_chest(run, &second).unwrap();
+    fails_with(w.loot_chest(run, &first), "NoChest");
+    assert_eq!(w.player(run, &first).dust, 0);
 }
 
 #[test]
@@ -114,7 +180,7 @@ fn nothing_walks_through_a_chest_open_or_shut() {
 fn the_fallen_open_nothing() {
     let (mut w, host, run) = by_a_chest();
     w.set_monsters(run, |monsters| monsters.damage[0] = HOST_HEALTH);
-    fails_with(open(&mut w, run, &host), "Dead");
+    fails_with(start(&mut w, run, &host), "Dead");
 }
 
 #[test]

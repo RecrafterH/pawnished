@@ -21,6 +21,7 @@ pub mod start_run;
 pub mod throw_coins;
 pub mod tick_run;
 pub mod turn_tide;
+pub mod use_ability;
 
 pub use ask_tide::*;
 pub use attack::*;
@@ -45,3 +46,4 @@ pub use start_run::*;
 pub use throw_coins::*;
 pub use tick_run::*;
 pub use turn_tide::*;
+pub use use_ability::*;

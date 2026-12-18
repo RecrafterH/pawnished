@@ -82,4 +82,10 @@ pub enum PawnError {
     Unhurt,
     #[msg("There is no shut chest next to you")]
     NoChest,
+    #[msg("Your ability is not ready yet")]
+    AbilityResting,
+    #[msg("You are not opening a chest")]
+    NotOpening,
+    #[msg("A blow broke your hold on the chest")]
+    Interrupted,
 }

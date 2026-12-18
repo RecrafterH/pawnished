@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::{
     constants::*,
+    dice::Dice,
     error::PawnError,
     map::Map,
     monsters::{Monsters, Swing},
@@ -66,36 +67,52 @@ pub fn handle_attack<'info>(
                 power: if strong || unseen { HEAVY_BLOW } else { 1 },
                 push,
             };
-            let blow = monsters.hit(run, &players, monster, swing, &mut dice);
-            player.dust += run.mintmaster_drop(player.borrowed) * blow.knocked as u64;
-            if let Some(potion) = blow.fragment {
-                let held = &mut player.fragments[potion as usize];
-                *held = held.saturating_add(1);
-            }
-            if blow.pays {
-                player.dust += monsters.leave_dust(run, player.borrowed);
-                // Now and then a kill gives a hurt hero half a heart back.
-                let wounds = &mut monsters.damage[player.seat as usize];
-                let due = *wounds > 0 && slot >= player.next_heart_slot;
-                if due && dice.below(HEART_ONE_IN) == 0 {
-                    *wounds = wounds.saturating_sub(HEART_HEAL);
-                    player.next_heart_slot = slot + HEART_SLOTS;
-                }
-            }
+            land(
+                run, monsters, &players, player, monster, swing, &mut dice, slot,
+            );
         } else if let Some(rival) = monsters.player_at(&players, x, y) {
             struck = true;
-            if monsters.strike(
-                rival.seat,
-                player.seat,
-                hero.player_hit(),
-                run.ticks_at(slot),
-            ) {
+            // Garrick's shield is the one thing that stops a hero's blow.
+            let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
+            let tick = run.ticks_at(slot);
+            if !blocked && monsters.strike(rival.seat, player.seat, hero.player_hit(), tick) {
                 player.heller += run.spoils(rival, monsters);
             }
         }
     }
     require!(struck, PawnError::Missed);
     Ok(())
+}
+
+/// A hero's blow on monster `i`, by weapon or by ability, and what it leaves
+/// them: the dust the Mintmaster sheds, a fragment, and for a kill its dust
+/// and now and then half a heart back.
+#[allow(clippy::too_many_arguments)]
+pub fn land(
+    run: &Run,
+    monsters: &mut Monsters,
+    players: &[Account<PlayerState>],
+    player: &mut PlayerState,
+    i: usize,
+    swing: Swing,
+    dice: &mut Dice,
+    slot: u64,
+) {
+    let blow = monsters.hit(run, players, i, swing, dice);
+    player.dust += run.mintmaster_drop(player.borrowed) * blow.knocked as u64;
+    if let Some(potion) = blow.fragment {
+        let held = &mut player.fragments[potion as usize];
+        *held = held.saturating_add(1);
+    }
+    if blow.pays {
+        player.dust += monsters.leave_dust(run, player.borrowed);
+        let wounds = &mut monsters.damage[player.seat as usize];
+        let due = *wounds > 0 && slot >= player.next_heart_slot;
+        if due && dice.below(HEART_ONE_IN) == 0 {
+            *wounds = wounds.saturating_sub(HEART_HEAL);
+            player.next_heart_slot = slot + HEART_SLOTS;
+        }
+    }
 }
 
 /// The tiles a swing reaches, nearest first. `taken` says whether a monster

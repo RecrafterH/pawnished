@@ -166,6 +166,16 @@ impl Hero {
         }
     }
 
+    /// The slots after which a hero's ability is ready again.
+    pub fn ability_slots(self) -> u64 {
+        let seconds = match self {
+            Hero::Garrick | Hero::Oswin | Hero::Brannoc => ABILITY_SECONDS,
+            Hero::Sylvae => SNARE_SECONDS,
+            Hero::Wren | Hero::Kestrel | Hero::Pell | Hero::Mags => ESCAPE_SECONDS,
+        };
+        seconds * SLOTS_PER_SECOND
+    }
+
     /// The fragments a potion takes this hero.
     pub fn brew_fragments(self) -> u8 {
         match self {
@@ -588,6 +598,14 @@ pub struct PlayerState {
     pub strong_until_slot: u64,
     /// The rollup slot from which a kill may give a heart again.
     pub next_heart_slot: u64,
+    /// The rollup slot from which the hero's ability is ready again.
+    pub ability_slot: u64,
+    /// The rollup slot at which the lock of the chest the hero is working
+    /// on gives. Zero while they are at none.
+    pub chest_slot: u64,
+    /// The wounds they had when they set to it. One more, and the chest
+    /// stays shut.
+    pub chest_wounds: u16,
     /// The rollup slot at which the hero went out through the gate. Zero
     /// while they are inside.
     pub left_at_slot: u64,
@@ -625,6 +643,9 @@ impl PlayerState {
             hasted_until_slot: 0,
             strong_until_slot: 0,
             next_heart_slot: 0,
+            ability_slot: 0,
+            chest_slot: 0,
+            chest_wounds: 0,
             left_at_slot: 0,
             bump,
         }
@@ -668,6 +689,8 @@ impl PlayerState {
         );
         self.last_action = number;
         self.next_action_slot = self.next_action_slot.max(slot) + cost;
+        // Whoever does anything else lets go of the chest they were at.
+        self.chest_slot = 0;
         Ok(())
     }
 

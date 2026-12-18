@@ -8,6 +8,8 @@
 
 import type { ReadonlyUint8Array } from "@solana/kit";
 
+export const ABILITY_SECONDS: bigint = 4n;
+
 export const ALCHEMIST_BREW_FRAGMENTS: number = 2;
 
 export const ALCHEMIST_MAX_POTIONS: number = 3;
@@ -32,11 +34,17 @@ export const COLLECTION_FEE_PERCENT: bigint = 2n;
 
 export const COLLECTION_TICKS: number = 60;
 
+export const CRACK_REACH: number = 3;
+
+export const DASH_TILES: number = 2;
+
 export const DEATH_BURN_PERCENT: bigint = 10n;
 
 export const DEBT_STIR_PERCENT: bigint = 50n;
 
 export const EARLY_SLOTS: bigint = 10n;
+
+export const ESCAPE_SECONDS: bigint = 6n;
 
 export const ESCROW_SEED: ReadonlyUint8Array = new Uint8Array([101, 115, 99, 114, 111, 119]);
 
@@ -48,7 +56,13 @@ export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99,
 
 export const FRAGMENT_ONE_IN: bigint = 2n;
 
+export const FROST_FAR: number = 4;
+
+export const FROST_TICKS: number = 4;
+
 export const GATE_SALE_PERCENT: bigint = 80n;
+
+export const GUARD_TICKS: number = 2;
 
 export const HASTE_SLOTS: bigint = 600n;
 
@@ -114,7 +128,7 @@ export const MAX_PRESSURE_BPS: bigint = 4000n;
 
 export const MAX_THROWS: number = 3;
 
-export const MAX_TICKS_PER_CALL: number = 4;
+export const MAX_TICKS_PER_CALL: number = 3;
 
 export const MERCHANT_FEE_PERCENT: bigint = 5n;
 
@@ -130,6 +144,8 @@ export const MINTMASTER_SIGHT: number = 6;
 
 export const MINTMASTER_STEP_TICKS: number = 2;
 
+export const MINTMASTER_WARNING_TICKS: number = 20;
+
 export const MINTMASTER_WINDUP_TICKS: number = 3;
 
 export const MINTMASTER_WITHIN_PERCENT: number = 25;
@@ -137,6 +153,10 @@ export const MINTMASTER_WITHIN_PERCENT: number = 25;
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,
 ]);
+
+export const PANIC_REACH: number = 2;
+
+export const PANIC_TICKS: number = 4;
 
 export const PINCHBAT_HEALTH: number = 2;
 
@@ -162,6 +182,12 @@ export const PRICE_CEILING_BPS: bigint = 12500n;
 
 export const PRICE_FLOOR_BPS: bigint = 6000n;
 
+export const PURSE_FAR: number = 3;
+
+export const PURSE_SIGHT: number = 4;
+
+export const PURSE_TICKS: number = 8;
+
 export const RESPAWN_TICKS: number = 80;
 
 export const ROAM_LEASH: number = 2;
@@ -184,6 +210,8 @@ export const SAFEBACK_WINDUP_TICKS: number = 3;
 
 export const SALE_PRESSURE_BPS: bigint = 2500n;
 
+export const SHADOW_SIGHT: number = 3;
+
 export const SLIME_DROP_PERCENT: bigint = 8n;
 
 export const SLIME_HEALTH: number = 3;
@@ -201,6 +229,12 @@ export const SLIME_STEP_TICKS: number = 2;
 export const SLIME_WINDUP_TICKS: number = 2;
 
 export const SLOTS_PER_SECOND: bigint = 100n;
+
+export const SNARE_REACH: number = 3;
+
+export const SNARE_SECONDS: bigint = 5n;
+
+export const SNARE_TICKS: number = 6;
 
 export const SOLO_COLLECTION_FEE_PERCENT: bigint = 3n;
 

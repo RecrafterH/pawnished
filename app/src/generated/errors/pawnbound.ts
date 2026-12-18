@@ -95,8 +95,15 @@ export const PAWNBOUND_ERROR__NO_MORE_POTIONS = 0x1795; // 6037
 export const PAWNBOUND_ERROR__UNHURT = 0x1796; // 6038
 /** NoChest: There is no shut chest next to you */
 export const PAWNBOUND_ERROR__NO_CHEST = 0x1797; // 6039
+/** AbilityResting: Your ability is not ready yet */
+export const PAWNBOUND_ERROR__ABILITY_RESTING = 0x1798; // 6040
+/** NotOpening: You are not opening a chest */
+export const PAWNBOUND_ERROR__NOT_OPENING = 0x1799; // 6041
+/** Interrupted: A blow broke your hold on the chest */
+export const PAWNBOUND_ERROR__INTERRUPTED = 0x179a; // 6042
 
 export type PawnboundError =
+  | typeof PAWNBOUND_ERROR__ABILITY_RESTING
   | typeof PAWNBOUND_ERROR__ALREADY_ASKED
   | typeof PAWNBOUND_ERROR__ALREADY_STARTED
   | typeof PAWNBOUND_ERROR__BAD_LOAN
@@ -109,6 +116,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__GATE_CLOSED
   | typeof PAWNBOUND_ERROR__GONE
   | typeof PAWNBOUND_ERROR__IN_DEBT
+  | typeof PAWNBOUND_ERROR__INTERRUPTED
   | typeof PAWNBOUND_ERROR__MISSED
   | typeof PAWNBOUND_ERROR__NO_CHEST
   | typeof PAWNBOUND_ERROR__NO_DUST
@@ -120,6 +128,7 @@ export type PawnboundError =
   | typeof PAWNBOUND_ERROR__NOT_AT_GATE
   | typeof PAWNBOUND_ERROR__NOT_HUNTED
   | typeof PAWNBOUND_ERROR__NOT_IN_NEED
+  | typeof PAWNBOUND_ERROR__NOT_OPENING
   | typeof PAWNBOUND_ERROR__NOT_OVER
   | typeof PAWNBOUND_ERROR__NOT_READY
   | typeof PAWNBOUND_ERROR__NOT_RUNNING
@@ -141,6 +150,7 @@ export type PawnboundError =
 let pawnboundErrorMessages: Record<PawnboundError, string> | undefined;
 if (process.env["NODE_ENV"] !== "production") {
   pawnboundErrorMessages = {
+    [PAWNBOUND_ERROR__ABILITY_RESTING]: `Your ability is not ready yet`,
     [PAWNBOUND_ERROR__ALREADY_ASKED]: `The oracle was already asked where the price heads next`,
     [PAWNBOUND_ERROR__ALREADY_STARTED]: `This run has already started`,
     [PAWNBOUND_ERROR__BAD_LOAN]: `A loan is more than nothing and at most twice the purse`,
@@ -153,6 +163,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__GATE_CLOSED]: `The gate is not open yet`,
     [PAWNBOUND_ERROR__GONE]: `This hero has left the run`,
     [PAWNBOUND_ERROR__IN_DEBT]: `One loan per run`,
+    [PAWNBOUND_ERROR__INTERRUPTED]: `A blow broke your hold on the chest`,
     [PAWNBOUND_ERROR__MISSED]: `The swing hit nothing`,
     [PAWNBOUND_ERROR__NO_CHEST]: `There is no shut chest next to you`,
     [PAWNBOUND_ERROR__NO_DUST]: `There is no dust in the pouch`,
@@ -164,6 +175,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNBOUND_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
     [PAWNBOUND_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
     [PAWNBOUND_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
+    [PAWNBOUND_ERROR__NOT_OPENING]: `You are not opening a chest`,
     [PAWNBOUND_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNBOUND_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,
     [PAWNBOUND_ERROR__NOT_RUNNING]: `This run is not being played right now`,

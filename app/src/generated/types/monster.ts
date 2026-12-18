@@ -30,10 +30,14 @@ import {
   getDirectionEncoder,
   getKindDecoder,
   getKindEncoder,
+  getSpellDecoder,
+  getSpellEncoder,
   type Direction,
   type DirectionArgs,
   type Kind,
   type KindArgs,
+  type Spell,
+  type SpellArgs,
 } from ".";
 
 export type Monster = {
@@ -58,6 +62,9 @@ export type Monster = {
   facing: Direction;
   /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
   robbed: Option<number>;
+  /** What it is under, for as many ticks as `spell_ticks` says. */
+  spell: Spell;
+  spellTicks: number;
 };
 
 export type MonsterArgs = {
@@ -82,6 +89,9 @@ export type MonsterArgs = {
   facing: DirectionArgs;
   /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
   robbed: OptionOrNullable<number>;
+  /** What it is under, for as many ticks as `spell_ticks` says. */
+  spell: SpellArgs;
+  spellTicks: number;
 };
 
 export function getMonsterEncoder(): Encoder<MonsterArgs> {
@@ -95,6 +105,8 @@ export function getMonsterEncoder(): Encoder<MonsterArgs> {
     ["home", getOptionEncoder(fixEncoderSize(getBytesEncoder(), 2))],
     ["facing", getDirectionEncoder()],
     ["robbed", getOptionEncoder(getU8Encoder())],
+    ["spell", getSpellEncoder()],
+    ["spellTicks", getU8Encoder()],
   ]);
 }
 
@@ -109,6 +121,8 @@ export function getMonsterDecoder(): Decoder<Monster> {
     ["home", getOptionDecoder(fixDecoderSize(getBytesDecoder(), 2))],
     ["facing", getDirectionDecoder()],
     ["robbed", getOptionDecoder(getU8Decoder())],
+    ["spell", getSpellDecoder()],
+    ["spellTicks", getU8Decoder()],
   ]);
 }
 

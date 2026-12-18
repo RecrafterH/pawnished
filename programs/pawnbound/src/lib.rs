@@ -6,9 +6,10 @@
 //! escrow. `start_run` and `delegate_player` move it to a MagicBlock rollup.
 //! There `ready_run` asks MagicBlock's oracle for a draw, and its answer,
 //! `begin_run`, wakes the slimes and puts out the chests where the draw says
-//! and starts the clock. Then the game is played: players send `move_player`
-//! and `attack`, `tick_run` moves the monsters and wakes the dead ones again,
-//! sooner the more the room owes, `open_chest` takes what a chest holds,
+//! and starts the clock. Then the game is played: players send
+//! `move_player`, `attack` and `use_ability`, `tick_run` moves the monsters
+//! and wakes the dead ones again,
+//! sooner the more the room owes, `open_chest` and `loot_chest` take what a chest holds,
 //! `brew_potion` turns the fragments they leave into health, haste or
 //! strength, `borrow` takes a loan from the Usurer that makes kills pay more,
 //! `sell_dust` turns what the monsters left into HELLER at the Merchant's
@@ -119,10 +120,26 @@ pub mod pawnbound {
         instructions::attack::handle_attack(ctx, direction, number)
     }
 
-    /// Opens the chest next to the hero. `number` counts on with their
-    /// steps and swings.
+    /// Uses the hero's ability, toward `direction`. `number` counts on
+    /// with their steps and swings.
+    pub fn use_ability<'info>(
+        ctx: Context<'info, UseAbility<'info>>,
+        direction: Direction,
+        number: u32,
+    ) -> Result<()> {
+        instructions::use_ability::handle_use_ability(ctx, direction, number)
+    }
+
+    /// Sets the hero to work on the chest next to them. `number` counts on
+    /// with their steps and swings.
     pub fn open_chest<'info>(ctx: Context<'info, OpenChest<'info>>, number: u32) -> Result<()> {
         instructions::open_chest::handle_open_chest(ctx, number)
+    }
+
+    /// Takes what is in that chest, once its lock has given and if no blow
+    /// has landed on the hero since.
+    pub fn loot_chest<'info>(ctx: Context<'info, OpenChest<'info>>) -> Result<()> {
+        instructions::open_chest::handle_loot_chest(ctx)
     }
 
     /// Borrows from the Usurer at one of his stalls, once per run.

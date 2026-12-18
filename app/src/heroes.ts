@@ -1,11 +1,14 @@
 import { ahead } from "./game/floor";
 import {
+  ABILITY_SECONDS,
   ATTACK_SLOTS,
   Direction,
+  ESCAPE_SECONDS,
   H_E_A_R_T as HEART,
   Hero,
   LINE_REACH,
   PLAYER_HEALTH,
+  SNARE_SECONDS,
   THROW_FAR,
   THROW_NEAR,
 } from "./generated";
@@ -28,6 +31,8 @@ export type Debtor = {
   /** What kind of debt they are in, and how they came by it. */
   debt: string;
   weapon: string;
+  /** What C does, and the seconds it rests after. */
+  ability: { name: string; does: string; seconds: bigint };
   says: string;
   reach: Reach;
   /** How long a swing takes, in percent of a sword's. */
@@ -47,6 +52,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 100n,
     health: PLAYER_HEALTH + HEART,
+    ability: {
+      name: "Shield bash",
+      does: "throws back the monster in front and stops every blow for half a second.",
+      seconds: ABILITY_SECONDS,
+    },
   },
   [Hero.Wren]: {
     name: "Wren",
@@ -58,6 +68,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 80n,
     health: PLAYER_HEALTH - HEART,
+    ability: {
+      name: "Dash",
+      does: "two tiles at once, and no monster catches her on the way.",
+      seconds: ESCAPE_SECONDS,
+    },
   },
   [Hero.Oswin]: {
     name: "Oswin",
@@ -69,6 +84,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "thrown",
     swingPercent: 180n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "Frost bomb",
+      does: "bursts around the first monster in its way and slows what lives through it.",
+      seconds: ABILITY_SECONDS,
+    },
   },
   [Hero.Brannoc]: {
     name: "Brannoc",
@@ -80,6 +100,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "sweep",
     swingPercent: 160n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "Ground crack",
+      does: "splits the floor under everything in the three tiles ahead.",
+      seconds: ABILITY_SECONDS,
+    },
   },
   [Hero.Sylvae]: {
     name: "Sylvae",
@@ -91,6 +116,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "line",
     swingPercent: 130n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "Vine snare",
+      does: "holds the first monster in her line still for a moment.",
+      seconds: SNARE_SECONDS,
+    },
   },
   [Hero.Kestrel]: {
     name: "Kestrel",
@@ -103,6 +133,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 100n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "Shadow step",
+      does: "puts her behind the nearest monster with a blade in its back.",
+      seconds: ESCAPE_SECONDS,
+    },
   },
   [Hero.Pell]: {
     name: "Pell",
@@ -114,6 +149,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "line",
     swingPercent: 100n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "Panic pipes",
+      does: "send every monster near him running.",
+      seconds: ESCAPE_SECONDS,
+    },
   },
   [Hero.Mags]: {
     name: "Mags",
@@ -125,6 +165,11 @@ export const DEBTORS: Record<Hero, Debtor> = {
     reach: "front",
     swingPercent: 130n,
     health: PLAYER_HEALTH,
+    ability: {
+      name: "False purse",
+      does: "thrown ahead, it draws the monsters near it away from her.",
+      seconds: ESCAPE_SECONDS,
+    },
   },
 };
 

@@ -12,6 +12,8 @@ import {
   type MaybeEncodedAccount,
   type TransactionModifyingSigner,
   type TransactionSigner,
+  isSolanaError,
+  SOLANA_ERROR__ACCOUNTS__FAILED_TO_DECODE_ACCOUNT,
 } from "@solana/kit";
 import {
   CALL_IN_PERCENT,
@@ -27,8 +29,15 @@ import {
   getAskTideInstruction,
   getBorrowInstruction,
   getBrewPotionInstruction,
+  getLootChestInstruction,
   getOpenChestInstruction,
+  getUseAbilityInstruction,
   CHEST_SLOTS,
+  CRACK_REACH,
+  DASH_TILES,
+  FROST_FAR,
+  PURSE_FAR,
+  SNARE_REACH,
   ALCHEMIST_BREW_FRAGMENTS,
   ALCHEMIST_MAX_POTIONS,
   BREW_FRAGMENTS,
@@ -178,6 +187,18 @@ export type WayOut = {
   home: bigint;
 };
 
+type Tile = { x: number; y: number };
+
+/** A use of a hero's ability, for the page to show: where from, which way and on which tiles. */
+export type Cast = { hero: Hero; direction: Direction; from: Tile; tiles: Tile[] };
+
+/** A chest's lock takes this long, and a try at its contents that came too soon waits this long. */
+const CHEST_MS = Number(CHEST_SLOTS) * MS_PER_SLOT;
+const LOOT_RETRY_MS = 150;
+
+/** The chain has taken note of an ability well within this time. */
+const ABILITY_ECHO_MS = 500;
+
 /**
  * One run as the player lives it: opening it on Solana or waiting at its
  * door for others, playing it on the rollup and bringing it home. `run`,
@@ -217,6 +238,10 @@ export class Session {
   private readyAt = 0;
   private underway = 0;
   private astray = false;
+  /** The chest the hero has set to work on, with the moment and their health then. */
+  private picking?: { chest: Chest; since: number; health: number };
+  /** Until when a use of the ability is taken as sent, before the chain says so itself. */
+  private abilitySent = 0;
   private ticksSent = 0;
   /** The last wave of the tide in which we asked the oracle for a mark. */
   private waveAsked = 0;
@@ -527,7 +552,17 @@ export class Session {
       return false;
     }
     this.owner = kept.owner;
-    await this.play(kept.run);
+    try {
+      await this.play(kept.run);
+    } catch (error) {
+      // A run from before the program last changed cannot be read any more,
+      // nor finished. It must not stand in the way of the next one.
+      if (!isSolanaError(error, SOLANA_ERROR__ACCOUNTS__FAILED_TO_DECODE_ACCOUNT)) throw error;
+      clearInterval(this.beat);
+      this.forget();
+      this.note = "Your last run was played by older rules and is lost.";
+      return false;
+    }
     return true;
   }
 
@@ -978,19 +1013,159 @@ export class Session {
   }
 
   /**
-   * Opens that chest, which keeps the hero busy for a moment. The chain says
-   * what was in it. Returns the chest, or nothing if the hero was not free
-   * to open one.
+   * Sets the hero to work on that chest, which keeps them busy until its
+   * lock gives. Then they take what is in it, unless a blow has broken
+   * their hold in the meantime. Returns the chest, or nothing if the hero
+   * was not free to open one.
    */
   openChest(): Chest | undefined {
     const chest = this.chest();
-    if (!chest || !this.canAct()) return undefined;
+    // One at a time: a second go would let go of the first.
+    if (!chest || this.picks() || !this.canAct()) return undefined;
     const { run, monsters, player } = this.at!;
-    this.act(CHEST_SLOTS, (number) => {
-      const open = getOpenChestInstruction({ session: this.key, run, monsters, player, number });
-      return { ...open, accounts: [...open.accounts, ...this.players(AccountRole.READONLY)] };
+    const accounts = { session: this.key, run, monsters, player };
+    const withPlayers = (instruction: Instruction) => ({
+      ...instruction,
+      accounts: [...instruction.accounts!, ...this.players(AccountRole.READONLY)],
     });
+    this.act(CHEST_SLOTS, (number) =>
+      withPlayers(getOpenChestInstruction({ ...accounts, number })),
+    );
+    const picking = { chest, since: performance.now(), health: this.health() };
+    this.picking = picking;
+    const loot = (triesLeft: number) => {
+      // Not if a blow has broken the hold, or the chest is someone else's by now.
+      if (this.picks() === undefined || this.picking !== picking) return;
+      // The rollup's clock may be a moment behind the page's, so a try
+      // that came too soon is made again.
+      this.rollup?.send(withPlayers(getLootChestInstruction(accounts))).catch(() => {
+        if (triesLeft > 0) setTimeout(loot, LOOT_RETRY_MS, triesLeft - 1);
+        else if (this.picking === picking) this.picking = undefined;
+      });
+    };
+    setTimeout(loot, CHEST_MS, 2);
     return chest;
+  }
+
+  /**
+   * The chest the hero is working on and how far its lock has given, from
+   * nought to one. Nothing once the chain shows it open, or a blow has
+   * broken their hold.
+   */
+  picks(): { x: number; y: number; done: number } | undefined {
+    const { picking } = this;
+    if (!picking) return undefined;
+    const { x, y } = picking.chest;
+    const over = this.chestAt(x, y)?.open !== false || this.health() < picking.health;
+    if (over || this.stage !== "playing") {
+      this.picking = undefined;
+      return undefined;
+    }
+    return { x, y, done: Math.min(1, (performance.now() - picking.since) / CHEST_MS) };
+  }
+
+  /** The tile Mags's false purse lies on, for as long as it fools the monsters. */
+  lure(): Tile | undefined {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters || !rollup) return undefined;
+    const { x, y, until } = monsters.lure;
+    return until > this.tickAt(run, rollup.slot()) ? { x, y } : undefined;
+  }
+
+  /** Seconds until the hero's ability is ready again. */
+  abilityRest(): number {
+    const { player, rollup } = this;
+    if (!player || !rollup) return 0;
+    return Math.max(0, (Number(player.abilitySlot) - rollup.slot()) / Number(SLOTS_PER_SECOND));
+  }
+
+  /**
+   * Uses the hero's ability the way they face, as the program would: see
+   * its `use_ability`. Returns the tiles to show it on, or nothing if the
+   * hero was not free to use it or it had nothing to work on.
+   */
+  useAbility(): Cast | undefined {
+    const resting = this.abilityRest() > 0 || performance.now() < this.abilitySent;
+    if (!this.canAct() || resting) return undefined;
+    const { hero } = this.player!;
+    const [from, direction] = [this.hero, this.facing];
+    // The tiles ahead in a line, as far as the wall lets them go.
+    const line = (reach: number) => {
+      const tiles: Tile[] = [];
+      for (let at = ahead(from.x, from.y, direction); tiles.length < reach;) {
+        if (this.floor!.isWall(at.x, at.y)) break;
+        tiles.push(at);
+        at = ahead(at.x, at.y, direction);
+      }
+      return tiles;
+    };
+    // Where a run of so many tiles ends: at a wall, a chest or a monster.
+    const dash = (tiles: number) => {
+      let at = from;
+      for (let left = tiles; left > 0; left--) {
+        const to = ahead(at.x, at.y, direction);
+        if (this.isSolid(to.x, to.y) || this.monsterAt(to.x, to.y)) break;
+        at = to;
+      }
+      return at;
+    };
+    const monsterIn = (tiles: Tile[]) => tiles.find(({ x, y }) => this.monsterAt(x, y));
+
+    let tiles: Tile[];
+    switch (hero) {
+      case Hero.Garrick:
+      case Hero.Pell:
+      case Hero.Kestrel:
+        tiles = [from];
+        break;
+      case Hero.Wren:
+        tiles = [(this.hero = dash(DASH_TILES))];
+        break;
+      case Hero.Oswin: {
+        const flight = line(FROST_FAR);
+        tiles = [monsterIn(flight) ?? flight[flight.length - 1]];
+        break;
+      }
+      case Hero.Brannoc:
+        tiles = line(CRACK_REACH);
+        break;
+      case Hero.Sylvae:
+        tiles = [monsterIn(line(SNARE_REACH))!];
+        break;
+      case Hero.Mags: {
+        const purse = dash(PURSE_FAR);
+        tiles = purse === from ? [] : [purse];
+        break;
+      }
+    }
+    // The program would turn down one that has nothing to work on.
+    if (!tiles[0]) return undefined;
+
+    const { run, monsters, player } = this.at!;
+    this.abilitySent = performance.now() + ABILITY_ECHO_MS;
+    this.act(swingSlots(hero), (number) => {
+      const ability = getUseAbilityInstruction({
+        session: this.key,
+        run,
+        monsters,
+        player,
+        direction,
+        number,
+      });
+      return { ...ability, accounts: [...ability.accounts, ...this.players(AccountRole.READONLY)] };
+    });
+    // Where Kestrel lands depends on the monsters as the chain has them at
+    // that moment, and so may the end of Wren's dash: both are put where it
+    // says once it has answered.
+    if (hero === Hero.Kestrel || hero === Hero.Wren) this.astray = true;
+    return { hero, direction, from, tiles };
+  }
+
+  /** Whether nothing can stand on a tile: wall, a chest, or the Mintmaster asleep. */
+  private isSolid(x: number, y: number): boolean {
+    const { press } = this.floor!;
+    const asleep = press.x === x && press.y === y && this.mintmasterSleeps();
+    return this.floor!.isWall(x, y) || !!this.chestAt(x, y) || asleep;
   }
 
   /** The living monster on a tile. */
@@ -1007,8 +1182,7 @@ export class Session {
     const turned = this.facing !== direction;
     this.facing = direction;
     const to = ahead(this.hero.x, this.hero.y, direction);
-    const solid = this.floor!.isWall(to.x, to.y) || !!this.chestAt(to.x, to.y);
-    if (solid || this.monsterAt(to.x, to.y)) return false;
+    if (this.isSolid(to.x, to.y) || this.monsterAt(to.x, to.y)) return false;
     if (turned && this.rivalAt(to.x, to.y)) {
       // Heroes can walk past each other, so a turn toward a rival is only a
       // turn at first: time to strike before the key carries the hero on.
@@ -1025,8 +1199,9 @@ export class Session {
 
   /**
    * Swings the hero's weapon the way they face, or if nothing is in reach
-   * there, the way something is: a hero whose weapon reaches far could not
-   * turn to a target otherwise without walking up to it. Returns the tiles
+   * there, the way a monster is: a hero whose weapon reaches far could not
+   * turn to one otherwise without walking up to it. They never turn to
+   * another hero by themselves: that one has to be faced. Returns the tiles
    * on which the swing lands on a monster or a rival, none for a miss, or
    * nothing if the hero was not free to swing.
    */
@@ -1040,8 +1215,10 @@ export class Session {
     let struck = lands(this.facing);
     for (const way of [Direction.Up, Direction.Right, Direction.Down, Direction.Left]) {
       if (struck.length > 0) break;
-      struck = lands(way);
-      if (struck.length > 0) this.facing = way;
+      const there = lands(way);
+      if (!there.some(({ x, y }) => this.monsterAt(x, y))) continue;
+      struck = there;
+      this.facing = way;
     }
     if (struck.length === 0) {
       // A swing at nothing would be turned down, so it only costs the time.

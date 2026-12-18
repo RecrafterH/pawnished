@@ -1,13 +1,13 @@
 import { isSome } from "@solana/kit";
 import Phaser from "phaser";
-import { Direction, Kind, type Hero, type Monster, type PlayerState } from "../generated";
+import { Direction, Kind, Spell, type Hero, type Monster, type PlayerState } from "../generated";
 import { DEBTORS } from "../heroes";
 import { TILE } from "./dungeon";
 import { SEAT_COLOURS } from "./seats";
 
 /** Every hero and monster is drawn on one sheet of this shape: a row per facing. */
 const COLUMNS = 20;
-const ROWS = [Direction.Down, Direction.Up, Direction.Right, Direction.Left];
+export const ROWS = [Direction.Down, Direction.Up, Direction.Right, Direction.Left];
 const CELL = { size: 48, feet: { x: 24, y: 43 } };
 /** A monster's attack has its own, larger sheet, with the usual cell set into each frame. */
 const ATTACK_CELL = { size: 96, columns: 8, inset: { x: 24, y: 20 } };
@@ -209,6 +209,8 @@ function facingOf(dx: number, dy: number, otherwise: Direction): Direction {
 
 /** A figure on the map: a sprite with its shadow that walks from tile to tile. */
 class Actor {
+  /** The colour the figure is dyed in, if any. */
+  protected dyed?: number;
   readonly sprite: Phaser.GameObjects.Sprite;
   protected readonly shadow: Phaser.GameObjects.Image;
   protected tile: { x: number; y: number };
@@ -279,7 +281,14 @@ class Actor {
   /** A short blink in a colour: red for a hit taken. */
   protected blink(colour = 0xff5c5c, ms = 120): void {
     this.sprite.setTint(colour);
-    this.scene.time.delayedCall(ms, () => this.sprite.active && this.sprite.clearTint());
+    this.scene.time.delayedCall(ms, () => this.sprite.active && this.dye(this.dyed));
+  }
+
+  /** Colours the figure for as long as something works on it. */
+  protected dye(colour?: number): void {
+    this.dyed = colour;
+    if (colour === undefined) this.sprite.clearTint();
+    else this.sprite.setTint(colour);
   }
 
   /** Puts a figure that was hidden on a tile: it rises out of the floor there. */
@@ -472,6 +481,13 @@ export class RivalActor extends HeroActor {
 /** What a monster did since the last look, for the scene to put a sound or an effect to. */
 export type MonsterEvent = "windup" | "strike" | "hit" | "death" | "woke" | "stole";
 
+/** What a monster looks like under a hero's ability: frost, vines and fright. */
+const SPELL_COLOURS = {
+  [Spell.Slowed]: 0x9fd4ff,
+  [Spell.Held]: 0x9fe08f,
+  [Spell.Scared]: 0xfff3a0,
+};
+
 /** A monster, drawn from what the chain says about it. */
 export class MonsterActor extends Actor {
   private health: number;
@@ -517,6 +533,8 @@ export class MonsterActor extends Actor {
       this.act("death", () => this.hide());
       return "death";
     }
+    const spell = monster.spellTicks > 0 ? SPELL_COLOURS[monster.spell] : undefined;
+    if (spell !== this.dyed) this.dye(spell);
     const moved = this.walkTo(monster.x, monster.y, ms);
     let event: MonsterEvent | undefined;
     if (struck) {

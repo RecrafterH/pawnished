@@ -108,17 +108,18 @@ for (const { drawn, built, seats } of MAPS) {
   gate.forEach((tile) => put(tile, "g"));
 
   // The edge has to be wall, and every spawn, stall and the gate has to be within reach of seat 1,
-  // with a chest on every place for one: nothing walks through a chest.
+  // with a chest on every place for one and the Mintmaster asleep at his press: nothing walks
+  // through either.
   const reached = new Set<string>();
   const queue = [heroes[0]];
   while (queue.length > 0) {
     const { x, y } = queue.pop()!;
     if (rows[y]?.[x] === undefined) throw new Error(`${drawn}: the edge is open at (${x}, ${y})`);
-    if ("#c".includes(rows[y][x]) || reached.has(`${x},${y}`)) continue;
+    if ("#cp".includes(rows[y][x]) || reached.has(`${x},${y}`)) continue;
     reached.add(`${x},${y}`);
     queue.push({ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 });
   }
-  const cutOff = [...heroes, ...slimes, ...stalls, merchant, press, ...gate].filter(
+  const cutOff = [...heroes, ...slimes, ...stalls, merchant, ...gate].filter(
     (t) => !reached.has(`${t.x},${t.y}`),
   );
   if (cutOff.length > 0) throw new Error(`${drawn}: no way to ${JSON.stringify(cutOff)}`);
@@ -128,9 +129,11 @@ for (const { drawn, built, seats } of MAPS) {
     `${x},${y + 1}`,
     `${x},${y - 1}`,
   ];
-  const shutIn = chests.filter((chest) => !beside(chest).some((tile) => reached.has(tile)));
+  const shutIn = [...chests, press].filter(
+    (tile) => !beside(tile).some((next) => reached.has(next)),
+  );
   if (shutIn.length > 0)
-    throw new Error(`${drawn}: no way to the chests ${JSON.stringify(shutIn)}`);
+    throw new Error(`${drawn}: no way to the chests or the press at ${JSON.stringify(shutIn)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";
   writeFileSync(file(`../../programs/pawnbound/maps/${built}.txt`), text);

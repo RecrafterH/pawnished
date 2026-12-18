@@ -21,6 +21,8 @@ import {
   getBytesEncoder,
   getStructDecoder,
   getStructEncoder,
+  getU16Decoder,
+  getU16Encoder,
   getU32Decoder,
   getU32Encoder,
   getU64Decoder,
@@ -108,6 +110,18 @@ export type PlayerState = {
   strongUntilSlot: bigint;
   /** The rollup slot from which a kill may give a heart again. */
   nextHeartSlot: bigint;
+  /** The rollup slot from which the hero's ability is ready again. */
+  abilitySlot: bigint;
+  /**
+   * The rollup slot at which the lock of the chest the hero is working
+   * on gives. Zero while they are at none.
+   */
+  chestSlot: bigint;
+  /**
+   * The wounds they had when they set to it. One more, and the chest
+   * stays shut.
+   */
+  chestWounds: number;
   /**
    * The rollup slot at which the hero went out through the gate. Zero
    * while they are inside.
@@ -169,6 +183,18 @@ export type PlayerStateArgs = {
   strongUntilSlot: number | bigint;
   /** The rollup slot from which a kill may give a heart again. */
   nextHeartSlot: number | bigint;
+  /** The rollup slot from which the hero's ability is ready again. */
+  abilitySlot: number | bigint;
+  /**
+   * The rollup slot at which the lock of the chest the hero is working
+   * on gives. Zero while they are at none.
+   */
+  chestSlot: number | bigint;
+  /**
+   * The wounds they had when they set to it. One more, and the chest
+   * stays shut.
+   */
+  chestWounds: number;
   /**
    * The rollup slot at which the hero went out through the gate. Zero
    * while they are inside.
@@ -202,6 +228,9 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["hastedUntilSlot", getU64Encoder()],
       ["strongUntilSlot", getU64Encoder()],
       ["nextHeartSlot", getU64Encoder()],
+      ["abilitySlot", getU64Encoder()],
+      ["chestSlot", getU64Encoder()],
+      ["chestWounds", getU16Encoder()],
       ["leftAtSlot", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
@@ -233,6 +262,9 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["hastedUntilSlot", getU64Decoder()],
     ["strongUntilSlot", getU64Decoder()],
     ["nextHeartSlot", getU64Decoder()],
+    ["abilitySlot", getU64Decoder()],
+    ["chestSlot", getU64Decoder()],
+    ["chestWounds", getU16Decoder()],
     ["leftAtSlot", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
@@ -302,5 +334,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 229;
+  return 247;
 }

@@ -76,12 +76,12 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute: the heaviest four ticks of a full room take about 176,000
+/// of compute: the heaviest three ticks of a full room take about 150,000
 /// units. That fits a call that asks for no more than the 200,000 every
-/// call gets, and the page and the crank ask for twice that. The next call
-/// does the rest.
+/// call gets, with room to spare, and the page and the crank ask for twice
+/// that. The next call does the rest.
 #[constant]
-pub const MAX_TICKS_PER_CALL: u32 = 4;
+pub const MAX_TICKS_PER_CALL: u32 = 3;
 
 /// Nothing attacks in the first three seconds of a run.
 #[constant]
@@ -352,6 +352,11 @@ pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
 #[constant]
 pub const MINTMASTER_WITHIN_PERCENT: u32 = 25;
 
+/// The press is heard for five seconds before he gets up: the dice never
+/// pick a moment sooner than that after the gate has opened.
+#[constant]
+pub const MINTMASTER_WARNING_TICKS: u32 = 20;
+
 /// He notices players this many steps away, and goes back to his press when
 /// nobody is.
 #[constant]
@@ -532,3 +537,78 @@ pub const KILLER_PERCENT: u64 = 80;
 /// And this share is burned. The rest goes to the vault.
 #[constant]
 pub const KILL_BURN_PERCENT: u64 = 5;
+
+/// Every hero has one ability besides their weapon. It takes the time of a
+/// swing and is ready again after its own rest: these seconds for the
+/// shorter ones, Garrick's, Oswin's and Brannoc's.
+#[constant]
+pub const ABILITY_SECONDS: u64 = 4;
+
+/// Sylvae's snare takes a little longer.
+#[constant]
+pub const SNARE_SECONDS: u64 = 5;
+
+/// And those that get a hero out of trouble the longest: Wren's dash,
+/// Kestrel's shadow step, Pell's pipes and Mags's false purse.
+#[constant]
+pub const ESCAPE_SECONDS: u64 = 6;
+
+/// Behind Garrick's shield and in Wren's dash no monster's blow lands for
+/// half a second. Garrick's shield stops another hero's blow as well.
+#[constant]
+pub const GUARD_TICKS: u32 = 2;
+
+/// Garrick's shield throws a monster back this far.
+pub const BASH_PUSH: u8 = 2;
+
+/// Wren dashes this many tiles at once, and so does Kestrel when she has
+/// no monster to step behind.
+#[constant]
+pub const DASH_TILES: u8 = 2;
+
+/// Oswin's frost bomb flies this far at most and bursts over the tiles
+/// around where it lands. What lives through it is slow for a second.
+#[constant]
+pub const FROST_FAR: u8 = 4;
+
+#[constant]
+pub const FROST_TICKS: u8 = 4;
+
+/// Brannoc's crack runs through this many tiles ahead of him.
+#[constant]
+pub const CRACK_REACH: u8 = 3;
+
+/// Sylvae's vines take hold of the first monster this near in a line, and
+/// hold it for a second and a half.
+#[constant]
+pub const SNARE_REACH: u8 = 3;
+
+#[constant]
+pub const SNARE_TICKS: u8 = 6;
+
+/// Kestrel steps behind the nearest monster within this many steps, if she
+/// could walk around it in no more than the second number: enough for one
+/// that looks straight at her from as far off as she can see it.
+#[constant]
+pub const SHADOW_SIGHT: u8 = 3;
+
+pub const SHADOW_STEPS: u8 = 6;
+
+/// Pell's pipes send every monster within this many steps running for a
+/// second.
+#[constant]
+pub const PANIC_REACH: u8 = 2;
+
+#[constant]
+pub const PANIC_TICKS: u8 = 4;
+
+/// Mags throws her false purse up to this many tiles. For two seconds the
+/// monsters that near to it go for it and not for a hero.
+#[constant]
+pub const PURSE_FAR: u8 = 3;
+
+#[constant]
+pub const PURSE_TICKS: u32 = 8;
+
+#[constant]
+pub const PURSE_SIGHT: u8 = 4;

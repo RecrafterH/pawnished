@@ -5,7 +5,8 @@
 //! no blow hurts from the front, the Mintmaster, who wakes at his press once
 //! in a run, the imps the Usurer sends after those who owe him once he has
 //! called his loans in, and the Usurer himself, who comes for whoever's debt
-//! has crossed the red line. The chests of a run are kept here too.
+//! has crossed the red line. The chests of a run are kept here too, and
+//! what the heroes' abilities do to the monsters.
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -87,6 +88,12 @@ impl Kind {
         }
     }
 
+    /// The two big ones shake off whatever a hero's ability would do to
+    /// them, short of the blow itself.
+    fn is_boss(self) -> bool {
+        matches!(self, Kind::Hoarder | Kind::Mintmaster)
+    }
+
     /// Whether it comes on after whoever it is after while it still rests.
     fn chases_while_it_rests(self) -> bool {
         !matches!(self, Kind::Safeback | Kind::Imp | Kind::Mintmaster)
@@ -127,6 +134,20 @@ pub struct Blow {
     pub knocked: u8,
 }
 
+/// What a hero's ability has done to a monster for a while.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum Spell {
+    /// Oswin's frost: it moves half as fast.
+    #[default]
+    Slowed,
+    /// Sylvae's vines: it does nothing at all.
+    Held,
+    /// Pell's pipes: it runs from the heroes and strikes at nobody.
+    Scared,
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
 pub struct Monster {
     pub kind: Kind,
@@ -146,6 +167,9 @@ pub struct Monster {
     pub facing: Direction,
     /// The seat whose coins a Pinchbat holds: see `Monsters::stolen`.
     pub robbed: Option<u8>,
+    /// What it is under, for as many ticks as `spell_ticks` says.
+    pub spell: Spell,
+    pub spell_ticks: u8,
 }
 
 impl Monster {
@@ -159,6 +183,18 @@ impl Monster {
             ..Default::default()
         }
     }
+
+    fn under(self) -> Option<Spell> {
+        (self.spell_ticks > 0).then_some(self.spell)
+    }
+}
+
+/// Mags's false purse, where it lies and until which tick it fools anyone.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Lure {
+    pub x: u8,
+    pub y: u8,
+    pub until: u32,
 }
 
 /// The Usurer out collecting. He goes straight for his prey, through walls
@@ -222,6 +258,11 @@ pub struct Monsters {
     /// For each seat whose hero fell to another hero, the seat that struck
     /// them down.
     pub slain_by: [Option<u8>; MAX_SEATS],
+    /// The tick until which no monster's blow lands on each seat's hero:
+    /// Garrick behind his shield, Wren in her dash.
+    pub guarded_until: [u32; MAX_SEATS],
+    /// The last false purse thrown. A new one takes the place of the old.
+    pub lure: Lure,
     /// The Merchant's price for dust lives here too: see `Market`.
     pub market: Market,
     /// The dust the monsters of this run have still to leave, at par.
@@ -288,22 +329,107 @@ impl Monsters {
             .find(|p| (p.x, p.y) == (x, y) && !self.is_out(p))
     }
 
-    /// Whether nothing can stand on a tile: it is wall, or a chest is on it.
-    /// Only a place for a chest is worth a look through the chests.
+    /// Whether nothing can stand on a tile: it is wall, a chest is on it,
+    /// or the Mintmaster lies there asleep. Only a place for a chest is
+    /// worth a look through the chests.
     pub fn is_solid(&self, map: &Map, x: u8, y: u8) -> bool {
         match map.tile(x, y) {
             None | Some(b'#') => true,
             Some(b'c') => self.chests.iter().any(|c| (c.x, c.y) == (x, y)),
+            Some(b'p') => self.list[MINTMASTER].kind != Kind::Mintmaster,
             _ => false,
         }
     }
 
-    /// Opens the shut chest next to a tile.
-    pub fn open_chest(&mut self, x: u8, y: u8) -> Result<()> {
+    /// Whether no monster's blow lands on a seat's hero right now.
+    pub fn is_guarded(&self, seat: u8) -> bool {
+        self.ticks < self.guarded_until[seat as usize]
+    }
+
+    /// Keeps the monsters' blows off a seat's hero for a moment.
+    pub fn guard(&mut self, seat: u8) {
+        self.guarded_until[seat as usize] = self.ticks + GUARD_TICKS;
+    }
+
+    /// Puts monster `i` under a spell, unless it is too big for one.
+    /// Whatever it was winding up for, a scared one forgets.
+    pub fn cast(&mut self, i: usize, spell: Spell, ticks: u8) {
+        let monster = &mut self.list[i];
+        if monster.kind.is_boss() {
+            return;
+        }
+        (monster.spell, monster.spell_ticks) = (spell, ticks);
+        if spell == Spell::Scared {
+            monster.aim = None;
+        }
+    }
+
+    /// The living monsters within so many steps of a tile.
+    pub fn within(&self, (x, y): (u8, u8), steps: u8) -> Vec<usize> {
+        let near = |m: &Monster| m.health > 0 && m.x.abs_diff(x) + m.y.abs_diff(y) <= steps;
+        (0..MAX_MONSTERS).filter(|&i| near(&self.list[i])).collect()
+    }
+
+    /// Where a hero ends who runs so many tiles in one go: wherever a wall,
+    /// a chest or a monster stops them.
+    pub fn dash(&self, map: &Map, from: (u8, u8), direction: Direction, tiles: u8) -> (u8, u8) {
+        let mut at = from;
+        for _ in 0..tiles {
+            let (x, y) = direction.from(at.0, at.1);
+            if self.is_solid(map, x, y) || self.at(x, y).is_some() {
+                break;
+            }
+            at = (x, y);
+        }
+        at
+    }
+
+    /// The tiles a hero could walk to in so many steps, their own among
+    /// them. Monsters are in the way, as they are for a step.
+    pub fn walkable(&self, map: &Map, from: (u8, u8), steps: u8) -> Vec<(u8, u8)> {
+        // A square around the hero, in which whatever is in the way counts
+        // as seen from the start.
+        let (side, reach) = (2 * steps as usize + 1, steps as i16);
+        let cell = |x: u8, y: u8| {
+            let (dx, dy) = (
+                x as i16 - from.0 as i16 + reach,
+                y as i16 - from.1 as i16 + reach,
+            );
+            let inside = (0..side as i16).contains(&dx) && (0..side as i16).contains(&dy);
+            inside.then(|| dy as usize * side + dx as usize)
+        };
+        let mut seen = vec![false; side * side];
+        for monster in self.list.iter().filter(|m| m.health > 0) {
+            if let Some(at) = cell(monster.x, monster.y) {
+                seen[at] = true;
+            }
+        }
+        seen[side * side / 2] = true;
+
+        let mut tiles = vec![from];
+        let mut edge = 0;
+        for _ in 0..steps {
+            let reached = tiles.len();
+            for at in edge..reached {
+                for direction in Direction::ALL {
+                    let (x, y) = direction.from(tiles[at].0, tiles[at].1);
+                    let Some(at) = cell(x, y) else { continue };
+                    if !seen[at] && !self.is_solid(map, x, y) {
+                        tiles.push((x, y));
+                    }
+                    seen[at] = true;
+                }
+            }
+            edge = reached;
+        }
+        tiles
+    }
+
+    /// The shut chest next to a tile.
+    pub fn shut_chest(&mut self, x: u8, y: u8) -> Result<&mut Chest> {
         let beside = |c: &&mut Chest| !c.open && c.x.abs_diff(x) + c.y.abs_diff(y) == 1;
         let chest = self.chests.iter_mut().find(beside);
-        chest.ok_or(PawnError::NoChest)?.open = true;
-        Ok(())
+        Ok(chest.ok_or(PawnError::NoChest)?)
     }
 
     /// Whether a monster may step on a tile.
@@ -421,19 +547,33 @@ impl Monsters {
         if monster.health == 0 {
             return;
         }
+        let spell = monster.under();
+        monster.spell_ticks = monster.spell_ticks.saturating_sub(1);
+        if spell == Some(Spell::Held) {
+            self.list[i] = monster;
+            return;
+        }
         monster.wait = monster.wait.saturating_sub(1);
         let ready = monster.wait == 0;
         let kind = monster.kind;
         let laden = monster.robbed.is_some();
-        let pace = match kind {
-            Kind::Slime | Kind::Hoarder => SLIME_STEP_TICKS,
-            Kind::Pinchbat if laden => LADEN_STEP_TICKS,
-            Kind::Pinchbat => PINCHBAT_STEP_TICKS,
-            Kind::Safeback => SAFEBACK_STEP_TICKS,
-            Kind::Imp => IMP_STEP_TICKS,
-            Kind::Mintmaster => MINTMASTER_STEP_TICKS,
-        };
+        // A scared one runs as a Pinchbat does with its claws full.
+        let flees = laden || spell == Some(Spell::Scared);
+        let slowed = if spell == Some(Spell::Slowed) { 2 } else { 1 };
+        let pace = slowed
+            * match kind {
+                Kind::Slime | Kind::Hoarder => SLIME_STEP_TICKS,
+                Kind::Pinchbat if laden => LADEN_STEP_TICKS,
+                Kind::Pinchbat => PINCHBAT_STEP_TICKS,
+                Kind::Safeback => SAFEBACK_STEP_TICKS,
+                Kind::Imp => IMP_STEP_TICKS,
+                Kind::Mintmaster => MINTMASTER_STEP_TICKS,
+            };
         let steps = self.ticks.is_multiple_of(pace);
+        let purse = (self.lure.x, self.lure.y);
+        let fooled = self.ticks < self.lure.until
+            && !kind.is_boss()
+            && monster.x.abs_diff(purse.0) + monster.y.abs_diff(purse.1) <= PURSE_SIGHT;
 
         if let Some(direction) = monster.aim {
             if ready {
@@ -449,9 +589,14 @@ impl Monsters {
                 monster.aim = None;
                 monster.wait = kind.rest_ticks();
             }
+        } else if fooled {
+            // It has eyes for nothing but the purse.
+            if steps {
+                (monster.x, monster.y) = self.approach(map, players, monster, purse);
+            }
         } else if let Some(prey) = self.nearest(players, monster) {
             let to = (prey.x, prey.y);
-            if laden {
+            if flees {
                 if steps {
                     (monster.x, monster.y) = self.flee(map, players, monster, to);
                 }
@@ -488,7 +633,8 @@ impl Monsters {
     /// coins of whoever still stands there, unless another bat has theirs.
     fn pinch(&mut self, run: &Run, players: Players, bat: &mut Monster, direction: Direction) {
         let (x, y) = direction.from(bat.x, bat.y);
-        let Some(victim) = self.player_at(players, x, y) else {
+        let unguarded = |p: &&Account<PlayerState>| !self.is_guarded(p.seat);
+        let Some(victim) = self.player_at(players, x, y).filter(unguarded) else {
             return;
         };
         let loot = run.carried(victim, self) * PINCH_PERCENT / 100;
@@ -549,23 +695,28 @@ impl Monsters {
     /// a share of what they carry. It hurts nobody and pays off nothing.
     fn levy(&mut self, run: &Run, players: Players, imp: Monster, direction: Direction) {
         let (x, y) = direction.from(imp.x, imp.y);
-        if let Some(debtor) = self.player_at(players, x, y).filter(|p| self.owes(p)) {
+        let due = |p: &&Account<PlayerState>| self.owes(p) && !self.is_guarded(p.seat);
+        if let Some(debtor) = self.player_at(players, x, y).filter(due) {
             let fee = run.carried(debtor, self) * run.room.collection_fee_percent() / 100;
             self.fees[debtor.seat as usize] += fee;
         }
     }
 
     /// Takes health off a hero, and notes the tick if that fells them.
+    /// Nothing gets past a shield that is up, or catches a hero in a dash.
     fn wound(&mut self, seat: u8, hit: u16) {
+        if self.is_guarded(seat) {
+            return;
+        }
         self.damage[seat as usize] += hit;
         if self.is_dead(seat) {
             self.fell_at[seat as usize] = self.ticks + 1;
         }
     }
 
-    /// One step of a laden Pinchbat away from a hero: to the free tile
-    /// beside it that is furthest from them, if that is any further than
-    /// where it is. Returns the tile it ends on.
+    /// One step of a laden Pinchbat or a scared monster away from a hero:
+    /// to the free tile beside it that is furthest from them, if that is
+    /// any further than where it is. Returns the tile it ends on.
     fn flee(&self, map: &Map, players: Players, bat: Monster, from: (u8, u8)) -> (u8, u8) {
         let gap = |&(x, y): &(u8, u8)| x.abs_diff(from.0) + y.abs_diff(from.1);
         let here = (bat.x, bat.y);
@@ -827,17 +978,17 @@ impl Monsters {
 
         // The Mintmaster wakes once, in front of his press. The dice set the
         // tick as the gate opens, when nobody can borrow any more to make
-        // his dust worth more. A monster in his way holds him up.
+        // his dust worth more. Until he gets up he lies there asleep, and
+        // nothing else can stand on his tile.
         let gate = run.gate_tick();
         if self.ticks == gate {
             let open_for = (run.room.run_slots() / TICK_SLOTS) as u32 - gate;
-            let within = open_for * MINTMASTER_WITHIN_PERCENT / 100;
-            self.mintmaster_at = gate + 1 + self.dice.below(within as u64) as u32;
+            let within = (open_for * MINTMASTER_WITHIN_PERCENT / 100) as u64;
+            let wait = MINTMASTER_WARNING_TICKS + self.dice.below(within) as u32;
+            self.mintmaster_at = gate + wait;
         }
-        let (x, y) = map.press();
-        let due = self.mintmaster_at != 0 && self.ticks >= self.mintmaster_at;
-        if due && self.at(x, y).is_none() {
-            self.list[MINTMASTER] = Monster::wakes(Kind::Mintmaster, (x, y), run.room);
+        if self.mintmaster_at != 0 && self.ticks >= self.mintmaster_at {
+            self.list[MINTMASTER] = Monster::wakes(Kind::Mintmaster, map.press(), run.room);
             self.mintmaster_at = 0;
         }
 

@@ -51,6 +51,7 @@ svg {
 #omen[hidden],
 #boss[hidden],
 #brew[hidden],
+#ability[hidden],
 #debt[hidden],
 .counter[hidden] {
   display: none;
@@ -174,6 +175,31 @@ svg {
   width: 28px;
   height: 28px;
   image-rendering: pixelated;
+}
+
+/* The hero's ability: its picture out of a row of eight, its name, and its key or the seconds it rests. */
+#ability {
+  font-weight: 700;
+}
+
+#ability-icon {
+  width: 28px;
+  height: 28px;
+  background: url("/assets/ui/abilities_64.png") 0 0 / 800% 100%;
+  image-rendering: pixelated;
+}
+
+#ability-key {
+  min-width: 2.5ch;
+  text-align: right;
+}
+
+#ability.ready #ability-key {
+  color: var(--verdigris);
+}
+
+#ability:not(.ready) {
+  opacity: 0.7;
 }
 
 /* A potion that can be brewed shows its key. */

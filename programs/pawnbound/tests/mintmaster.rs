@@ -5,8 +5,9 @@ use {
     pawnbound::{
         monsters::{Kind, Monster, MINTMASTER},
         CALM_TICKS, MINTMASTER_BLANKS, MINTMASTER_DUST_PERCENT, MINTMASTER_HIT,
-        MINTMASTER_REST_TICKS, MINTMASTER_WINDUP_TICKS, MINTMASTER_WITHIN_PERCENT, RESPAWN_TICKS,
-        ROAM_TICKS, SLIME_DROP_PERCENT, SLIME_HEALTH, TICK_SLOTS,
+        MINTMASTER_REST_TICKS, MINTMASTER_WARNING_TICKS, MINTMASTER_WINDUP_TICKS,
+        MINTMASTER_WITHIN_PERCENT, RESPAWN_TICKS, ROAM_TICKS, SLIME_DROP_PERCENT, SLIME_HEALTH,
+        TICK_SLOTS,
     },
     Direction::{Left, Right},
 };
@@ -65,7 +66,9 @@ fn the_dice_set_when_he_wakes_as_the_gate_opens() {
 
     let open_for = (RoomSize::Squad.run_slots() / TICK_SLOTS) as u32 - gate;
     let at = w.monsters(run).mintmaster_at;
-    let window = gate + 1..=gate + open_for * MINTMASTER_WITHIN_PERCENT / 100;
+    // The press is heard for five seconds first.
+    let soonest = gate + MINTMASTER_WARNING_TICKS;
+    let window = soonest..soonest + open_for * MINTMASTER_WITHIN_PERCENT / 100;
     assert!(window.contains(&at), "{at} is not in {window:?}");
     assert_eq!(mintmaster(&w, run).health, 0);
 }
@@ -102,18 +105,16 @@ fn a_solo_hero_meets_a_weaker_one() {
 }
 
 #[test]
-fn a_monster_in_his_way_holds_him_up() {
-    let (mut w, _, run) = alone();
-    w.set_monsters(run, |monsters| {
-        (monsters.list[0].x, monsters.list[0].y) = PRESS;
-        monsters.mintmaster_at = 1;
-    });
-    w.ticks(run, 3);
-    assert_eq!(mintmaster(&w, run).health, 0);
+fn nothing_stands_on_his_tile_while_he_sleeps() {
+    let (mut w, host, run) = alone();
+    w.place(run, &host, (PRESS.0 + 1, PRESS.1));
+    let number = ready(&mut w, run, &host);
+    fails_with(w.step(run, &host, Left, number), "Blocked");
 
-    w.set_monsters(run, |monsters| monsters.list[0].health = 0);
-    w.ticks(run, 1);
-    assert_eq!(mintmaster(&w, run).health, HEALTH);
+    // Once he is up and gone from it, it is floor like any other.
+    put_him(&mut w, run, (PRESS.0 - 3, PRESS.1), HEALTH);
+    step(&mut w, run, &host, Left);
+    assert_eq!(position(&w, run, &host), PRESS);
 }
 
 #[test]

@@ -329,5 +329,5 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
     assert_eq!(slimes_awake(&w, run), pack);
-    assert!(w.last_cost < 200_000, "{} units", w.last_cost);
+    assert!(w.last_cost < 160_000, "{} units", w.last_cost);
 }

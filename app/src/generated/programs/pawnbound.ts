@@ -62,6 +62,7 @@ import {
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
+  getLootChestInstruction,
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getOpenChestInstruction,
@@ -74,6 +75,7 @@ import {
   getThrowCoinsInstruction,
   getTickRunInstruction,
   getTurnTideInstruction,
+  getUseAbilityInstruction,
   parseAskTideInstruction,
   parseAttackInstruction,
   parseBeginRunInstruction,
@@ -86,6 +88,7 @@ import {
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
+  parseLootChestInstruction,
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseOpenChestInstruction,
@@ -98,6 +101,7 @@ import {
   parseThrowCoinsInstruction,
   parseTickRunInstruction,
   parseTurnTideInstruction,
+  parseUseAbilityInstruction,
   type AskTideInput,
   type AttackInput,
   type BeginRunInput,
@@ -110,6 +114,7 @@ import {
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
+  type LootChestInput,
   type MovePlayerInput,
   type OpenBankAsyncInput,
   type OpenChestInput,
@@ -125,6 +130,7 @@ import {
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
+  type ParsedLootChestInstruction,
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedOpenChestInstruction,
@@ -137,6 +143,7 @@ import {
   type ParsedThrowCoinsInstruction,
   type ParsedTickRunInstruction,
   type ParsedTurnTideInstruction,
+  type ParsedUseAbilityInstruction,
   type ProcessUndelegationAsyncInput,
   type ReadyRunInput,
   type SellDustInput,
@@ -146,6 +153,7 @@ import {
   type ThrowCoinsInput,
   type TickRunInput,
   type TurnTideInput,
+  type UseAbilityInput,
 } from "../instructions";
 import {
   findBankPda,
@@ -243,6 +251,7 @@ export enum PawnboundInstruction {
   JoinRun,
   LeaveLobby,
   LeaveRun,
+  LootChest,
   MovePlayer,
   OpenBank,
   OpenChest,
@@ -255,6 +264,7 @@ export enum PawnboundInstruction {
   ThrowCoins,
   TickRun,
   TurnTide,
+  UseAbility,
 }
 
 export function identifyPawnboundInstruction(
@@ -397,6 +407,17 @@ export function identifyPawnboundInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([118, 4, 88, 121, 96, 242, 210, 57]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.LootChest;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([17, 58, 68, 221, 186, 117, 140, 231]),
       ),
       0,
@@ -523,6 +544,17 @@ export function identifyPawnboundInstruction(
   ) {
     return PawnboundInstruction.TurnTide;
   }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([22, 242, 198, 70, 229, 117, 91, 236]),
+      ),
+      0,
+    )
+  ) {
+    return PawnboundInstruction.UseAbility;
+  }
   throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__FAILED_TO_IDENTIFY_INSTRUCTION, {
     instructionData: data,
     programName: "pawnbound",
@@ -546,6 +578,7 @@ export type ParsedPawnboundInstruction<
   | ({ instructionType: PawnboundInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.LootChest } & ParsedLootChestInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.OpenChest } & ParsedOpenChestInstruction<TProgram>)
@@ -561,7 +594,8 @@ export type ParsedPawnboundInstruction<
   | ({ instructionType: PawnboundInstruction.StartRun } & ParsedStartRunInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.ThrowCoins } & ParsedThrowCoinsInstruction<TProgram>)
   | ({ instructionType: PawnboundInstruction.TickRun } & ParsedTickRunInstruction<TProgram>)
-  | ({ instructionType: PawnboundInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>);
+  | ({ instructionType: PawnboundInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>)
+  | ({ instructionType: PawnboundInstruction.UseAbility } & ParsedUseAbilityInstruction<TProgram>);
 
 export function parsePawnboundInstruction<TProgram extends string>(
   instruction: Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array>,
@@ -652,6 +686,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseLeaveRunInstruction(instruction),
       };
     }
+    case PawnboundInstruction.LootChest: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.LootChest,
+        ...parseLootChestInstruction(instruction),
+      };
+    }
     case PawnboundInstruction.MovePlayer: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -736,6 +777,13 @@ export function parsePawnboundInstruction<TProgram extends string>(
         ...parseTurnTideInstruction(instruction),
       };
     }
+    case PawnboundInstruction.UseAbility: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnboundInstruction.UseAbility,
+        ...parseUseAbilityInstruction(instruction),
+      };
+    }
     default:
       throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__UNRECOGNIZED_INSTRUCTION_TYPE, {
         instructionType: instructionType as string,
@@ -810,6 +858,10 @@ export type PawnboundPluginInstructions = {
     input: LeaveRunInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getLeaveRunInstruction> & SelfPlanAndSendFunctions;
+  lootChest: (
+    input: LootChestInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getLootChestInstruction> & SelfPlanAndSendFunctions;
   movePlayer: (
     input: MovePlayerInput,
     config?: { programAddress?: Address | HasAddress },
@@ -858,6 +910,10 @@ export type PawnboundPluginInstructions = {
     input: TurnTideInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getTurnTideInstruction> & SelfPlanAndSendFunctions;
+  useAbility: (
+    input: UseAbilityInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUseAbilityInstruction> & SelfPlanAndSendFunctions;
 };
 
 export type PawnboundPluginPdas = {
@@ -988,6 +1044,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          lootChest: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getLootChestInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           movePlayer: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1074,6 +1137,13 @@ export function pawnboundProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getTurnTideInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          useAbility: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUseAbilityInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

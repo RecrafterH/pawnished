@@ -622,6 +622,26 @@ impl World {
         self.send_to(Ephemeral, attack, &[who])
     }
 
+    pub fn use_ability(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        direction: Direction,
+        number: u32,
+    ) -> Result<(), String> {
+        let mut ability = instruction(
+            accounts::UseAbility {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::UseAbility { direction, number },
+        );
+        ability.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, ability, &[who])
+    }
+
     pub fn open_chest(&mut self, run: Pubkey, who: &Keypair, number: u32) -> Result<(), String> {
         let mut open = instruction(
             accounts::OpenChest {
@@ -634,6 +654,20 @@ impl World {
         );
         open.accounts.extend(self.players_of(run));
         self.send_to(Ephemeral, open, &[who])
+    }
+
+    pub fn loot_chest(&mut self, run: Pubkey, who: &Keypair) -> Result<(), String> {
+        let mut loot = instruction(
+            accounts::OpenChest {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::LootChest {},
+        );
+        loot.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, loot, &[who])
     }
 
     pub fn brew(&mut self, run: Pubkey, who: &Keypair, potion: Potion) -> Result<(), String> {
@@ -967,6 +1001,16 @@ pub fn swing(
 ) -> Result<(), String> {
     let number = ready(w, run, who);
     w.attack(run, who, direction, number)
+}
+
+pub fn ability(
+    w: &mut World,
+    run: Pubkey,
+    who: &Keypair,
+    direction: Direction,
+) -> Result<(), String> {
+    let number = ready(w, run, who);
+    w.use_ability(run, who, direction, number)
 }
 
 /// Walks the shortest way to a tile, around walls, chests and monsters.
