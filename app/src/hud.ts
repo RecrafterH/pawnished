@@ -1,15 +1,18 @@
 import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
+import { GEAR, type Slot } from "./chain/gear";
 import { seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
 import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
+import { WARES } from "./wares";
 import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
   H_E_A_R_T as HEART,
+  Gear,
   Hero,
   LOBBY_SECONDS,
   Potion,
@@ -17,11 +20,10 @@ import {
   MINTMASTER_WARNING_TICKS,
   SLOTS_PER_SECOND,
   TICK_SLOTS,
-  TICKET_NAME,
 } from "./generated";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
-const ESCAPED_KEY = "pawnbound.escaped";
+const ESCAPED_KEY = "pawnished.escaped";
 
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
@@ -35,7 +37,7 @@ const PRESS_WARNING_SECONDS = Number(
 const REPAYMENTS = [5n, 25n, undefined];
 
 /** The debtor picked last, by their number in the program's `Hero`. */
-const HERO_KEY = "pawnbound.hero";
+const HERO_KEY = "pawnished.hero";
 
 /** The ways down, as the buttons name them. Each has its number key at the gate. */
 const ROOMS: [RoomSize, string][] = [
@@ -151,6 +153,44 @@ function contractCard(session: Session): () => void {
   };
 }
 
+/**
+ * Returns what draws the wardrobe on the debtor's card: what of the wallet's
+ * pawn tickets they wear into the next run, and a pet. A click changes it.
+ * It only shows for a wallet that holds something to wear, and not in a run.
+ */
+function wardrobe(session: Session): (open: boolean) => void {
+  const row = element("debtor-worn");
+  const empty = ["Nothing worn", "No pet"];
+  const slots = [...row.querySelectorAll("button")].map((button, i) => {
+    const slot = i as Slot;
+    button.addEventListener("click", () => session.change(slot));
+    return {
+      slot,
+      button,
+      picture: button.querySelector("img")!,
+      label: button.querySelector("span")!,
+    };
+  });
+  return (open) => {
+    let any = false;
+    for (const { slot, button, picture, label } of slots) {
+      const { fits, wears } = session.wardrobe(slot);
+      button.hidden = fits.length === 0;
+      any ||= fits.length > 0;
+      picture.hidden = !wears;
+      if (!wears) {
+        write(label, empty[slot]);
+        continue;
+      }
+      const { name, file, does } = GEAR[wears.gear];
+      const path = `/assets/tickets/${file}.png`;
+      if (!picture.src.endsWith(path)) picture.src = path;
+      write(label, `${name}. ${does}`);
+    }
+    row.hidden = !open || !any;
+  };
+}
+
 /** Who is at the door of the room the player waits at, and what happens next. */
 function atTheDoor(session: Session): string {
   const { run } = session;
@@ -208,6 +248,49 @@ function merchant(session: Session): string {
   if (paid === 0n) return "Bring me gilded dust and I will pay you for it.";
   const trend = session.rising() ? "It is going up." : "It is going down.";
   return `Dust is at ${percent(session.price())}. ${trend} I pay ${running(paid)} HELLER for yours.`;
+}
+
+/**
+ * Returns what draws the Merchant's wares: a button for each at his stall,
+ * with its price and its number key, and on the belt what the hero carries.
+ */
+function shop(session: Session): () => void {
+  const [shelf, belt] = [element("wares"), element("belt")];
+  const picture = (file: string) => {
+    const icon = document.createElement("img");
+    icon.src = `/assets/wares/${file}.png`;
+    icon.alt = "";
+    return icon;
+  };
+  const stock = WARES.map(({ ware, name, file, does, key }, i) => {
+    const button = document.createElement("button");
+    const label = document.createElement("span");
+    button.title = does;
+    button.append(picture(file), label);
+    button.addEventListener("click", () => session.buy(ware));
+    shelf.append(button);
+
+    const carried = document.createElement("span");
+    const count = document.createElement("span");
+    carried.title = `${name}. ${does}`;
+    carried.append(picture(file), count);
+    belt.append(carried);
+    return { ware, name, key, number: i + 1, button, label, carried, count };
+  });
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    const wanted = stock[Number(key) - 1];
+    if (wanted && !repeat && session.atMerchant()) session.buy(wanted.ware);
+  });
+  return () => {
+    for (const { ware, name, key, number, button, label, carried, count } of stock) {
+      write(label, `${number} · ${name} · ${coins(session.priceOf(ware))}`);
+      button.disabled = !session.canBuy(ware);
+      const held = session.carries(ware);
+      carried.hidden = held === 0;
+      write(count, key ? `${key.toUpperCase()} ×${held}` : "");
+    }
+    belt.hidden = !session.inRun() || stock.every(({ carried }) => carried.hidden);
+  };
 }
 
 /** Where something is from the hero, as on a compass. */
@@ -391,8 +474,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   ];
   const [repay, ticket, terms] = [element("repay"), element("ticket"), element("contract")];
   const showContract = contractCard(session);
+  const showWardrobe = wardrobe(session);
   const ticketLink = element<HTMLAnchorElement>("ticket-link");
-  write(element("ticket-name"), `You carried out ${TICKET_NAME}.`);
+  const ticketPicture = element<HTMLImageElement>("ticket-picture");
+  const [ticketName, ticketDoes] = [element("ticket-name"), element("ticket-does")];
   const repayments = REPAYMENTS.map((whole) => {
     const amount = whole === undefined ? undefined : whole * HELLER;
     const button = document.createElement("button");
@@ -418,6 +503,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     element("trade-line"),
     element<HTMLButtonElement>("sell"),
   ];
+  const showShop = shop(session);
   const [dust, price, drop] = [element("dust"), element("price"), element("drop")];
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
   const [brew, omen] = [element("brew"), element("omen")];
@@ -431,7 +517,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   let dunnedSince: number | undefined;
   /** When the Mintmaster was first seen awake. */
   let mintmasterSince: number | undefined;
-  let hammerSince: number | undefined;
+  let [found, dropped, foundSince] = [Gear.None, Gear.None, 0];
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
@@ -528,6 +614,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
 
   /** The Merchant's panel, while the hero stands at his stall. */
   const haggle = () => {
+    showShop();
     trade.hidden = !session.atMerchant() || session.health() === 0;
     if (trade.hidden) return;
     write(bid, merchant(session));
@@ -550,9 +637,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
    * owes him.
    */
   const news = (): string => {
-    hammerSince = session.player?.hammer ? (hammerSince ?? performance.now()) : undefined;
-    if (hammerSince !== undefined && performance.now() - hammerSince < NEWS_SECONDS * 1000) {
-      return "The Mintmaster's hammer is yours. Carry it out, and so is its pawn ticket.";
+    const find = session.player?.find ?? Gear.None;
+    if (find !== found) [dropped, found, foundSince] = [found, find, performance.now()];
+    if (find !== Gear.None && performance.now() - foundSince < NEWS_SECONDS * 1000) {
+      // The hammer needs both hands: what a chest held is left behind for it.
+      if (dropped !== Gear.None) {
+        return `You drop ${GEAR[dropped].name}. The Mintmaster's hammer needs both hands.`;
+      }
+      return `You found ${GEAR[find].name}. Carry it out, and its pawn ticket is yours.`;
     }
     const mintmaster = session.mintmaster()?.monster;
     mintmasterSince = mintmaster ? (mintmasterSince ?? performance.now()) : undefined;
@@ -703,6 +795,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     descend.hidden = at !== "gate" || !free;
     ledger.hidden = at !== "usurer";
     stall.hidden = at !== "merchant";
+    showWardrobe(!inRun && session.canChoose());
     if (!inRun) {
       pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
@@ -740,7 +833,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
         button.disabled = (held ?? 0n) < sum;
       });
       ticket.hidden = !session.ticket;
-      if (session.ticket) ticketLink.href = explorer(session.ticket);
+      if (session.ticket) {
+        const { name, file, does } = GEAR[session.ticket.gear];
+        const path = `/assets/tickets/${file}.png`;
+        if (!ticketPicture.src.endsWith(path)) ticketPicture.src = path;
+        write(ticketName, `You carried out ${name}.`);
+        write(ticketDoes, does);
+        ticketLink.href = explorer(session.ticket.mint);
+      }
     }
     requestAnimationFrame(draw);
   };

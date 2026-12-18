@@ -4,6 +4,8 @@ import type { Cast, Session } from "../chain/session";
 import { DEBTORS } from "../heroes";
 import {
   Direction,
+  Gear,
+  Ware,
   Hero,
   Kind,
   MINTMASTER_REACH,
@@ -73,6 +75,7 @@ const SOUNDS = [
   "hoarder_wakes",
   "mintmaster_wakes",
   "chest_open",
+  "hound_growl",
   "ability_garrick",
   "ability_wren",
   "ability_oswin",
@@ -107,6 +110,7 @@ const EFFECTS = {
   potion_haste: { file: "fx/potion_haste_64.png", size: 64, ms: 350 },
   potion_strength: { file: "fx/potion_strength_64.png", size: 64, ms: 350 },
   heart: { file: "fx/heart_drop_24.png", size: 24, ms: 640 },
+  fire: { file: "fx/burning_tile_32.png", size: 32, ms: 420 },
   heal: { file: "fx/heal_32.png", size: 32, ms: 320 },
   shockwave: { file: "fx/coin_shockwave_160.png", size: 160, ms: 420 },
   shield: { file: "fx/garrick_shield_64.png", size: 64, ms: 300, turns: true },
@@ -169,6 +173,20 @@ const LOCK = { width: 24, height: 4, above: 8, back: 0x1c1410, fill: 0xe0a83a };
 const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
 
 /**
+ * A pet at our hero's heels. It never fights and nothing can hurt it. The
+ * hound growls and looks to another hero who comes within `HOUND_TILES`;
+ * the ferret runs to the side of the hero the nearest shut chest lies on.
+ */
+const PETS: Partial<Record<Gear, { key: string; file: string }>> = {
+  [Gear.Hound]: { key: "pet_hound", file: "pets/pet_hound_32.png" },
+  [Gear.Ferret]: { key: "pet_ferret", file: "pets/pet_ferret_32.png" },
+};
+const PET = { frames: 6, rate: 10, catchUp: 0.12, restPx: 2 };
+const HOUND_TILES = 10;
+/** How solid a hero looks to their own player while a shade draught hides them. */
+const SHADED = 0.45;
+
+/**
  * What an ability looks like where it lands. Oswin's bomb and Brannoc's
  * crack are drawn in ways of their own, and Mags's purse is drawn where the
  * chain has it.
@@ -195,7 +213,7 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: wide ?? size, frameHeight: size });
   }
-  for (const { key, file } of [CHEST, MARK]) {
+  for (const { key, file } of [CHEST, MARK, ...Object.values(PETS)]) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
   }
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
@@ -217,6 +235,10 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
       }),
     );
   }
+  for (const { key } of Object.values(PETS)) {
+    const frames = anims.generateFrameNumbers(key, { start: 0, end: PET.frames - 1 });
+    anims.create({ key, frames, frameRate: PET.rate, repeat: -1 });
+  }
   anims.create({
     key: CHEST.key,
     frames: anims.generateFrameNumbers(CHEST.key, { start: 1 }),
@@ -237,6 +259,9 @@ export class Play extends Phaser.Scene {
   private chests: { sprite: Phaser.GameObjects.Sprite; open: boolean }[] = [];
   /** The bar over the chest our hero is opening: its back and what has filled. */
   private lock?: Phaser.GameObjects.Rectangle[];
+  /** Our hero's pet, if they wear one, and whether the hound has growled at who is near. */
+  private pet?: Phaser.GameObjects.Sprite;
+  private growled = false;
   /** The Mintmaster asleep at his press, until he wakes. */
   private sleeper?: Phaser.GameObjects.Sprite;
   /** Mags's false purse, for as long as it lies there. */
@@ -263,6 +288,9 @@ export class Play extends Phaser.Scene {
   private strike: Phaser.Input.Keyboard.Key[] = [];
   private open?: Phaser.Input.Keyboard.Key;
   private ability?: Phaser.Input.Keyboard.Key;
+  private shaded = false;
+  private flask?: Phaser.Input.Keyboard.Key;
+  private draught?: Phaser.Input.Keyboard.Key;
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
@@ -279,6 +307,8 @@ export class Play extends Phaser.Scene {
     // E is also the key of the gate and the Merchant, which the page listens for itself.
     this.open = this.input.keyboard!.addKey("E", false);
     this.ability = this.input.keyboard!.addKey("C", false);
+    this.flask = this.input.keyboard!.addKey("R", false);
+    this.draught = this.input.keyboard!.addKey("V", false);
 
     this.cameras.main.setRoundPixels(true);
     this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this));
@@ -314,6 +344,10 @@ export class Play extends Phaser.Scene {
     }
     this.health = health;
     this.hero!.under(session.worksFor(Potion.Haste) > 0, session.worksFor(Potion.Strength) > 0);
+    // In the shade the hero is half seen, by the player too.
+    const shaded = session.shaded();
+    if (shaded !== this.shaded) this.hero!.sprite.setAlpha(shaded ? SHADED : 1);
+    this.shaded = shaded;
     this.deal();
     this.gate();
     this.chase();
@@ -362,6 +396,57 @@ export class Play extends Phaser.Scene {
     this.pick();
     this.doze();
     this.bait();
+    this.heel();
+  }
+
+  /** Keeps the hero's pet at their side, on the side of what it has scented. */
+  private heel(): void {
+    const { session, hero } = this;
+    const worn = session.player?.worn[1] ?? Gear.None;
+    const sheet = PETS[worn];
+    if (!sheet || !hero || !session.isInside(session.player!)) {
+      this.pet?.destroy();
+      return void (this.pet = undefined);
+    }
+    const { x, y } = session.hero;
+    const far = (at: { x: number; y: number }) => Math.abs(at.x - x) + Math.abs(at.y - y);
+    const nearest = <T extends { x: number; y: number }>(all: T[]) =>
+      all.reduce<T | undefined>(
+        (best, at) => (!best || far(at) < far(best) ? at : best),
+        undefined,
+      );
+    const chests = session.monsters?.chests.filter((chest) => chest.x !== 0 && !chest.open) ?? [];
+    const near = session
+      .rivals()
+      .filter((rival) => session.isInside(rival) && far(rival) <= HOUND_TILES);
+    const scent = worn === Gear.Ferret ? nearest(chests) : nearest(near);
+    if (worn === Gear.Hound) {
+      if (scent && !this.growled) this.sound.play("hound_growl");
+      this.growled = scent !== undefined;
+    }
+
+    // A tile to the side of the scent, or else behind the hero.
+    const [dx, dy] = scent ? [scent.x - x, scent.y - y] : [0, 0];
+    const wide = Math.abs(dx) >= Math.abs(dy);
+    const [sx, sy] = scent
+      ? [wide ? Math.sign(dx) : 0, wide ? 0 : Math.sign(dy)]
+      : [
+          session.facing === Direction.Left ? 1 : session.facing === Direction.Right ? -1 : 0,
+          session.facing === Direction.Up ? 1 : session.facing === Direction.Down ? -1 : 0,
+        ];
+    const [tx, ty] = [hero.sprite.x + sx * TILE * 0.7, hero.sprite.y + sy * TILE * 0.7];
+    const pet = (this.pet ??= this.add.sprite(tx, ty, sheet.key).setOrigin(0.5, 0.8));
+    const [gx, gy] = [tx - pet.x, ty - pet.y];
+    const moving = Math.abs(gx) + Math.abs(gy) > PET.restPx;
+    if (moving) {
+      pet.setPosition(pet.x + gx * PET.catchUp, pet.y + gy * PET.catchUp);
+      pet.play(sheet.key, true);
+      // The sheets are drawn looking to the right.
+      if (Math.abs(gx) > PET.restPx) pet.setFlipX(gx < 0);
+    } else {
+      pet.stop().setFrame(0);
+    }
+    pet.setDepth(pet.y);
   }
 
   /** Lays a false purse where the chain has one, whoever threw it. */
@@ -673,6 +758,9 @@ export class Play extends Phaser.Scene {
     this.lock = undefined;
     this.sleeper?.destroy();
     this.sleeper = undefined;
+    this.pet?.destroy();
+    this.pet = undefined;
+    this.growled = this.shaded = false;
     this.purse?.destroy();
     this.purse = undefined;
     this.unmark();
@@ -702,6 +790,16 @@ export class Play extends Phaser.Scene {
     if (chest) this.struck = { x: chest.x, y: chest.y };
     const cast = Phaser.Input.Keyboard.JustDown(this.ability!) && session.useAbility();
     if (cast) this.cast(cast);
+    // A flask is thrown the way the hero faces, and burns where it bursts.
+    const burns = Phaser.Input.Keyboard.JustDown(this.flask!) && session.useWare(Ware.Flask);
+    if (burns) {
+      this.hero!.swing();
+      for (const { x, y } of burns) this.effect("fire", x, y);
+      this.sound.play("ability_oswin");
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.draught!) && session.useWare(Ware.Shade)) {
+      this.sound.play("potion_brew");
+    }
     const direction = this.walking!.held();
     if (direction !== undefined && session.step(direction)) this.walking!.footstep();
   }

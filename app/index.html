@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pawnbound</title>
+    <title>Pawnished</title>
     <link rel="icon" href="/assets/logo/favicon.ico" />
-    <link rel="apple-touch-icon" href="/assets/logo/pawnbound_icon_180.png" />
+    <link rel="apple-touch-icon" href="/assets/logo/pawnished_icon_180.png" />
     <link rel="stylesheet" href="/assets/fonts/fonts.css" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -33,6 +33,7 @@
           <span id="drop"></span>
         </div>
         <div id="brew" class="panel" hidden></div>
+        <div id="belt" class="panel" hidden></div>
         <div id="ability" class="panel" hidden>
           <span id="ability-icon"></span>
           <span id="ability-name"></span>
@@ -72,6 +73,7 @@
       <div>
         <p id="trade-line"></p>
         <button id="sell">E · Sell the dust</button>
+        <div id="wares"></div>
       </div>
     </div>
     <div id="exit" class="panel counter" hidden>
@@ -82,7 +84,7 @@
       </div>
     </div>
     <div id="town">
-      <img class="wordmark" src="/assets/logo/pawnbound_wordmark_x2.png" alt="Pawnbound" />
+      <p class="wordmark"><span>Pawn</span>ished</p>
       <div id="foot">
         <div id="debtor" class="panel">
           <div class="row">
@@ -98,6 +100,10 @@
               <p id="debtor-owes"></p>
               <div class="bar"><div id="debtor-repaid"></div></div>
             </div>
+          </div>
+          <div id="debtor-worn" hidden>
+            <button class="quiet" title="Change what they wear"><img alt="" /><span></span></button>
+            <button class="quiet" title="Change their pet"><img alt="" /><span></span></button>
           </div>
           <p id="debtor-weapon"></p>
           <p id="debtor-ability"></p>
@@ -127,9 +133,10 @@
             </div>
           </div>
           <div id="ticket" class="panel" hidden>
-            <img src="/assets/tickets/ticket_hammer.png" alt="A pawn ticket" />
+            <img id="ticket-picture" alt="A pawn ticket" />
             <div>
               <p id="ticket-name"></p>
+              <p id="ticket-does"></p>
               <p>Its pawn ticket is in your wallet. It is yours to keep or to trade.</p>
               <a id="ticket-link" target="_blank" rel="noopener">See it on Solana</a>
             </div>
@@ -144,7 +151,8 @@
       </div>
       <p id="keys">
         Arrows or WASD to walk · Q or E for another debtor · Down below: Space or J to strike, C for
-        your ability, 1 or 2 to borrow at a stall, E to open a chest or pay the toll at the gate
+        your ability, R to throw a flask, V to drink shade, 1 or 2 to borrow at a stall, E to open a
+        chest or pay the toll at the gate
       </p>
     </div>
     <script type="module" src="/src/main.ts"></script>

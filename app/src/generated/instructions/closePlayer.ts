@@ -38,7 +38,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { findEscrowPda, findMonstersPda, findVaultPda } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const CLOSE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   225, 227, 204, 63, 32, 122, 58, 227,
@@ -49,7 +49,7 @@ export function getClosePlayerDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type ClosePlayerInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
@@ -149,7 +149,7 @@ export async function getClosePlayerInstructionAsync<
   TAccountVault extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: ClosePlayerAsyncInput<
     TAccountRun,
@@ -200,7 +200,7 @@ export async function getClosePlayerInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -335,7 +335,7 @@ export function getClosePlayerInstruction<
   TAccountVault extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: ClosePlayerInput<
     TAccountRun,
@@ -381,7 +381,7 @@ export function getClosePlayerInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -464,7 +464,7 @@ export function getClosePlayerInstruction<
 }
 
 export type ParsedClosePlayerInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

@@ -45,7 +45,7 @@ import {
   findDelegationMetadataPlayerPda,
   findDelegationRecordPlayerPda,
 } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const DELEGATE_PLAYER_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   235, 159, 245, 102, 161, 199, 254, 89,
@@ -56,7 +56,7 @@ export function getDelegatePlayerDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type DelegatePlayerInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountBufferPlayer extends string | AccountMeta<string> = string,
@@ -159,7 +159,7 @@ export async function getDelegatePlayerInstructionAsync<
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: DelegatePlayerAsyncInput<
     TAccountPayer,
@@ -206,7 +206,7 @@ export async function getDelegatePlayerInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -363,7 +363,7 @@ export function getDelegatePlayerInstruction<
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: DelegatePlayerInput<
     TAccountPayer,
@@ -408,7 +408,7 @@ export function getDelegatePlayerInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -505,7 +505,7 @@ export function getDelegatePlayerInstruction<
 }
 
 export type ParsedDelegatePlayerInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

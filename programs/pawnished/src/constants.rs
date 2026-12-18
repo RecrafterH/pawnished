@@ -1,0 +1,688 @@
+use anchor_lang::prelude::*;
+
+#[constant]
+pub const RUN_SEED: &[u8] = b"run";
+
+#[constant]
+pub const PLAYER_SEED: &[u8] = b"player";
+
+#[constant]
+pub const MONSTERS_SEED: &[u8] = b"monsters";
+
+#[constant]
+pub const BANK_SEED: &[u8] = b"bank";
+
+#[constant]
+pub const VAULT_SEED: &[u8] = b"vault";
+
+#[constant]
+pub const FAUCET_SEED: &[u8] = b"faucet";
+
+#[constant]
+pub const ESCROW_SEED: &[u8] = b"escrow";
+
+/// A debtor's contract with the Usurer: `[CONTRACT_SEED, wallet, hero]`.
+#[constant]
+pub const CONTRACT_SEED: &[u8] = b"debtor";
+
+/// The largest room. Every run reserves this many seats.
+pub const MAX_SEATS: usize = 8;
+
+/// HELLER has 6 decimals; amounts on chain are always whole base units.
+#[constant]
+pub const HELLER_DECIMALS: u8 = 6;
+
+#[constant]
+pub const HELLER: u64 = 1_000_000;
+
+/// The faucet fills a wallet up to this much.
+#[constant]
+pub const FAUCET_HELLER: u64 = 50 * HELLER;
+
+/// Only a wallet that holds less than this may go to the faucet.
+#[constant]
+pub const FAUCET_FLOOR: u64 = 25 * HELLER;
+
+/// The purses a host can choose from. Everyone in the room stakes the same.
+pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
+
+/// After this, anyone may start a lobby, so a host who walks off can't
+/// keep the others waiting.
+#[constant]
+pub const LOBBY_SECONDS: i64 = 30;
+
+/// A closed lobby has this long to get everyone to the rollup and begin.
+/// After that anyone may call the run off, so nobody's seat is stuck there.
+#[constant]
+pub const START_SECONDS: i64 = 60;
+
+/// MagicBlock's rollups make a block every 10 ms. Everything that happens
+/// during a run is timed in rollup slots.
+#[constant]
+pub const SLOTS_PER_SECOND: u64 = 100;
+
+/// Players walk 5 tiles a second.
+#[constant]
+pub const STEP_SLOTS: u64 = SLOTS_PER_SECOND / 5;
+
+/// A swing of a sword takes as long as two steps. See `Hero::swing_slots`
+/// for the other weapons.
+#[constant]
+pub const ATTACK_SLOTS: u64 = 2 * STEP_SLOTS;
+
+/// How much too early a step or a swing may arrive, so network jitter doesn't
+/// make play stutter. It counts against the next one, so nobody gets faster.
+#[constant]
+pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
+
+/// Monsters act once per tick, four times a second.
+#[constant]
+pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
+
+/// A late call catches up this many ticks at most, so it can never run out
+/// of compute: the heaviest three ticks of a full room take about 150,000
+/// units. That fits a call that asks for no more than the 200,000 every
+/// call gets, with room to spare, and the page and the crank ask for twice
+/// that. The next call does the rest.
+#[constant]
+pub const MAX_TICKS_PER_CALL: u32 = 3;
+
+/// Nothing attacks in the first three seconds of a run.
+#[constant]
+pub const CALM_TICKS: u32 = 12;
+
+/// The most monsters a map can hold.
+pub const MAX_MONSTERS: usize = 41;
+
+/// The most places on a map where a chest may stand, and the most chests a
+/// run puts out.
+pub const MAX_CHEST_SPOTS: usize = 24;
+
+pub const MAX_CHESTS: usize = 8;
+
+/// Opening a chest takes a second and a half, in which its finder can
+/// neither walk nor swing. It holds the dust of one slime, as a slime
+/// leaves it at the start of a run, and this many fragments of one colour.
+#[constant]
+pub const CHEST_SLOTS: u64 = 3 * SLOTS_PER_SECOND / 2;
+
+#[constant]
+pub const CHEST_FRAGMENTS: u8 = 2;
+
+/// The most places on a map where a slime may wait.
+pub const MAX_LAIRS: usize = 48;
+
+/// A dead slime wakes again after twenty seconds, somewhere else.
+#[constant]
+pub const RESPAWN_TICKS: u8 = 80;
+
+/// Nothing wakes this close to a hero, or to the gate.
+#[constant]
+pub const WAKE_DISTANCE: u8 = 6;
+
+/// The dungeon feeds on debt: with every hero in the room borrowed to the
+/// limit, the dead come back this much faster, in percent. No more than
+/// that, so nobody borrows just to spoil the room for the others.
+#[constant]
+pub const DEBT_STIR_PERCENT: u64 = 50;
+
+/// When the gate opens the Usurer's patience is gone. The dead come back
+/// twice as fast, and this many more slimes wake, in percent of the pack.
+pub const SURGE_PERCENT: usize = 50;
+
+/// Once a minute, until the gate opens, a Hoarder wakes: a fat slime that
+/// everyone in the room is told about.
+#[constant]
+pub const HOARDER_TICKS: u32 = 240;
+
+/// It takes three times the hits of a slime, and spills a fragment at
+/// every third of them.
+#[constant]
+pub const HOARDER_HEALTH: u8 = 9;
+
+/// The Hoarder keeps away from where heroes start.
+#[constant]
+pub const HOARDER_DISTANCE: u8 = 8;
+
+/// Every other slime leaves a fragment behind, of any colour.
+#[constant]
+pub const FRAGMENT_ONE_IN: u64 = 2;
+
+/// The fragments of one colour a potion takes, and what the Alchemist
+/// makes do with.
+#[constant]
+pub const BREW_FRAGMENTS: u8 = 3;
+
+#[constant]
+pub const ALCHEMIST_BREW_FRAGMENTS: u8 = 2;
+
+/// Potions a hero may drink in one run, and the Alchemist.
+#[constant]
+pub const MAX_POTIONS: u8 = 2;
+
+#[constant]
+pub const ALCHEMIST_MAX_POTIONS: u8 = 3;
+
+/// A potion of healing gives two hearts back.
+#[constant]
+pub const POTION_HEAL: u16 = 20;
+
+/// A potion of haste makes steps a quarter shorter for six seconds, or
+/// until the hero swings.
+#[constant]
+pub const HASTE_STEP_SLOTS: u64 = STEP_SLOTS * 3 / 4;
+
+#[constant]
+pub const HASTE_SLOTS: u64 = 6 * SLOTS_PER_SECOND;
+
+/// A potion of strength doubles what a swing does to a monster for ten
+/// seconds. It does nothing to another hero.
+#[constant]
+pub const STRENGTH_SLOTS: u64 = 10 * SLOTS_PER_SECOND;
+
+/// One kill in five gives a hurt hero half a heart back, and then none for
+/// the next 25 seconds.
+#[constant]
+pub const HEART_ONE_IN: u64 = 5;
+
+#[constant]
+pub const HEART_HEAL: u16 = 5;
+
+#[constant]
+pub const HEART_SLOTS: u64 = 25 * SLOTS_PER_SECOND;
+
+/// The most stalls the Usurer can have on a map.
+pub const MAX_STALLS: usize = 4;
+
+/// Health is counted in tenths of a heart.
+#[constant]
+pub const HEART: u16 = 10;
+
+/// Most heroes have five hearts. See `Hero::health` for the two who differ.
+#[constant]
+pub const PLAYER_HEALTH: u16 = 5 * HEART;
+
+/// A glaive or a crook reaches this many tiles in a line.
+#[constant]
+pub const LINE_REACH: u8 = 2;
+
+/// A thrown vial breaks on the first thing this far away in a line: never
+/// on what stands next to the thrower.
+#[constant]
+pub const THROW_NEAR: u8 = 2;
+#[constant]
+pub const THROW_FAR: u8 = 4;
+
+/// What a blow does to a monster that never saw it coming, and under a
+/// potion of strength. The two do not add up.
+#[constant]
+pub const HEAVY_BLOW: u8 = 2;
+
+/// How far a mallet throws a monster back. Any other blow throws it one tile.
+#[constant]
+pub const MALLET_PUSH: u8 = 2;
+
+/// How many hits a Gilded Slime takes.
+#[constant]
+pub const SLIME_HEALTH: u8 = 3;
+
+/// A slime's pounce costs one heart.
+#[constant]
+pub const SLIME_HIT: u16 = 10;
+
+/// A slime notices players this many steps away.
+#[constant]
+pub const SLIME_SIGHT: u8 = 4;
+
+/// How far a slime pounces, in tiles.
+#[constant]
+pub const SLIME_REACH: u8 = 2;
+
+/// The warning before a pounce lands: half a second to step out of its way.
+#[constant]
+pub const SLIME_WINDUP_TICKS: u8 = 2;
+
+/// A hero who goes down alone has every slime to themselves, and gets a
+/// quarter of a second more to step out of a pounce.
+#[constant]
+pub const SOLO_WINDUP_TICKS: u8 = 3;
+
+/// A slime with nobody in sight takes a step every two seconds, any way the
+/// dice say.
+#[constant]
+pub const ROAM_TICKS: u32 = 8;
+
+/// It strays no further than this from where it rose, so the lairs of a
+/// map still say where its slimes are.
+#[constant]
+pub const ROAM_LEASH: u8 = 2;
+
+/// Of the slimes a map has room for, one in this many is a Pinchbat and
+/// another one a Safeback.
+pub const PACK_SHARE: usize = 7;
+
+/// How many hits a Pinchbat takes.
+#[constant]
+pub const PINCHBAT_HEALTH: u8 = 2;
+
+/// A Pinchbat notices players this many steps away.
+#[constant]
+pub const PINCHBAT_SIGHT: u8 = 6;
+
+/// It flies a tile every tick, four a second: no hero outruns it for long.
+#[constant]
+pub const PINCHBAT_STEP_TICKS: u32 = 1;
+
+/// With a hero's coins in its claws it is heavy, and only makes two tiles
+/// a second. A hero who runs after it catches it.
+#[constant]
+pub const LADEN_STEP_TICKS: u32 = 2;
+
+/// After a swoop that missed it takes two seconds before it swoops again.
+#[constant]
+pub const PINCHBAT_REST_TICKS: u8 = 8;
+
+/// A Pinchbat's swoop takes this share of the HELLER a hero carries. It is
+/// small enough that one theft alone never puts a debt over the red line
+/// that was not close to it.
+#[constant]
+pub const PINCH_PERCENT: u64 = 8;
+
+/// How many hits a Safeback takes, none of them from the front.
+#[constant]
+pub const SAFEBACK_HEALTH: u8 = 4;
+
+/// A Safeback notices players this many steps away.
+#[constant]
+pub const SAFEBACK_SIGHT: u8 = 5;
+
+/// It crawls one tile a second.
+#[constant]
+pub const SAFEBACK_STEP_TICKS: u32 = 4;
+
+/// The warning before its slam: three quarters of a second to get out
+/// from beside it, or behind it.
+#[constant]
+pub const SAFEBACK_WINDUP_TICKS: u8 = 3;
+
+/// After a slam it sits for a second and a half without turning.
+#[constant]
+pub const SAFEBACK_REST_TICKS: u8 = 6;
+
+/// A Safeback's slam costs a heart and a half.
+#[constant]
+pub const SAFEBACK_HIT: u16 = 15;
+
+/// One hit does for an imp. Another is sent once it has rested.
+#[constant]
+pub const IMP_HEALTH: u8 = 1;
+
+/// An imp knows where those who owe are, from one end of the largest
+/// map to the other. It has no eyes for anybody else.
+#[constant]
+pub const IMP_SIGHT: u8 = 200;
+
+/// It runs a tile every tick, four a second: a hero who runs gets away
+/// from it, but not by much.
+#[constant]
+pub const IMP_STEP_TICKS: u32 = 1;
+
+/// The warning before it reaches for the purse of whoever stands in front
+/// of it.
+#[constant]
+pub const IMP_WINDUP_TICKS: u8 = 2;
+
+/// After that it stands where it is for a second, hit or miss, before it
+/// comes on again.
+#[constant]
+pub const IMP_REST_TICKS: u8 = 4;
+
+/// An imp's blow takes this share of the HELLER a debtor carries as a
+/// collection fee, and no health. It pays nothing off the debt.
+#[constant]
+pub const COLLECTION_FEE_PERCENT: u64 = 2;
+
+/// Alone there is nobody else for it to go after, and no rival to fear.
+#[constant]
+pub const SOLO_COLLECTION_FEE_PERCENT: u64 = 3;
+
+/// This share of the collection fees is burned. The rest is the vault's.
+#[constant]
+pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
+
+/// The Mintmaster wakes once in a run, after the gate has opened: the dice
+/// pick the moment as it opens, within this share of the time it stays
+/// open. The Usurer lends nothing by then, so no loan can be timed to him.
+/// It is a short while, so that whoever owes always has time to fight him
+/// before their debt first doubles.
+#[constant]
+pub const MINTMASTER_WITHIN_PERCENT: u32 = 10;
+
+/// The press is heard for five seconds before he gets up: the dice never
+/// pick a moment sooner than that after the gate has opened.
+#[constant]
+pub const MINTMASTER_WARNING_TICKS: u32 = 20;
+
+/// He notices players this many steps away, and goes back to his press when
+/// nobody is.
+#[constant]
+pub const MINTMASTER_SIGHT: u8 = 6;
+
+/// He walks two tiles a second.
+#[constant]
+pub const MINTMASTER_STEP_TICKS: u32 = 2;
+
+/// The warning before his hammer comes down: three quarters of a second to
+/// get out of its reach.
+#[constant]
+pub const MINTMASTER_WINDUP_TICKS: u8 = 3;
+
+/// Then he needs a second and a half to lift it again and does not move.
+/// That is the moment to go in.
+#[constant]
+pub const MINTMASTER_REST_TICKS: u8 = 6;
+
+/// The floor throws everyone within this many steps of him, walls or not.
+#[constant]
+pub const MINTMASTER_REACH: u8 = 2;
+
+/// It costs them a heart and a half.
+#[constant]
+pub const MINTMASTER_HIT: u16 = 15;
+
+/// Every hit he takes knocks dust off him: for each one this share of what
+/// a slime leaves at the start of a run. So his hoard is split by who did
+/// the work, and the blow that fells him pays like a slime on top.
+#[constant]
+pub const MINTMASTER_DUST_PERCENT: u64 = 25;
+
+/// At every third of his health he strikes gold blanks that come alive: up
+/// to this many dead slimes of the pack wake two steps from him.
+pub const MINTMASTER_BLANKS: usize = 2;
+
+/// A slime hops one tile every other tick: two tiles a second, so a hero
+/// who runs gets away from it.
+#[constant]
+pub const SLIME_STEP_TICKS: u32 = 2;
+
+/// After a pounce it sits still for a second, hit or miss. That is the
+/// moment to strike back.
+#[constant]
+pub const SLIME_REST_TICKS: u8 = 4;
+
+/// A dead slime leaves gilded dust. At par, the dust of one slime is worth
+/// this share of its killer's stake: their purse and whatever they have
+/// borrowed.
+#[constant]
+pub const SLIME_DROP_PERCENT: u64 = 8;
+
+/// The Merchant's price for dust never leaves these bounds, in hundredths
+/// of a percent of par.
+#[constant]
+pub const PRICE_FLOOR_BPS: u64 = 6_000;
+
+#[constant]
+pub const PRICE_CEILING_BPS: u64 = 12_500;
+
+/// Every ten seconds the price is headed somewhere new.
+#[constant]
+pub const TIDE_TICKS: u32 = 40;
+
+/// Dust worth a whole purse at par, sold at once, presses the price down by
+/// a quarter.
+#[constant]
+pub const SALE_PRESSURE_BPS: u64 = 2_500;
+
+/// Sales never press it down by more than this.
+#[constant]
+pub const MAX_PRESSURE_BPS: u64 = 4_000;
+
+/// The pressure eases off by half a percent of par every second.
+#[constant]
+pub const PRESSURE_EASE_BPS: u64 = 12;
+
+/// The Merchant's fee on every sale. It stays in the vault.
+#[constant]
+pub const MERCHANT_FEE_PERCENT: u64 = 5;
+
+/// Dust still in the pouch at the gate goes to the Tollkeeper, who pays
+/// this share of the Merchant's price.
+#[constant]
+pub const GATE_SALE_PERCENT: u64 = 80;
+
+/// The Usurer lends up to this many purses, once per run.
+#[constant]
+pub const LOAN_PURSES: u64 = 2;
+
+/// His fee, kept back from the loan as he hands it over.
+#[constant]
+pub const LOAN_FEE_PERCENT: u64 = 5;
+
+/// Of that fee, this share is burned. The rest goes to the vault.
+#[constant]
+pub const LOAN_FEE_BURN_PERCENT: u64 = 50;
+
+/// Until the gate opens, a debt grows by 0.2% of the loan every second,
+/// counted in hundredths of a percent.
+#[constant]
+pub const INTEREST_BPS_PER_SECOND: u64 = 20;
+
+/// When the gate opens the Usurer calls his loans in: from then on a debt
+/// doubles every time this share of the run has passed.
+#[constant]
+pub const CALL_IN_PERCENT: u64 = 30;
+
+/// The red line: when a debt reaches this share of what the hero carries,
+/// the Usurer takes it out of that at once and comes for them in person.
+/// It is also the most he takes, so a debtor always keeps the rest.
+#[constant]
+pub const LIQUIDATION_PERCENT: u64 = 85;
+
+/// How long he gloats at his stall before he sets off: two seconds.
+#[constant]
+pub const USURER_WARNING_TICKS: u8 = 8;
+
+/// He takes a step every tick, four a second, and walls do not stop him.
+/// A hero who keeps running stays ahead of him.
+#[constant]
+pub const USURER_STEP_TICKS: u8 = 1;
+
+/// He is after a hero for fifteen seconds. Whoever he has not reached by
+/// then stays in the run.
+#[constant]
+pub const COLLECTION_TICKS: u8 = 60;
+
+/// Whoever he is after can throw coins in his way. A throw costs this share
+/// of the HELLER they carry, and never less than one coin.
+#[constant]
+pub const THROW_PERCENT: u64 = 5;
+
+/// He stops for a second to pick them up.
+#[constant]
+pub const THROW_HOLD_TICKS: u8 = 4;
+
+/// It works this many times in one chase.
+#[constant]
+pub const MAX_THROWS: u8 = 3;
+
+/// The toll at the gate, as a share of the purse: what it starts at when the
+/// gate opens and what it has fallen to when time is up.
+#[constant]
+pub const TOLL_START_PERCENT: u64 = 160;
+
+#[constant]
+pub const TOLL_END_PERCENT: u64 = 10;
+
+/// A hero alone down there pays this share of the toll.
+#[constant]
+pub const SOLO_TOLL_PERCENT: u64 = 50;
+
+/// Of a toll, this share is burned. The rest goes to the vault.
+#[constant]
+pub const TOLL_BURN_PERCENT: u64 = 5;
+
+/// A hero who falls, or is still inside when time is up, keeps at most this
+/// share of the purse and nothing they won.
+#[constant]
+pub const KEPT_ON_DEATH_PERCENT: u64 = 80;
+
+/// Of what a fallen hero loses, this share is burned. The rest goes to the vault.
+#[constant]
+pub const DEATH_BURN_PERCENT: u64 = 10;
+
+/// A hero's blow costs another hero seven tenths of a heart, so it takes
+/// eight to fell one who is unhurt.
+#[constant]
+pub const PLAYER_HIT: u16 = 7;
+
+/// Of what a hero loses to another hero's blade, this share goes to whoever
+/// struck them down.
+#[constant]
+pub const KILLER_PERCENT: u64 = 80;
+
+/// And this share is burned. The rest goes to the vault.
+#[constant]
+pub const KILL_BURN_PERCENT: u64 = 5;
+
+/// Every hero has one ability besides their weapon. It takes the time of a
+/// swing and is ready again after its own rest: these seconds for the
+/// shorter ones, Garrick's, Oswin's and Brannoc's.
+#[constant]
+pub const ABILITY_SECONDS: u64 = 4;
+
+/// Sylvae's snare takes a little longer.
+#[constant]
+pub const SNARE_SECONDS: u64 = 5;
+
+/// And those that get a hero out of trouble the longest: Wren's dash,
+/// Kestrel's shadow step, Pell's pipes and Mags's false purse.
+#[constant]
+pub const ESCAPE_SECONDS: u64 = 6;
+
+/// Behind Garrick's shield and in Wren's dash no monster's blow lands for
+/// half a second. Garrick's shield stops another hero's blow as well.
+#[constant]
+pub const GUARD_TICKS: u32 = 2;
+
+/// Garrick's shield throws a monster back this far.
+pub const BASH_PUSH: u8 = 2;
+
+/// Wren dashes this many tiles at once, and so does Kestrel when she has
+/// no monster to step behind.
+#[constant]
+pub const DASH_TILES: u8 = 2;
+
+/// Oswin's frost bomb flies this far at most and bursts over the tiles
+/// around where it lands. What lives through it is slow for a second.
+#[constant]
+pub const FROST_FAR: u8 = 4;
+
+#[constant]
+pub const FROST_TICKS: u8 = 4;
+
+/// Brannoc's crack runs through this many tiles ahead of him.
+#[constant]
+pub const CRACK_REACH: u8 = 3;
+
+/// Sylvae's vines take hold of the first monster this near in a line, and
+/// hold it for a second and a half.
+#[constant]
+pub const SNARE_REACH: u8 = 3;
+
+#[constant]
+pub const SNARE_TICKS: u8 = 6;
+
+/// Kestrel steps behind the nearest monster within this many steps, if she
+/// could walk around it in no more than the second number: enough for one
+/// that looks straight at her from as far off as she can see it.
+#[constant]
+pub const SHADOW_SIGHT: u8 = 3;
+
+pub const SHADOW_STEPS: u8 = 6;
+
+/// Pell's pipes send every monster within this many steps running for a
+/// second.
+#[constant]
+pub const PANIC_REACH: u8 = 2;
+
+#[constant]
+pub const PANIC_TICKS: u8 = 4;
+
+/// Mags throws her false purse up to this many tiles. For two seconds the
+/// monsters that near to it go for it and not for a hero.
+#[constant]
+pub const PURSE_FAR: u8 = 3;
+
+#[constant]
+pub const PURSE_TICKS: u32 = 8;
+
+#[constant]
+pub const PURSE_SIGHT: u8 = 4;
+
+/// What each debtor owes the Usurer on the contract they came to him with,
+/// in the order of `Hero`. Placeholders until the economy is simulated.
+#[constant]
+pub const HERO_DEBTS: [u64; 8] = [
+    160 * HELLER,
+    100 * HELLER,
+    150 * HELLER,
+    140 * HELLER,
+    130 * HELLER,
+    110 * HELLER,
+    120 * HELLER,
+    100 * HELLER,
+];
+
+/// The Usurer's cut of what a run paid a debtor above the purse it cost
+/// them. It goes to the vault and counts toward their contract.
+#[constant]
+pub const CUT_PERCENT: u64 = 10;
+
+/// What every pawn ticket is called for short, where wallets read its
+/// picture from, which stays empty until the game has a host, and the map
+/// it names as the place of the find.
+pub const TICKET_SYMBOL: &str = "PAWN";
+pub const TICKET_URI: &str = "";
+pub const TICKET_MAP: &str = "The Old Mint";
+
+/// What the Merchant's wares cost, as shares of the room's purse in the
+/// order of `Ware`, so that no purse is priced out, and how many of each a
+/// hero carries at a time. A writ or a token is never used up in their
+/// hands, so for those it is how many a run.
+#[constant]
+pub const WARE_PERCENT: [u64; 4] = [15, 20, 40, 15];
+#[constant]
+pub const WARE_CARRY: [u8; 4] = [2, 2, 1, 1];
+
+/// A fire flask flies this many tiles, takes this much off the first
+/// monster in its way and a plain blow off every other one around it.
+#[constant]
+pub const FLASK_FAR: u8 = 5;
+#[constant]
+pub const FLASK_POWER: u8 = 3;
+
+/// For this many ticks after a shade draught no monster notices the hero.
+#[constant]
+pub const SHADE_TICKS: u32 = 10;
+
+/// What the Tollkeeper's Token takes off the toll, in percent.
+#[constant]
+pub const TOKEN_PERCENT: u64 = 20;
+
+/// A pawn ticket's mint: `[TICKET_SEED, gear, run, wallet]`. Its address
+/// alone says what it is a ticket for, so nobody can pass off another token
+/// as one.
+#[constant]
+pub const TICKET_SEED: &[u8] = b"ticket";
+
+/// In this many runs of a hundred, a chest holds something to wear.
+#[constant]
+pub const FIND_PERCENT: u64 = 35;
+
+/// The Ring of Greed makes kills leave this much more, in percent, and
+/// monsters notice its wearer from this many tiles further away. The
+/// Muffled Purse hides its wearer for as many tiles.
+#[constant]
+pub const RING_PERCENT: u64 = 25;
+#[constant]
+pub const GLOW_TILES: i8 = 2;

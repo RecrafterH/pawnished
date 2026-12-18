@@ -43,7 +43,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { findBankPda } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const MINT_TICKET_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   159, 167, 223, 60, 138, 6, 23, 29,
@@ -54,7 +54,7 @@ export function getMintTicketDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type MintTicketInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountContract extends string | AccountMeta<string> = string,
   TAccountWallet extends string | AccountMeta<string> = string,
@@ -77,9 +77,7 @@ export type MintTicketInstruction<
       TAccountContract extends string ? WritableAccount<TAccountContract> : TAccountContract,
       TAccountWallet extends string ? ReadonlyAccount<TAccountWallet> : TAccountWallet,
       TAccountBank extends string ? ReadonlyAccount<TAccountBank> : TAccountBank,
-      TAccountMint extends string
-        ? WritableSignerAccount<TAccountMint> & AccountSignerMeta<TAccountMint>
-        : TAccountMint,
+      TAccountMint extends string ? WritableAccount<TAccountMint> : TAccountMint,
       TAccountTicket extends string ? WritableAccount<TAccountTicket> : TAccountTicket,
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
@@ -121,7 +119,7 @@ export type MintTicketAsyncInput<
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
   TAccountWallet extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
-  TAccountMint extends InstructionSignerInput = InstructionSignerInput,
+  TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -144,12 +142,12 @@ export async function getMintTicketInstructionAsync<
   TAccountContract extends InstructionAccountInput,
   TAccountWallet extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
-  TAccountMint extends InstructionSignerInput,
+  TAccountMint extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: MintTicketAsyncInput<
     TAccountPayer,
@@ -190,7 +188,7 @@ export async function getMintTicketInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -203,7 +201,7 @@ export async function getMintTicketInstructionAsync<
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
     wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
-    mint: { value: input.mint ?? null, isSigner: true, isWritable: true },
+    mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     associatedTokenProgram: {
@@ -297,7 +295,7 @@ export type MintTicketInput<
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
   TAccountWallet extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
-  TAccountMint extends InstructionSignerInput = InstructionSignerInput,
+  TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -320,12 +318,12 @@ export function getMintTicketInstruction<
   TAccountContract extends InstructionAccountInput,
   TAccountWallet extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
-  TAccountMint extends InstructionSignerInput,
+  TAccountMint extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountAssociatedTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: MintTicketInput<
     TAccountPayer,
@@ -364,7 +362,7 @@ export function getMintTicketInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -377,7 +375,7 @@ export function getMintTicketInstruction<
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
     wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
-    mint: { value: input.mint ?? null, isSigner: true, isWritable: true },
+    mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     associatedTokenProgram: {
@@ -447,7 +445,7 @@ export function getMintTicketInstruction<
 }
 
 export type ParsedMintTicketInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

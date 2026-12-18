@@ -40,9 +40,9 @@ import {
   getSettlePlayerInstruction,
   getSettleRunInstruction,
   getTickRunInstruction,
-  PAWNBOUND_ERROR__NOT_OVER,
-  PAWNBOUND_ERROR__TICKS_BEHIND,
-  PAWNBOUND_PROGRAM_ADDRESS,
+  PAWNISHED_ERROR__NOT_OVER,
+  PAWNISHED_ERROR__TICKS_BEHIND,
+  PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   PLAYER_HEALTH,
   Region,
@@ -277,7 +277,7 @@ class Watch {
     }
     const behind = (
       await fetchEncodedAccounts(solana, players, { commitment: "confirmed" })
-    ).filter((account) => account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS);
+    ).filter((account) => account.exists && account.programAddress === PAWNISHED_PROGRAM_ADDRESS);
     const sponsor = await Sponsor.find(PAYER_URL);
     for (const { address: player } of behind) {
       const payer = sponsor.signer;
@@ -336,12 +336,12 @@ class Watch {
     } catch (error) {
       const code = error instanceof Refused ? error.code : undefined;
       // The monsters' last ticks decide who is alive, so they are played first.
-      if (code === PAWNBOUND_ERROR__TICKS_BEHIND) return this.rollup.send(this.tick(charge));
-      if (code === PAWNBOUND_ERROR__NOT_OVER)
+      if (code === PAWNISHED_ERROR__TICKS_BEHIND) return this.rollup.send(this.tick(charge));
+      if (code === PAWNISHED_ERROR__NOT_OVER)
         return void (charge.restUntil = Date.now() + AHEAD_MS);
       // A page that is still there ends its run too, and may have been first.
       const now = await this.rollup.fetch(run);
-      const playing = now.exists && now.programAddress === PAWNBOUND_PROGRAM_ADDRESS;
+      const playing = now.exists && now.programAddress === PAWNISHED_PROGRAM_ADDRESS;
       if (playing && decodeRun(now).data.phase === Phase.Running) throw error;
       this.charges.delete(run);
       return;
@@ -392,7 +392,7 @@ async function bringHome(
   const { address: run, monsters, seen } = charge;
   if (!seen.has(player.address)) seen.set(player.address, Date.now());
   const waited = Date.now() - seen.get(player.address)!;
-  if (player.programAddress !== PAWNBOUND_PROGRAM_ADDRESS) {
+  if (player.programAddress !== PAWNISHED_PROGRAM_ADDRESS) {
     // Whoever ended the run sent its players after it. This one is not on the way.
     if (waited < 2 * HOME_LOOK_MS) return;
     const watch = watches.get(charge.run.region);
@@ -419,7 +419,8 @@ async function bringHome(
   if (!earnedTicket(seat)) return;
   // The payout does not wait for it. If this fails, the game's page writes
   // it out the next time the wallet comes by.
-  const ticket = await writeTicket(sponsor.signer, wallet, seat.hero);
+  const found = { gear: seat.find, run: charge.address };
+  const ticket = await writeTicket(sponsor.signer, wallet, seat.hero, found);
   await sponsor.send([ticket.instruction]);
   say(charge, `wrote out a pawn ticket for ${wallet}`);
 }

@@ -42,7 +42,16 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
-import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
+import {
+  getGearDecoder,
+  getGearEncoder,
+  getHeroDecoder,
+  getHeroEncoder,
+  type Gear,
+  type GearArgs,
+  type Hero,
+  type HeroArgs,
+} from "../types";
 
 export const CONTRACT_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   172, 138, 115, 242, 121, 67, 183, 26,
@@ -59,11 +68,12 @@ export type Contract = {
   repaid: bigint;
   /**
    * The run whose pawn ticket is still to be written out for them, or
-   * the default key for none. It waits here so that no payout ever waits
-   * for a ticket. Should a second one fall due meanwhile, it takes the
-   * place of the first.
+   * the default key for none, and what the ticket is for. It waits here
+   * so that no payout ever waits for a ticket. Should a second one fall
+   * due meanwhile, it takes the place of the first.
    */
   ticketRun: Address;
+  ticketGear: Gear;
   bump: number;
 };
 
@@ -73,11 +83,12 @@ export type ContractArgs = {
   repaid: number | bigint;
   /**
    * The run whose pawn ticket is still to be written out for them, or
-   * the default key for none. It waits here so that no payout ever waits
-   * for a ticket. Should a second one fall due meanwhile, it takes the
-   * place of the first.
+   * the default key for none, and what the ticket is for. It waits here
+   * so that no payout ever waits for a ticket. Should a second one fall
+   * due meanwhile, it takes the place of the first.
    */
   ticketRun: Address | HasAddress;
+  ticketGear: GearArgs;
   bump: number;
 };
 
@@ -90,6 +101,7 @@ export function getContractEncoder(): FixedSizeEncoder<ContractArgs> {
       ["hero", getHeroEncoder()],
       ["repaid", getU64Encoder()],
       ["ticketRun", getAddressEncoder()],
+      ["ticketGear", getGearEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: CONTRACT_DISCRIMINATOR }),
@@ -104,6 +116,7 @@ export function getContractDecoder(): FixedSizeDecoder<Contract> {
     ["hero", getHeroDecoder()],
     ["repaid", getU64Decoder()],
     ["ticketRun", getAddressDecoder()],
+    ["ticketGear", getGearDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -172,5 +185,5 @@ export async function fetchAllMaybeContract(
 }
 
 export function getContractSize(): number {
-  return 82;
+  return 83;
 }

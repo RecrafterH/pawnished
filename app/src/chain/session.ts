@@ -67,15 +67,16 @@ import {
   getStartRunInstructionAsync,
   getTickRunInstruction,
   H_E_L_L_E_R as HELLER,
+  Gear,
   Hero,
   INTEREST_BPS_PER_SECOND,
   LOAN_FEE_PERCENT,
   LOAN_PURSES,
   LOBBY_SECONDS,
-  PAWNBOUND_ERROR__ALREADY_STARTED,
-  PAWNBOUND_ERROR__NOT_OVER,
-  PAWNBOUND_ERROR__TICKS_BEHIND,
-  PAWNBOUND_PROGRAM_ADDRESS,
+  PAWNISHED_ERROR__ALREADY_STARTED,
+  PAWNISHED_ERROR__NOT_OVER,
+  PAWNISHED_ERROR__TICKS_BEHIND,
+  PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
   SLIME_DROP_PERCENT,
@@ -91,10 +92,17 @@ import {
   type Monsters,
   type PlayerState,
   type Run,
+  FLASK_FAR,
+  getBuyWareInstruction,
+  getUseWareInstruction,
+  TOKEN_PERCENT,
+  Ware,
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
 import { DEBTORS, reached, swingSlots } from "../heroes";
 import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
+import { GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
+import { WARE_LIMITS, WARE_PRICES } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
@@ -234,8 +242,15 @@ export class Session {
   standings?: Standing[];
   /** His cut of the last run, which went toward the debtor's contract. */
   cut?: bigint;
-  /** The pawn ticket the last run left in the wallet, by its mint. */
-  ticket?: Address;
+  /** The pawn ticket the last run left in the wallet: its mint and what it is for. */
+  ticket?: { mint: Address; gear: Ticket["gear"] };
+  /** The pawn tickets in the wallet. */
+  tickets: Ticket[] = [];
+  /**
+   * What the player has picked to wear, by slot: a ticket's mint, or null
+   * for nothing. Left alone, a slot takes the first ticket that fits it.
+   */
+  private picked: (Address | null | undefined)[] = [undefined, undefined];
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
@@ -364,20 +379,25 @@ export class Session {
     // Remembered first: the page may be closed while the transaction is on its way.
     this.memory.set({ run, owner: this.owner });
     // The one thing the wallet signs: it puts down the purse and names the key that plays.
-    const create = ({ payer, wallet }: Signers) =>
-      getCreateRunInstructionAsync({
-        payer,
-        wallet,
-        runId,
-        room,
-        region,
-        purse: PURSE,
-        hero: this.chosen,
-        session: this.key.address,
-        mint: this.heller.mint,
-        walletHeller,
-        contract,
-      });
+    const worn = this.worn();
+    const create = async ({ payer, wallet }: Signers) =>
+      showing(
+        await getCreateRunInstructionAsync({
+          payer,
+          wallet,
+          runId,
+          room,
+          region,
+          purse: PURSE,
+          hero: this.chosen,
+          session: this.key.address,
+          worn,
+          mint: this.heller.mint,
+          walletHeller,
+          contract,
+        }),
+        worn,
+      );
     // A wallet is shown a transaction of its own: small, and nothing in it
     // but its purse. A guest going down alone does it all in one.
     const apart = !alone || this.connected() !== undefined;
@@ -397,18 +417,23 @@ export class Session {
     this.memory.set({ run, owner: this.owner });
     const walletHeller = await this.heller.accountOf(this.owner);
     const contract = await contractOf(this.owner, this.chosen);
+    const worn = this.worn();
     try {
       await this.pay(async ({ payer, wallet }) => [
-        await getJoinRunInstructionAsync({
-          payer,
-          wallet,
-          run,
-          walletHeller,
-          contract,
-          hero: this.chosen,
-          purse: PURSE,
-          session: this.key.address,
-        }),
+        showing(
+          await getJoinRunInstructionAsync({
+            payer,
+            wallet,
+            run,
+            walletHeller,
+            contract,
+            hero: this.chosen,
+            purse: PURSE,
+            session: this.key.address,
+            worn,
+          }),
+          worn,
+        ),
       ]);
     } catch (error) {
       // Full, gone down or closed in the meantime, unless the seat was taken after all.
@@ -434,7 +459,7 @@ export class Session {
     while (this.stage === "waiting") {
       const account = await this.atHome(run);
       if (this.stage !== "waiting") return;
-      if (account.exists && account.programAddress !== PAWNBOUND_PROGRAM_ADDRESS) {
+      if (account.exists && account.programAddress !== PAWNISHED_PROGRAM_ADDRESS) {
         return this.play(run);
       }
       const lobby = asLobby(account);
@@ -470,7 +495,7 @@ export class Session {
       await this.pay(({ payer }) => this.sendOff(payer));
     } catch (error) {
       // If someone else was quicker, the next look at the lobby shows the room has gone.
-      const quicker = error instanceof Refused && error.code === PAWNBOUND_ERROR__ALREADY_STARTED;
+      const quicker = error instanceof Refused && error.code === PAWNISHED_ERROR__ALREADY_STARTED;
       if (!quicker) this.note = error instanceof Error ? error.message : String(error);
     } finally {
       this.signing = false;
@@ -555,12 +580,35 @@ export class Session {
 
   /** Looks into the wallet, and into the Usurer's book on its debtors. */
   private async count(): Promise<bigint> {
-    const [held, book] = await Promise.all([
+    const [held, book, tickets] = await Promise.all([
       this.heller.held(this.owner),
       standings(this.solana, this.owner),
+      // What is worn is a comfort: the wallet's count never waits on it.
+      ticketsOf(this.solana, this.owner).catch(() => this.tickets),
     ]);
-    this.standings = book;
+    [this.standings, this.tickets] = [book, tickets];
     return (this.pocket = held);
+  }
+
+  /** The tickets that fit a slot, and the one of them the hero wears into the next run. */
+  wardrobe(slot: Slot): { fits: Ticket[]; wears?: Ticket } {
+    const fits = this.tickets.filter(({ gear }) => GEAR[gear].slot === slot);
+    const picked = this.picked[slot];
+    const wears =
+      picked === null ? undefined : (fits.find(({ mint }) => mint === picked) ?? fits[0]);
+    return { fits, wears };
+  }
+
+  /** Puts on the next thing that fits a slot, and after the last of them nothing. */
+  change(slot: Slot): void {
+    const { fits, wears } = this.wardrobe(slot);
+    const next = wears ? fits[fits.indexOf(wears) + 1] : fits[0];
+    this.picked[slot] = next?.mint ?? null;
+  }
+
+  /** The tickets shown at the door of a run, to wear what they are for. */
+  private worn(): Ticket[] {
+    return ([0, 1] as const).flatMap((slot) => this.wardrobe(slot).wears ?? []);
   }
 
   /**
@@ -570,16 +618,17 @@ export class Session {
    */
   private async collectTickets(): Promise<void> {
     for (const [hero, standing] of (this.standings ?? []).entries()) {
-      if (!standing.ticketDue) continue;
+      if (!standing.ticket) continue;
+      const due = standing.ticket;
       let mint: Address | undefined;
       await this.pay(async ({ payer }) => {
-        const ticket = await writeTicket(payer, this.owner, hero);
+        const ticket = await writeTicket(payer, this.owner, hero, due);
         mint = ticket.mint;
         return [ticket.instruction];
       }).then(
         () => {
-          this.ticket = mint;
-          standing.ticketDue = false;
+          if (mint && due.gear !== Gear.None) this.ticket = { mint, gear: due.gear };
+          standing.ticket = undefined;
         },
         (error) => console.warn(error),
       );
@@ -728,7 +777,7 @@ export class Session {
     const { run, player } = this;
     if (!run || !player) return 0n;
     const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
-    const gone = player.thrown + this.collected() + this.fees() + this.stolen();
+    const gone = player.thrown + player.spent + this.collected() + this.fees() + this.stolen();
     return run.purse + player.heller + player.borrowed - fee - gone;
   }
 
@@ -758,7 +807,10 @@ export class Session {
     const end = (run.purse * TOLL_END_PERCENT * share) / 10_000n;
     const [gate, ends] = [this.gateOpensAt(run), Number(run.endsAtSlot)];
     const openFor = Math.floor(Math.min(Math.max(slot, gate), ends)) - gate;
-    return start - ((start - end) * BigInt(openFor)) / BigInt(ends - gate);
+    const toll = start - ((start - end) * BigInt(openFor)) / BigInt(ends - gate);
+    // The Tollkeeper takes less of whoever carries his token.
+    const off = this.player?.wares[Ware.Token] ? TOKEN_PERCENT : 0n;
+    return (toll * (100n - off)) / 100n;
   }
 
   /** Seconds until the gate opens. Zero once it is open. */
@@ -965,6 +1017,81 @@ export class Session {
       // If he turns it down, the dust is still in the pouch to try again.
       .catch((error) => console.warn(error))
       .finally(() => (this.signing = false));
+  }
+
+  /** What a ware costs in this room. */
+  priceOf(ware: Ware): bigint {
+    return ((this.run?.purse ?? 0n) * WARE_PRICES[ware]) / 100n;
+  }
+
+  /** Whether the hero stands at the stall with room for one more of a ware and the HELLER for it. */
+  canBuy(ware: Ware): boolean {
+    const { player } = this;
+    if (!player || !this.atMerchant() || this.health() === 0) return false;
+    const free = this.carried() - this.debt();
+    return player.wares[ware] < WARE_LIMITS[ware] && this.priceOf(ware) <= free;
+  }
+
+  /** How many of a ware the hero carries. A writ is gone once it has stopped a blow. */
+  carries(ware: Ware): number {
+    const { monsters, player } = this;
+    if (!monsters || !player) return 0;
+    return ware === Ware.Writ ? Number(monsters.writs[player.seat]) : player.wares[ware];
+  }
+
+  /** Buys one of the Merchant's wares. */
+  buy(ware: Ware): void {
+    if (this.signing || !this.canBuy(ware)) return;
+    this.signing = true;
+    const { run, monsters, player } = this.at!;
+    this.rollup!.send(getBuyWareInstruction({ session: this.key, run, monsters, player, ware }))
+      .catch((error) => console.warn(error))
+      .finally(() => (this.signing = false));
+  }
+
+  /** Whether no monster notices our hero just now, after a shade draught. */
+  shaded(): boolean {
+    const { monsters, player } = this;
+    return !!monsters && !!player && monsters.ticks < monsters.shadedUntil[player.seat];
+  }
+
+  /**
+   * Drinks a shade draught or throws a fire flask the way the hero faces.
+   * Returns the tiles the flask burns, none for a draught, or undefined if
+   * the hero has none or it would hit nothing but the wall in front of them.
+   */
+  useWare(ware: Ware.Flask | Ware.Shade): Tile[] | undefined {
+    if (!this.canAct() || !this.carries(ware)) return undefined;
+    const direction = this.facing;
+    let burns: Tile[] = [];
+    if (ware === Ware.Flask) {
+      let [at, centre]: [Tile, Tile | undefined] = [this.hero, undefined];
+      for (let flown = 0; flown < FLASK_FAR; flown++) {
+        at = ahead(at.x, at.y, direction);
+        if (this.floor!.isWall(at.x, at.y)) break;
+        centre = at;
+        if (this.monsterAt(at.x, at.y)) break;
+      }
+      if (!centre) return undefined;
+      const around = [-1, 0, 1].flatMap((dy) =>
+        [-1, 0, 1].map((dx) => ({ x: centre.x + dx, y: centre.y + dy })),
+      );
+      burns = around.filter(({ x, y }) => !this.floor!.isWall(x, y));
+    }
+    const { run, monsters, player } = this.at!;
+    this.act(swingSlots(this.player!.hero), (number) => {
+      const use = getUseWareInstruction({
+        session: this.key,
+        run,
+        monsters,
+        player,
+        ware,
+        direction,
+        number,
+      });
+      return { ...use, accounts: [...use.accounts, ...this.players(AccountRole.READONLY)] };
+    });
+    return burns;
   }
 
   /**
@@ -1371,7 +1498,7 @@ export class Session {
       const account = await this.atHome(run);
       return account.exists ? account : undefined;
     });
-    const atHome = home.programAddress === PAWNBOUND_PROGRAM_ADDRESS;
+    const atHome = home.programAddress === PAWNISHED_PROGRAM_ADDRESS;
     const left = decodeRun(home).data;
     if (atHome && left.phase === Phase.Lobby) return this.wait(run);
     // Solana keeps a run as it was when its lobby closed, so these are all its players.
@@ -1385,7 +1512,7 @@ export class Session {
     const rollup = this.rollup;
     const arrived = await this.eventually(async () => {
       const account = await rollup.fetch(run);
-      return account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS
+      return account.exists && account.programAddress === PAWNISHED_PROGRAM_ADDRESS
         ? decodeRun(account).data
         : undefined;
     });
@@ -1464,7 +1591,7 @@ export class Session {
     const { run, player, players } = this.at!;
     const accounts = await fetchEncodedAccounts(this.solana, players, { commitment: "confirmed" });
     const behind = accounts.filter(
-      (account) => account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS,
+      (account) => account.exists && account.programAddress === PAWNISHED_PROGRAM_ADDRESS,
     );
     for (const { address } of behind) {
       if (address !== player && !stragglers) continue;
@@ -1562,9 +1689,9 @@ export class Session {
         await rollup.send(settleRun);
       } catch (error) {
         const code = error instanceof Refused ? error.code : undefined;
-        if (code === PAWNBOUND_ERROR__TICKS_BEHIND) await rollup.send(this.tick()).catch(() => {});
+        if (code === PAWNISHED_ERROR__TICKS_BEHIND) await rollup.send(this.tick()).catch(() => {});
         // Anything but "not yet" means it has ended already and is on its way.
-        return code !== PAWNBOUND_ERROR__TICKS_BEHIND && code !== PAWNBOUND_ERROR__NOT_OVER;
+        return code !== PAWNISHED_ERROR__TICKS_BEHIND && code !== PAWNISHED_ERROR__NOT_OVER;
       }
       return true;
     });
@@ -1641,7 +1768,7 @@ export class Session {
   /** Whether an account is back on Solana in our program's hands, or gone. */
   private async isHome(address: Address): Promise<boolean> {
     const account = await this.atHome(address);
-    return !account.exists || account.programAddress === PAWNBOUND_PROGRAM_ADDRESS;
+    return !account.exists || account.programAddress === PAWNISHED_PROGRAM_ADDRESS;
   }
 
   /** An account as Solana has it. */

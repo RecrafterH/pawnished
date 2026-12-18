@@ -45,7 +45,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const PROCESS_UNDELEGATION_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   196, 28, 41, 206, 48, 37, 51, 167,
@@ -56,7 +56,7 @@ export function getProcessUndelegationDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type ProcessUndelegationInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountBaseAccount extends string | AccountMeta<string> = string,
   TAccountBuffer extends string | AccountMeta<string> = string,
   TAccountPayer extends string | AccountMeta<string> = string,
@@ -130,7 +130,7 @@ export async function getProcessUndelegationInstructionAsync<
   TAccountBuffer extends InstructionAccountInput,
   TAccountPayer extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: ProcessUndelegationAsyncInput<
     TAccountBaseAccount,
@@ -155,7 +155,7 @@ export async function getProcessUndelegationInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -243,7 +243,7 @@ export function getProcessUndelegationInstruction<
   TAccountBuffer extends InstructionAccountInput,
   TAccountPayer extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: ProcessUndelegationInput<
     TAccountBaseAccount,
@@ -266,7 +266,7 @@ export function getProcessUndelegationInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -321,7 +321,7 @@ export function getProcessUndelegationInstruction<
 }
 
 export type ParsedProcessUndelegationInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

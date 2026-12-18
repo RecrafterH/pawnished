@@ -36,7 +36,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const TICK_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   122, 145, 88, 30, 200, 109, 187, 68,
@@ -47,7 +47,7 @@ export function getTickRunDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type TickRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -94,7 +94,7 @@ export type TickRunInput<
 export function getTickRunInstruction<
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: TickRunInput<TAccountRun, TAccountMonsters>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -104,7 +104,7 @@ export function getTickRunInstruction<
   ResolvedInstructionAccountMeta<TAccountMonsters, InstructionAccountInputAddress<TAccountMonsters>>
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -136,7 +136,7 @@ export function getTickRunInstruction<
 }
 
 export type ParsedTickRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

@@ -61,6 +61,8 @@ import {
   getCollectorEncoder,
   getDiceDecoder,
   getDiceEncoder,
+  getGearDecoder,
+  getGearEncoder,
   getLureDecoder,
   getLureEncoder,
   getMarketDecoder,
@@ -73,6 +75,8 @@ import {
   type CollectorArgs,
   type Dice,
   type DiceArgs,
+  type Gear,
+  type GearArgs,
   type Lure,
   type LureArgs,
   type Market,
@@ -142,6 +146,23 @@ export type Monsters = {
    * Garrick behind his shield, Wren in her dash.
    */
   guardedUntil: Array<number>;
+  /**
+   * What one chest of this run holds to wear, if any, and how many
+   * chests are opened before the one that has it. It is no chest's own,
+   * so there is no place to race to for whoever reads this.
+   */
+  find: Gear;
+  openedBefore: number;
+  /**
+   * The seats whose hero carries a Writ of Reprieve that has not burned
+   * up yet. It is kept here because the blow it stops lands in a tick.
+   */
+  writs: Array<boolean>;
+  /**
+   * The tick until which no monster notices each seat's hero, after a
+   * shade draught.
+   */
+  shadedUntil: Array<number>;
   /** The last false purse thrown. A new one takes the place of the old. */
   lure: Lure;
   /** The Merchant's price for dust lives here too: see `Market`. */
@@ -208,6 +229,23 @@ export type MonstersArgs = {
    * Garrick behind his shield, Wren in her dash.
    */
   guardedUntil: Array<number>;
+  /**
+   * What one chest of this run holds to wear, if any, and how many
+   * chests are opened before the one that has it. It is no chest's own,
+   * so there is no place to race to for whoever reads this.
+   */
+  find: GearArgs;
+  openedBefore: number;
+  /**
+   * The seats whose hero carries a Writ of Reprieve that has not burned
+   * up yet. It is kept here because the blow it stops lands in a tick.
+   */
+  writs: Array<boolean>;
+  /**
+   * The tick until which no monster notices each seat's hero, after a
+   * shade draught.
+   */
+  shadedUntil: Array<number>;
   /** The last false purse thrown. A new one takes the place of the old. */
   lure: LureArgs;
   /** The Merchant's price for dust lives here too: see `Market`. */
@@ -242,6 +280,10 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["fees", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
       ["guardedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
+      ["find", getGearEncoder()],
+      ["openedBefore", getU8Encoder()],
+      ["writs", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
+      ["shadedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["lure", getLureEncoder()],
       ["market", getMarketEncoder()],
       ["dustLeft", getU64Encoder()],
@@ -271,6 +313,10 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["fees", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
     ["guardedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
+    ["find", getGearDecoder()],
+    ["openedBefore", getU8Decoder()],
+    ["writs", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
+    ["shadedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["lure", getLureDecoder()],
     ["market", getMarketDecoder()],
     ["dustLeft", getU64Decoder()],

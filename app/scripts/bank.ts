@@ -45,7 +45,7 @@ import {
   getOpenBankInstructionAsync,
   H_E_L_L_E_R as HELLER,
   HELLER_DECIMALS,
-  PAWNBOUND_PROGRAM_ADDRESS,
+  PAWNISHED_PROGRAM_ADDRESS,
 } from "../src/generated";
 
 /** All the HELLER there will ever be, and where it starts out. The rest stays with the team. */
@@ -77,7 +77,7 @@ if (!opened.exists) {
   });
   const [programData] = await getProgramDerivedAddress({
     programAddress: UPGRADEABLE_LOADER,
-    seeds: [getAddressEncoder().encode(PAWNBOUND_PROGRAM_ADDRESS)],
+    seeds: [getAddressEncoder().encode(PAWNISHED_PROGRAM_ADDRESS)],
   });
   const space = BigInt(getMintSize());
   const rent = await rpc.getMinimumBalanceForRentExemption(space).send();

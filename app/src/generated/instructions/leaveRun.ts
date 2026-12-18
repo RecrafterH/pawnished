@@ -41,7 +41,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const LEAVE_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   237, 240, 23, 171, 72, 58, 82, 243,
@@ -52,7 +52,7 @@ export function getLeaveRunDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type LeaveRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountSession extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
@@ -118,7 +118,7 @@ export function getLeaveRunInstruction<
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: LeaveRunInput<TAccountSession, TAccountRun, TAccountMonsters, TAccountPlayer>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -133,7 +133,7 @@ export function getLeaveRunInstruction<
   ResolvedInstructionAccountMeta<TAccountPlayer, InstructionAccountInputAddress<TAccountPlayer>>
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -180,7 +180,7 @@ export function getLeaveRunInstruction<
 }
 
 export type ParsedLeaveRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

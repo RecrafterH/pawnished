@@ -41,7 +41,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { findEscrowPda, findMonstersPda } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const LEAVE_LOBBY_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   197, 5, 184, 149, 30, 42, 230, 118,
@@ -52,7 +52,7 @@ export function getLeaveLobbyDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type LeaveLobbyInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountLeaver extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
@@ -145,7 +145,7 @@ export async function getLeaveLobbyInstructionAsync<
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: LeaveLobbyAsyncInput<
     TAccountLeaver,
@@ -189,7 +189,7 @@ export async function getLeaveLobbyInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -310,7 +310,7 @@ export function getLeaveLobbyInstruction<
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: LeaveLobbyInput<
     TAccountLeaver,
@@ -349,7 +349,7 @@ export function getLeaveLobbyInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -423,7 +423,7 @@ export function getLeaveLobbyInstruction<
 }
 
 export type ParsedLeaveLobbyInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

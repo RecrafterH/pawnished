@@ -6,7 +6,7 @@ import { createFromRoot } from "codama";
 import { rootNodeFromAnchor } from "@codama/nodes-from-anchor";
 import { renderVisitor } from "@codama/renderers-js";
 
-const idl = fileURLToPath(new URL("../../target/idl/pawnbound.json", import.meta.url));
+const idl = fileURLToPath(new URL("../../target/idl/pawnished.json", import.meta.url));
 const app = fileURLToPath(new URL("..", import.meta.url));
 
 const codama = createFromRoot(rootNodeFromAnchor(JSON.parse(readFileSync(idl, "utf8"))));

@@ -1,6 +1,5 @@
 import {
   fetchEncodedAccounts,
-  generateKeyPairSigner,
   getAddressEncoder,
   getProgramDerivedAddress,
   getU8Encoder,
@@ -14,10 +13,12 @@ import {
   decodeContract,
   getMintTicketInstructionAsync,
   HERO_DEBTS,
-  PAWNBOUND_PROGRAM_ADDRESS,
+  PAWNISHED_PROGRAM_ADDRESS,
+  Gear,
   type Hero,
   type PlayerState,
 } from "../generated";
+import { ticketMint } from "./gear";
 
 /** What a contract names as its run while no pawn ticket waits on it. */
 const NO_RUN = "11111111111111111111111111111111";
@@ -33,8 +34,8 @@ export type Standing = {
   debt: bigint;
   repaid: bigint;
   opened: boolean;
-  /** Whether a pawn ticket they earned is still to be written out. */
-  ticketDue: boolean;
+  /** A pawn ticket they earned that is still to be written out: what for, and from which run. */
+  ticket?: { gear: Gear; run: Address };
 };
 
 /** What is left to pay before the debtor is redeemed. */
@@ -43,7 +44,7 @@ export const owing = ({ debt, repaid }: Standing): bigint => (debt > repaid ? de
 /** Where a wallet's contract with the Usurer for one of its debtors is kept. */
 export async function contractOf(wallet: Address, hero: Hero): Promise<Address> {
   const [address] = await getProgramDerivedAddress({
-    programAddress: PAWNBOUND_PROGRAM_ADDRESS,
+    programAddress: PAWNISHED_PROGRAM_ADDRESS,
     seeds: [CONTRACT_SEED, getAddressEncoder().encode(wallet), getU8Encoder().encode(hero)],
   });
   return address;
@@ -62,7 +63,10 @@ export async function standings(
       debt: DEBTS[hero],
       repaid: kept?.repaid ?? 0n,
       opened: contract.exists,
-      ticketDue: kept !== undefined && kept.ticketRun !== NO_RUN,
+      ticket:
+        kept && kept.ticketRun !== NO_RUN
+          ? { gear: kept.ticketGear, run: kept.ticketRun }
+          : undefined,
     };
   });
 }
@@ -76,18 +80,22 @@ export function cutOf(standing: Standing, paid: bigint, purse: bigint): bigint {
 
 /** Whether a hero has earned a pawn ticket: only what they get out with is theirs. */
 export const earnedTicket = (player: PlayerState): boolean =>
-  player.hammer && player.leftAtSlot > 0n;
+  player.find !== Gear.None && player.leftAtSlot > 0n;
 
 /**
  * Writes out the pawn ticket that waits on a debtor's contract once their
- * run is paid out, as a mint of its own that `payer` pays for.
+ * run is paid out. `payer` pays for it; returns its mint too.
  */
 export async function writeTicket(
   payer: TransactionSigner,
   wallet: Address,
   hero: Hero,
+  { gear, run }: NonNullable<Standing["ticket"]>,
 ): Promise<{ mint: Address; instruction: Instruction }> {
-  const [mint, contract] = await Promise.all([generateKeyPairSigner(), contractOf(wallet, hero)]);
+  const [mint, contract] = await Promise.all([
+    ticketMint(gear, run, wallet),
+    contractOf(wallet, hero),
+  ]);
   const instruction = await getMintTicketInstructionAsync({ payer, contract, wallet, mint });
-  return { mint: mint.address, instruction };
+  return { mint, instruction };
 }

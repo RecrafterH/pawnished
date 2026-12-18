@@ -17,8 +17,8 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
-  getBooleanDecoder,
-  getBooleanEncoder,
+  getArrayDecoder,
+  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -48,7 +48,16 @@ import {
   type MaybeEncodedAccount,
   type ReadonlyUint8Array,
 } from "@solana/kit";
-import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
+import {
+  getGearDecoder,
+  getGearEncoder,
+  getHeroDecoder,
+  getHeroEncoder,
+  type Gear,
+  type GearArgs,
+  type Hero,
+  type HeroArgs,
+} from "../types";
 
 export const PLAYER_STATE_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   56, 3, 60, 86, 174, 16, 244, 195,
@@ -130,10 +139,20 @@ export type PlayerState = {
    */
   leftAtSlot: bigint;
   /**
-   * Whether they struck the Mintmaster down and carry his hammer. Out
-   * through the gate with it, and its pawn ticket is theirs.
+   * What they have found in this run: the Mintmaster's hammer if they
+   * struck him down, or what a chest held. Out through the gate with
+   * it, and its pawn ticket is theirs. One find a run: the hammer takes
+   * the place of what a chest held, and nothing takes the hammer's.
    */
-  hammer: boolean;
+  find: Gear;
+  /** What they wear, by `Gear::slot`. */
+  worn: Array<Gear>;
+  /**
+   * What they carry of the Merchant's wares, in the order of `Ware`, and
+   * the HELLER they have spent on them.
+   */
+  wares: ReadonlyUint8Array;
+  spent: bigint;
   bump: number;
 };
 
@@ -208,10 +227,20 @@ export type PlayerStateArgs = {
    */
   leftAtSlot: number | bigint;
   /**
-   * Whether they struck the Mintmaster down and carry his hammer. Out
-   * through the gate with it, and its pawn ticket is theirs.
+   * What they have found in this run: the Mintmaster's hammer if they
+   * struck him down, or what a chest held. Out through the gate with
+   * it, and its pawn ticket is theirs. One find a run: the hammer takes
+   * the place of what a chest held, and nothing takes the hammer's.
    */
-  hammer: boolean;
+  find: GearArgs;
+  /** What they wear, by `Gear::slot`. */
+  worn: Array<GearArgs>;
+  /**
+   * What they carry of the Merchant's wares, in the order of `Ware`, and
+   * the HELLER they have spent on them.
+   */
+  wares: ReadonlyUint8Array;
+  spent: number | bigint;
   bump: number;
 };
 
@@ -244,7 +273,10 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["chestSlot", getU64Encoder()],
       ["chestWounds", getU16Encoder()],
       ["leftAtSlot", getU64Encoder()],
-      ["hammer", getBooleanEncoder()],
+      ["find", getGearEncoder()],
+      ["worn", getArrayEncoder(getGearEncoder(), { size: 2 })],
+      ["wares", fixEncoderSize(getBytesEncoder(), 4)],
+      ["spent", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -279,7 +311,10 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["chestSlot", getU64Decoder()],
     ["chestWounds", getU16Decoder()],
     ["leftAtSlot", getU64Decoder()],
-    ["hammer", getBooleanDecoder()],
+    ["find", getGearDecoder()],
+    ["worn", getArrayDecoder(getGearDecoder(), { size: 2 })],
+    ["wares", fixDecoderSize(getBytesDecoder(), 4)],
+    ["spent", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -348,5 +383,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 248;
+  return 262;
 }

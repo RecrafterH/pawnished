@@ -53,7 +53,7 @@ import {
   findMonstersPda,
   findVaultPda,
 } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const START_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   72, 212, 1, 91, 61, 186, 2, 52,
@@ -64,7 +64,7 @@ export function getStartRunDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type StartRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountCaller extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
@@ -221,7 +221,7 @@ export async function getStartRunInstructionAsync<
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: StartRunAsyncInput<
     TAccountPayer,
@@ -301,7 +301,7 @@ export async function getStartRunInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -587,7 +587,7 @@ export function getStartRunInstruction<
   TAccountOwnerProgram extends InstructionAccountInput,
   TAccountDelegationProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: StartRunInput<
     TAccountPayer,
@@ -665,7 +665,7 @@ export function getStartRunInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -816,7 +816,7 @@ export function getStartRunInstruction<
 }
 
 export type ParsedStartRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;
@@ -870,7 +870,7 @@ export function parseStartRunInstruction<
   };
   const getNextOptionalAccount = () => {
     const accountMeta = getNextAccount();
-    return accountMeta.address === PAWNBOUND_PROGRAM_ADDRESS ? undefined : accountMeta;
+    return accountMeta.address === PAWNISHED_PROGRAM_ADDRESS ? undefined : accountMeta;
   };
   return {
     programAddress: instruction.programAddress,

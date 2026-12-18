@@ -15,7 +15,7 @@ import {
 } from "@wallet-standard/features";
 import { getOrCreateUiWalletAccountForStandardWalletAccount_DO_NOT_USE_OR_YOU_WILL_BE_FIRED as uiAccount } from "@wallet-standard/ui-registry";
 
-const DATABASE = "pawnbound";
+const DATABASE = "pawnished";
 const STORE = "keys";
 const KEY = "player";
 
@@ -52,7 +52,7 @@ const SIGN_TRANSACTION = "solana:signTransaction";
 /** How long a wallet gets to let us back in when the page opens. */
 const RECONNECT_MS = 2_000;
 /** Where the name of the wallet the player last connected is kept. */
-const WALLET_KEY = "pawnbound.wallet";
+const WALLET_KEY = "pawnished.wallet";
 
 /** The wallets in this browser that can sign for the game. */
 export function wallets(): Wallet[] {

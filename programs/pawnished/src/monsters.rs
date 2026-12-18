@@ -1,0 +1,1185 @@
+//! The monsters of a run and what they do to its players: Gilded Slimes,
+//! which wander about their lairs, hop after the nearest player and pounce,
+//! and wake again after they die, the Hoarder, a fat one that shows up once
+//! a minute, Pinchbats, which fly off with a hero's coins, Safebacks, which
+//! no blow hurts from the front, the Mintmaster, who wakes at his press once
+//! in a run, the imps the Usurer sends after those who owe him once he has
+//! called his loans in, and the Usurer himself, who comes for whoever's debt
+//! has crossed the red line. The chests of a run are kept here too, and
+//! what the heroes' abilities do to the monsters.
+
+use std::cmp::Ordering::{Equal, Greater, Less};
+
+use anchor_lang::prelude::*;
+
+use crate::{
+    constants::*,
+    dice::Dice,
+    error::PawnError,
+    map::Map,
+    market::Market,
+    state::{Direction, Gear, PlayerState, Potion, RoomSize, Run},
+};
+
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum Kind {
+    #[default]
+    Slime,
+    Hoarder,
+    Pinchbat,
+    Safeback,
+    Imp,
+    Mintmaster,
+}
+
+/// The places in the list kept for the imps, one for each seat, just
+/// before the Hoarder's.
+pub const IMPS: usize = MAX_MONSTERS - 1 - MAX_SEATS;
+
+/// The Mintmaster's place in the list, just before theirs.
+pub const MINTMASTER: usize = IMPS - 1;
+
+impl Kind {
+    /// What wakes in place `i` of a map's pack. Most are slimes; the last
+    /// few places belong to the Pinchbats and, after them, the Safebacks.
+    fn of(map: &Map, i: usize) -> Kind {
+        let (pack, few) = (map.slimes(), map.slimes() / PACK_SHARE);
+        if (pack - few..pack).contains(&i) {
+            Kind::Safeback
+        } else if (pack - 2 * few..pack - few).contains(&i) {
+            Kind::Pinchbat
+        } else {
+            Kind::Slime
+        }
+    }
+
+    fn health(self, room: RoomSize) -> u8 {
+        match self {
+            Kind::Slime => SLIME_HEALTH,
+            Kind::Hoarder => HOARDER_HEALTH,
+            Kind::Pinchbat => PINCHBAT_HEALTH,
+            Kind::Safeback => SAFEBACK_HEALTH,
+            Kind::Imp => IMP_HEALTH,
+            Kind::Mintmaster => room.mintmaster_health(),
+        }
+    }
+
+    /// How many steps away it notices a player.
+    fn sight(self) -> u8 {
+        match self {
+            Kind::Slime | Kind::Hoarder => SLIME_SIGHT,
+            Kind::Pinchbat => PINCHBAT_SIGHT,
+            Kind::Safeback => SAFEBACK_SIGHT,
+            Kind::Imp => IMP_SIGHT,
+            Kind::Mintmaster => MINTMASTER_SIGHT,
+        }
+    }
+
+    /// The warning before it strikes, in ticks.
+    fn windup_ticks(self, room: RoomSize) -> u8 {
+        match self {
+            Kind::Slime | Kind::Hoarder => room.windup_ticks(),
+            Kind::Pinchbat => SLIME_WINDUP_TICKS,
+            Kind::Safeback => SAFEBACK_WINDUP_TICKS,
+            Kind::Imp => IMP_WINDUP_TICKS,
+            Kind::Mintmaster => MINTMASTER_WINDUP_TICKS,
+        }
+    }
+
+    /// The two big ones shake off whatever a hero's ability would do to
+    /// them, short of the blow itself.
+    fn is_boss(self) -> bool {
+        matches!(self, Kind::Hoarder | Kind::Mintmaster)
+    }
+
+    /// Whether it comes on after whoever it is after while it still rests.
+    fn chases_while_it_rests(self) -> bool {
+        !matches!(self, Kind::Safeback | Kind::Imp | Kind::Mintmaster)
+    }
+
+    /// How long it sits still after it has struck, hit or miss.
+    fn rest_ticks(self) -> u8 {
+        match self {
+            Kind::Slime | Kind::Hoarder => SLIME_REST_TICKS,
+            Kind::Pinchbat => PINCHBAT_REST_TICKS,
+            Kind::Safeback => SAFEBACK_REST_TICKS,
+            Kind::Imp => IMP_REST_TICKS,
+            Kind::Mintmaster => MINTMASTER_REST_TICKS,
+        }
+    }
+}
+
+/// A swing as it lands on a monster.
+#[derive(Clone, Copy)]
+pub struct Swing {
+    pub direction: Direction,
+    /// The health it takes.
+    pub power: u8,
+    /// The tiles it throws back a monster that lives.
+    pub push: u8,
+}
+
+/// What a swing did to a monster.
+pub struct Blow {
+    pub killed: bool,
+    /// Whether the kill leaves its killer anything. An imp leaves nothing:
+    /// it dies at a touch and keeps coming, and must not be worth hunting.
+    pub pays: bool,
+    /// The fragment it left behind, by what its colour brews.
+    pub fragment: Option<Potion>,
+    /// The health it took off the Mintmaster, each point of which knocks
+    /// dust off him. Zero for any other monster.
+    pub knocked: u8,
+}
+
+/// What a hero's ability has done to a monster for a while.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub enum Spell {
+    /// Oswin's frost: it moves half as fast.
+    #[default]
+    Slowed,
+    /// Sylvae's vines: it does nothing at all.
+    Held,
+    /// Pell's pipes: it runs from the heroes and strikes at nobody.
+    Scared,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Monster {
+    pub kind: Kind,
+    pub x: u8,
+    pub y: u8,
+    /// Hits it can still take. Zero means dead, or a slot never used.
+    pub health: u8,
+    /// Ticks until its wind-up is over, or until it has rested after a
+    /// pounce or shaken off a hit. For a dead one, until it wakes again.
+    pub wait: u8,
+    /// Set while it winds up: the direction it will pounce in.
+    pub aim: Option<Direction>,
+    /// The tile it rose on, which it wanders about while nobody is in sight.
+    /// None for one that stays where it is, as the Hoarder does.
+    pub home: Option<[u8; 2]>,
+    /// The way it looks. A Safeback's shell covers it from there.
+    pub facing: Direction,
+    /// The seat whose coins a Pinchbat holds: see `Monsters::stolen`.
+    pub robbed: Option<u8>,
+    /// What it is under, for as many ticks as `spell_ticks` says.
+    pub spell: Spell,
+    pub spell_ticks: u8,
+}
+
+impl Monster {
+    fn wakes(kind: Kind, (x, y): (u8, u8), room: RoomSize) -> Monster {
+        Monster {
+            kind,
+            x,
+            y,
+            health: kind.health(room),
+            home: (kind != Kind::Hoarder).then_some([x, y]),
+            ..Default::default()
+        }
+    }
+
+    fn under(self) -> Option<Spell> {
+        (self.spell_ticks > 0).then_some(self.spell)
+    }
+}
+
+/// Mags's false purse, where it lies and until which tick it fools anyone.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Lure {
+    pub x: u8,
+    pub y: u8,
+    pub until: u32,
+}
+
+/// The Usurer out collecting. He goes straight for his prey, through walls
+/// and slimes alike.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Collector {
+    pub x: u8,
+    pub y: u8,
+    /// The seat he is after. None while he has nobody to collect from.
+    pub prey: Option<u8>,
+    /// Ticks until he takes his next step.
+    pub wait: u8,
+    /// Ticks until he gives this chase up.
+    pub left: u8,
+    /// How often his prey has thrown coins in his way in this chase.
+    pub throws: u8,
+}
+
+/// A chest of this run. Nothing walks through one, open or shut.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Chest {
+    pub x: u8,
+    pub y: u8,
+    pub open: bool,
+}
+
+/// Written by ticks and by attacks, never by a player walking, so walking
+/// stays as fast as the rollup.
+#[account]
+#[derive(InitSpace)]
+pub struct Monsters {
+    pub run: Pubkey,
+    /// Ticks played so far.
+    pub ticks: u32,
+    pub list: [Monster; MAX_MONSTERS],
+    /// The tick at which the Mintmaster wakes, set as the gate opens. Zero
+    /// until then, and again once he has.
+    pub mintmaster_at: u32,
+    /// The chests the dice put out. A place never used is at (0, 0), in the
+    /// wall.
+    pub chests: [Chest; MAX_CHESTS],
+    /// The hit ledger: damage each seat has taken, in tenths of a heart. It
+    /// lives here because a tick may not write to a player's own account.
+    pub damage: [u16; MAX_SEATS],
+    /// The damage each seat's hero can take, set as the room goes down.
+    pub health: [u16; MAX_SEATS],
+    /// The HELLER a Pinchbat holds of each seat's hero. Only one bat ever
+    /// holds a hero's coins, and they are theirs again when it dies.
+    pub stolen: [u64; MAX_SEATS],
+    /// How many ticks had been played when each seat's hero fell. Zero for
+    /// the living: nothing attacks in the first ticks.
+    pub fell_at: [u32; MAX_SEATS],
+    pub usurer: Collector,
+    /// What he took of each seat's hero when their debt reached the red
+    /// line. It settles the debt: from then on they owe him nothing.
+    pub collected: [u64; MAX_SEATS],
+    /// The seats he has been after since, caught or not.
+    pub chased: [bool; MAX_SEATS],
+    /// The collection fees his imps have taken of each seat's hero.
+    pub fees: [u64; MAX_SEATS],
+    /// For each seat whose hero fell to another hero, the seat that struck
+    /// them down.
+    pub slain_by: [Option<u8>; MAX_SEATS],
+    /// The tick until which no monster's blow lands on each seat's hero:
+    /// Garrick behind his shield, Wren in her dash.
+    pub guarded_until: [u32; MAX_SEATS],
+    /// What one chest of this run holds to wear, if any, and how many
+    /// chests are opened before the one that has it. It is no chest's own,
+    /// so there is no place to race to for whoever reads this.
+    pub find: Gear,
+    pub opened_before: u8,
+    /// The seats whose hero carries a Writ of Reprieve that has not burned
+    /// up yet. It is kept here because the blow it stops lands in a tick.
+    pub writs: [bool; MAX_SEATS],
+    /// The tick until which no monster notices each seat's hero, after a
+    /// shade draught.
+    pub shaded_until: [u32; MAX_SEATS],
+    /// The last false purse thrown. A new one takes the place of the old.
+    pub lure: Lure,
+    /// The Merchant's price for dust lives here too: see `Market`.
+    pub market: Market,
+    /// The dust the monsters of this run have still to leave, at par.
+    pub dust_left: u64,
+    /// Picks where the dead wake, and goes into what a kill leaves. The
+    /// oracle starts it afresh with every mark of the tide.
+    pub dice: Dice,
+    pub bump: u8,
+}
+
+/// A run's players in seat order, as `PlayerState::load_all` returns them.
+type Players<'a, 'info> = &'a [Account<'info, PlayerState>];
+
+impl Monsters {
+    /// Wakes the pack of the map, each in a lair of its own that the dice
+    /// pick. They pick where the chests stand too.
+    pub fn place(&mut self, run: &Run, dice: &mut Dice) {
+        let map = Map::of(run.room);
+        let mut lairs = map.lairs().to_vec();
+        for (i, monster) in self.list[..map.slimes()].iter_mut().enumerate() {
+            let lair = lairs.swap_remove(dice.below(lairs.len() as u64) as usize);
+            *monster = Monster::wakes(Kind::of(map, i), lair, run.room);
+        }
+        let mut spots = map.chest_spots().to_vec();
+        for chest in &mut self.chests[..map.chests()] {
+            let (x, y) = spots.swap_remove(dice.below(spots.len() as u64) as usize);
+            *chest = Chest { x, y, open: false };
+        }
+        // What can be worn has a price outside the run, so the oracle's
+        // draw decides it here, and no blow or lock picked later can.
+        if dice.below(100) < FIND_PERCENT {
+            self.opened_before = dice.below(map.chests() as u64) as u8;
+            let gear = dice.below(Gear::FOUND.len() as u64) as usize;
+            self.find = Gear::FOUND[gear];
+        }
+    }
+
+    /// What the chest a hero has just opened holds for them to wear. One
+    /// who carries a find already leaves it for the next to open a chest.
+    pub fn take_find(&mut self, carries: Gear) -> Gear {
+        if self.opened_before > 0 {
+            self.opened_before -= 1;
+            return Gear::None;
+        }
+        if carries != Gear::None {
+            return Gear::None;
+        }
+        std::mem::take(&mut self.find)
+    }
+
+    pub fn is_dead(&self, seat: u8) -> bool {
+        self.damage[seat as usize] >= self.health[seat as usize]
+    }
+
+    /// Whether a player is no longer in the dungeon: fallen, or out through the gate.
+    pub fn is_out(&self, player: &PlayerState) -> bool {
+        player.left_at_slot != 0 || self.is_dead(player.seat)
+    }
+
+    /// The living monster on a tile.
+    pub fn at(&self, x: u8, y: u8) -> Option<usize> {
+        self.list
+            .iter()
+            .position(|m| m.health > 0 && (m.x, m.y) == (x, y))
+    }
+
+    /// Whether monster `i` is winding up to pounce some other way than at
+    /// whoever strikes it in `direction`: it does not see the blow coming.
+    pub fn looks_away(&self, i: usize, direction: Direction) -> bool {
+        self.list[i]
+            .aim
+            .is_some_and(|aim| aim != direction.opposite())
+    }
+
+    /// The player on a tile, if they are still in the dungeon.
+    pub fn player_at<'a, 'info>(
+        &self,
+        players: Players<'a, 'info>,
+        x: u8,
+        y: u8,
+    ) -> Option<&'a Account<'info, PlayerState>> {
+        players
+            .iter()
+            .find(|p| (p.x, p.y) == (x, y) && !self.is_out(p))
+    }
+
+    /// Whether nothing can stand on a tile: it is wall, a chest is on it,
+    /// or the Mintmaster lies there asleep. Only a place for a chest is
+    /// worth a look through the chests.
+    pub fn is_solid(&self, map: &Map, x: u8, y: u8) -> bool {
+        match map.tile(x, y) {
+            None | Some(b'#') => true,
+            Some(b'c') => self.chests.iter().any(|c| (c.x, c.y) == (x, y)),
+            Some(b'p') => self.list[MINTMASTER].kind != Kind::Mintmaster,
+            _ => false,
+        }
+    }
+
+    /// Whether no monster's blow lands on a seat's hero right now.
+    pub fn is_guarded(&self, seat: u8) -> bool {
+        self.ticks < self.guarded_until[seat as usize]
+    }
+
+    /// Keeps the monsters' blows off a seat's hero for a moment.
+    pub fn guard(&mut self, seat: u8) {
+        self.guarded_until[seat as usize] = self.ticks + GUARD_TICKS;
+    }
+
+    /// Puts monster `i` under a spell, unless it is too big for one.
+    /// Whatever it was winding up for, a scared one forgets.
+    pub fn cast(&mut self, i: usize, spell: Spell, ticks: u8) {
+        let monster = &mut self.list[i];
+        if monster.kind.is_boss() {
+            return;
+        }
+        (monster.spell, monster.spell_ticks) = (spell, ticks);
+        if spell == Spell::Scared {
+            monster.aim = None;
+        }
+    }
+
+    /// The living monsters within so many steps of a tile.
+    pub fn within(&self, (x, y): (u8, u8), steps: u8) -> Vec<usize> {
+        let near = |m: &Monster| m.health > 0 && m.x.abs_diff(x) + m.y.abs_diff(y) <= steps;
+        (0..MAX_MONSTERS).filter(|&i| near(&self.list[i])).collect()
+    }
+
+    /// Where a hero ends who runs so many tiles in one go: wherever a wall,
+    /// a chest or a monster stops them.
+    pub fn dash(&self, map: &Map, from: (u8, u8), direction: Direction, tiles: u8) -> (u8, u8) {
+        let mut at = from;
+        for _ in 0..tiles {
+            let (x, y) = direction.from(at.0, at.1);
+            if self.is_solid(map, x, y) || self.at(x, y).is_some() {
+                break;
+            }
+            at = (x, y);
+        }
+        at
+    }
+
+    /// The tiles a hero could walk to in so many steps, their own among
+    /// them. Monsters are in the way, as they are for a step.
+    pub fn walkable(&self, map: &Map, from: (u8, u8), steps: u8) -> Vec<(u8, u8)> {
+        // A square around the hero, in which whatever is in the way counts
+        // as seen from the start.
+        let (side, reach) = (2 * steps as usize + 1, steps as i16);
+        let cell = |x: u8, y: u8| {
+            let (dx, dy) = (
+                x as i16 - from.0 as i16 + reach,
+                y as i16 - from.1 as i16 + reach,
+            );
+            let inside = (0..side as i16).contains(&dx) && (0..side as i16).contains(&dy);
+            inside.then(|| dy as usize * side + dx as usize)
+        };
+        let mut seen = vec![false; side * side];
+        for monster in self.list.iter().filter(|m| m.health > 0) {
+            if let Some(at) = cell(monster.x, monster.y) {
+                seen[at] = true;
+            }
+        }
+        seen[side * side / 2] = true;
+
+        let mut tiles = vec![from];
+        let mut edge = 0;
+        for _ in 0..steps {
+            let reached = tiles.len();
+            for at in edge..reached {
+                for direction in Direction::ALL {
+                    let (x, y) = direction.from(tiles[at].0, tiles[at].1);
+                    let Some(at) = cell(x, y) else { continue };
+                    if !seen[at] && !self.is_solid(map, x, y) {
+                        tiles.push((x, y));
+                    }
+                    seen[at] = true;
+                }
+            }
+            edge = reached;
+        }
+        tiles
+    }
+
+    /// The shut chest next to a tile.
+    pub fn shut_chest(&mut self, x: u8, y: u8) -> Result<&mut Chest> {
+        let beside = |c: &&mut Chest| !c.open && c.x.abs_diff(x) + c.y.abs_diff(y) == 1;
+        let chest = self.chests.iter_mut().find(beside);
+        Ok(chest.ok_or(PawnError::NoChest)?)
+    }
+
+    /// Whether a monster may step on a tile.
+    fn is_free(&self, map: &Map, players: Players, x: u8, y: u8) -> bool {
+        !self.is_solid(map, x, y)
+            && !map.by_gate(x, y)
+            && self.at(x, y).is_none()
+            && self.player_at(players, x, y).is_none()
+    }
+
+    /// Whether a hero still owes the Usurer: they borrowed, and he has not
+    /// collected.
+    fn owes(&self, player: &PlayerState) -> bool {
+        player.borrowed > 0 && self.collected[player.seat as usize] == 0
+    }
+
+    /// Plays the ticks that are due. Calling this late or twice does no harm.
+    pub fn catch_up(&mut self, run: &Run, players: Players, due: u32) {
+        let map = Map::of(run.room);
+        let until = due.min(self.ticks + MAX_TICKS_PER_CALL);
+        while self.ticks < until {
+            self.wake(run, map, players);
+            if self.ticks >= CALM_TICKS {
+                for i in 0..MAX_MONSTERS {
+                    self.act(run, map, players, i);
+                }
+            }
+            self.collect(run, map, players);
+            self.ticks += 1;
+        }
+    }
+
+    /// The Usurer's turn. A debt that has reached the red line he settles on
+    /// the spot, out of what the hero carries. He never takes more than the
+    /// line's share of it, however far a call has thrown the debt past the
+    /// line: the rest he writes off, and what is left is theirs. Then he
+    /// comes for them in person, one debtor at a time: whoever he reaches
+    /// before his time is up falls as if a monster had struck them down.
+    fn collect(&mut self, run: &Run, map: &Map, players: Players) {
+        let slot = run.slot_of_tick(self.ticks + 1);
+        for player in players {
+            if !self.is_out(player) && run.is_over_the_line(player, self, slot) {
+                let most = run.carried(player, self) * LIQUIDATION_PERCENT / 100;
+                self.collected[player.seat as usize] = run.debt(player, self, slot).min(most);
+            }
+        }
+
+        let mut usurer = self.usurer;
+        let inside = |seat: u8| players.iter().find(|p| p.seat == seat && !self.is_out(p));
+        let Some(prey) = usurer.prey.filter(|_| usurer.left > 0).and_then(inside) else {
+            // That chase is over. The next is whoever he has settled with
+            // and not yet been after: of those, the one nearest to a stall
+            // of his. He starts from that stall and gloats before he sets off.
+            if let Some(seat) = usurer.prey.take() {
+                self.chased[seat as usize] = true;
+            }
+            let due = players.iter().filter(|p| {
+                let seat = p.seat as usize;
+                self.collected[seat] > 0 && !self.chased[seat] && !self.is_out(p)
+            });
+            let from_stalls = due.flat_map(|p| map.stalls().iter().map(move |&stall| (p, stall)));
+            let gap = |&(p, (x, y)): &(&Account<PlayerState>, (u8, u8))| {
+                x.abs_diff(p.x) + y.abs_diff(p.y)
+            };
+            if let Some((prey, (x, y))) = from_stalls.min_by_key(gap) {
+                usurer = Collector {
+                    x,
+                    y,
+                    prey: Some(prey.seat),
+                    wait: USURER_WARNING_TICKS,
+                    left: USURER_WARNING_TICKS + COLLECTION_TICKS,
+                    throws: 0,
+                };
+            }
+            self.usurer = usurer;
+            return;
+        };
+
+        usurer.left -= 1;
+        usurer.wait = usurer.wait.saturating_sub(1);
+        if usurer.wait == 0 {
+            usurer.wait = USURER_STEP_TICKS;
+            let (dx, dy) = (usurer.x.abs_diff(prey.x), usurer.y.abs_diff(prey.y));
+            if dx + dy > 1 {
+                if dx >= dy {
+                    usurer.x = if prey.x > usurer.x {
+                        usurer.x + 1
+                    } else {
+                        usurer.x - 1
+                    };
+                } else {
+                    usurer.y = if prey.y > usurer.y {
+                        usurer.y + 1
+                    } else {
+                        usurer.y - 1
+                    };
+                }
+            }
+            if usurer.x.abs_diff(prey.x) + usurer.y.abs_diff(prey.y) <= 1 {
+                let seat = prey.seat as usize;
+                self.damage[seat] = self.health[seat];
+                self.fell_at[seat] = self.ticks + 1;
+                usurer.left = 0;
+            }
+        }
+        self.usurer = usurer;
+    }
+
+    /// One monster's turn. It strikes when its wind-up is over; otherwise
+    /// it starts one if a player is in reach, or comes closer. After it has
+    /// struck and rested it can wind up again. With nobody in sight it
+    /// wanders. A Pinchbat that holds coins keeps away from everyone.
+    fn act(&mut self, run: &Run, map: &Map, players: Players, i: usize) {
+        let mut monster = self.list[i];
+        if monster.health == 0 {
+            return;
+        }
+        let spell = monster.under();
+        monster.spell_ticks = monster.spell_ticks.saturating_sub(1);
+        if spell == Some(Spell::Held) {
+            self.list[i] = monster;
+            return;
+        }
+        monster.wait = monster.wait.saturating_sub(1);
+        let ready = monster.wait == 0;
+        let kind = monster.kind;
+        let laden = monster.robbed.is_some();
+        // A scared one runs as a Pinchbat does with its claws full.
+        let flees = laden || spell == Some(Spell::Scared);
+        let slowed = if spell == Some(Spell::Slowed) { 2 } else { 1 };
+        let pace = slowed
+            * match kind {
+                Kind::Slime | Kind::Hoarder => SLIME_STEP_TICKS,
+                Kind::Pinchbat if laden => LADEN_STEP_TICKS,
+                Kind::Pinchbat => PINCHBAT_STEP_TICKS,
+                Kind::Safeback => SAFEBACK_STEP_TICKS,
+                Kind::Imp => IMP_STEP_TICKS,
+                Kind::Mintmaster => MINTMASTER_STEP_TICKS,
+            };
+        let steps = self.ticks.is_multiple_of(pace);
+        let purse = (self.lure.x, self.lure.y);
+        let fooled = self.ticks < self.lure.until
+            && !kind.is_boss()
+            && monster.x.abs_diff(purse.0) + monster.y.abs_diff(purse.1) <= PURSE_SIGHT;
+
+        if let Some(direction) = monster.aim {
+            if ready {
+                match kind {
+                    Kind::Slime | Kind::Hoarder => {
+                        (monster.x, monster.y) = self.pounce(map, players, monster, direction)
+                    }
+                    Kind::Pinchbat => self.pinch(run, players, &mut monster, direction),
+                    Kind::Safeback => self.slam(players, monster),
+                    Kind::Imp => self.levy(run, players, monster, direction),
+                    Kind::Mintmaster => self.stamp(players, monster),
+                }
+                monster.aim = None;
+                monster.wait = kind.rest_ticks();
+            }
+        } else if fooled {
+            // It has eyes for nothing but the purse.
+            if steps {
+                (monster.x, monster.y) = self.approach(map, players, monster, purse);
+            }
+        } else if let Some(prey) = self.nearest(players, monster) {
+            let to = (prey.x, prey.y);
+            if flees {
+                if steps {
+                    (monster.x, monster.y) = self.flee(map, players, monster, to);
+                }
+            } else {
+                // It turns to whoever it is after, but not while it rests:
+                // that is when a hero gets behind a Safeback.
+                if ready {
+                    monster.facing = toward((monster.x, monster.y), to);
+                }
+                match aim(map, monster, to) {
+                    Some(direction) if ready => {
+                        monster.aim = Some(direction);
+                        monster.wait = kind.windup_ticks(run.room);
+                    }
+                    // A Safeback that rests does not crawl on either, nor
+                    // the Mintmaster walk, and an imp stays where its grab
+                    // left it: the moment to get away from one, or at it.
+                    None if steps && (ready || kind.chases_while_it_rests()) => {
+                        (monster.x, monster.y) = self.approach(map, players, monster, to)
+                    }
+                    _ => {}
+                }
+            }
+        } else if let Some(home) = monster.home {
+            // Each has its own tick for it, so they do not all step at once.
+            if (self.ticks + i as u32).is_multiple_of(ROAM_TICKS) {
+                (monster.x, monster.y) = self.roam(map, players, monster, home);
+            }
+        }
+        self.list[i] = monster;
+    }
+
+    /// The Pinchbat swoops at the tile it aimed at and takes a share of the
+    /// coins of whoever still stands there, unless another bat has theirs.
+    fn pinch(&mut self, run: &Run, players: Players, bat: &mut Monster, direction: Direction) {
+        let (x, y) = direction.from(bat.x, bat.y);
+        let unguarded = |p: &&Account<PlayerState>| !self.is_guarded(p.seat);
+        let Some(victim) = self.player_at(players, x, y).filter(unguarded) else {
+            return;
+        };
+        let loot = run.carried(victim, self) * PINCH_PERCENT / 100;
+        let taken = &mut self.stolen[victim.seat as usize];
+        if *taken == 0 && loot > 0 {
+            *taken = loot;
+            bat.robbed = Some(victim.seat);
+        }
+    }
+
+    /// The Safeback comes down on every tile around it, corners too.
+    fn slam(&mut self, players: Players, safeback: Monster) {
+        for player in players {
+            if beside((safeback.x, safeback.y), (player.x, player.y)) && !self.is_out(player) {
+                self.wound(player.seat, SAFEBACK_HIT);
+            }
+        }
+    }
+
+    /// The Mintmaster's hammer comes down, and the floor throws everyone
+    /// within its reach.
+    fn stamp(&mut self, players: Players, mintmaster: Monster) {
+        for player in players {
+            let gap = mintmaster.x.abs_diff(player.x) + mintmaster.y.abs_diff(player.y);
+            if gap <= MINTMASTER_REACH && !self.is_out(player) {
+                self.wound(player.seat, MINTMASTER_HIT);
+            }
+        }
+    }
+
+    /// The Mintmaster strikes gold blanks that come alive: dead slimes of
+    /// the pack wake on free floor two steps from him.
+    fn strike_blanks(&mut self, run: &Run, players: Players, mintmaster: Monster) {
+        let map = Map::of(run.room);
+        let mut dead = (0..map.slimes()).filter(|&i| Kind::of(map, i) == Kind::Slime);
+        let mut struck = 0;
+        for direction in Direction::ALL {
+            let (x, y) = direction.from(mintmaster.x, mintmaster.y);
+            if map.is_wall(x, y) {
+                continue;
+            }
+            let (x, y) = direction.from(x, y);
+            if !self.is_free(map, players, x, y) {
+                continue;
+            }
+            let Some(i) = dead.find(|&i| self.list[i].health == 0) else {
+                return;
+            };
+            self.list[i] = Monster::wakes(Kind::Slime, (x, y), run.room);
+            struck += 1;
+            if struck == MINTMASTER_BLANKS {
+                return;
+            }
+        }
+    }
+
+    /// The imp takes its fee from a debtor on the tile in front of it:
+    /// a share of what they carry. It hurts nobody and pays off nothing.
+    fn levy(&mut self, run: &Run, players: Players, imp: Monster, direction: Direction) {
+        let (x, y) = direction.from(imp.x, imp.y);
+        let due = |p: &&Account<PlayerState>| self.owes(p) && !self.is_guarded(p.seat);
+        if let Some(debtor) = self.player_at(players, x, y).filter(due) {
+            let fee = run.carried(debtor, self) * run.room.collection_fee_percent() / 100;
+            self.fees[debtor.seat as usize] += fee;
+        }
+    }
+
+    /// Takes health off a hero, and notes the tick if that fells them.
+    /// Nothing gets past a shield that is up, or catches a hero in a dash.
+    fn wound(&mut self, seat: u8, hit: u16) {
+        if self.is_guarded(seat) {
+            return;
+        }
+        self.damage[seat as usize] += hit;
+        if self.is_dead(seat) && !self.reprieve(seat) {
+            self.fell_at[seat as usize] = self.ticks + 1;
+        }
+    }
+
+    /// Burns up the writ of a hero who has just been felled, if they carry
+    /// one, and leaves them a heart. Returns whether it did.
+    fn reprieve(&mut self, seat: u8) -> bool {
+        let seat = seat as usize;
+        if std::mem::take(&mut self.writs[seat]) {
+            self.damage[seat] = self.health[seat].saturating_sub(HEART);
+            return true;
+        }
+        false
+    }
+
+    /// Hides a seat's hero from the monsters for a while.
+    pub fn shade(&mut self, seat: u8) {
+        self.shaded_until[seat as usize] = self.ticks + SHADE_TICKS;
+    }
+
+    /// Whoever strikes, throws or picks a lock steps out of the shade.
+    pub fn unshade(&mut self, seat: u8) {
+        self.shaded_until[seat as usize] = 0;
+    }
+
+    /// One step of a laden Pinchbat or a scared monster away from a hero:
+    /// to the free tile beside it that is furthest from them, if that is
+    /// any further than where it is. Returns the tile it ends on.
+    fn flee(&self, map: &Map, players: Players, bat: Monster, from: (u8, u8)) -> (u8, u8) {
+        let gap = |&(x, y): &(u8, u8)| x.abs_diff(from.0) + y.abs_diff(from.1);
+        let here = (bat.x, bat.y);
+        Direction::ALL
+            .iter()
+            .map(|direction| direction.from(bat.x, bat.y))
+            .filter(|&(x, y)| self.is_free(map, players, x, y))
+            .max_by_key(gap)
+            .filter(|there| gap(there) > gap(&here))
+            .unwrap_or(here)
+    }
+
+    /// One step of a slime that has nobody to go after. One a chase has led
+    /// away goes back toward its home. Near it, the dice pick a direction,
+    /// and the slime takes the step only if that keeps it near. Returns the
+    /// tile it ends on.
+    fn roam(&mut self, map: &Map, players: Players, slime: Monster, home: [u8; 2]) -> (u8, u8) {
+        let from_home = |x: u8, y: u8| x.abs_diff(home[0]) + y.abs_diff(home[1]);
+        if from_home(slime.x, slime.y) > ROAM_LEASH {
+            return self.approach(map, players, slime, (home[0], home[1]));
+        }
+        let (x, y) = Direction::ALL[self.dice.below(4) as usize].from(slime.x, slime.y);
+        if from_home(x, y) <= ROAM_LEASH && self.is_free(map, players, x, y) {
+            (x, y)
+        } else {
+            (slime.x, slime.y)
+        }
+    }
+
+    /// The closest player a monster can notice. The lower seat wins a tie.
+    /// A Pinchbat with empty claws has no eyes for a hero who has been
+    /// robbed already, and an imp none for one who owes nothing.
+    fn nearest<'a>(&self, players: Players<'a, '_>, monster: Monster) -> Option<&'a PlayerState> {
+        let hunts = monster.robbed.is_none();
+        let mut nearest = None;
+        let sight = monster.kind.sight();
+        // Nobody is noticed from further off than a ring's wearer.
+        let mut closest = sight + GLOW_TILES as u8 + 1;
+        for player in players {
+            // Most heroes are far off: they are passed over before anything
+            // else is looked up.
+            let gap = monster.x.abs_diff(player.x) + monster.y.abs_diff(player.y);
+            if gap >= closest || gap > sight.saturating_add_signed(player.glow()) {
+                continue;
+            }
+            let spared = match monster.kind {
+                Kind::Pinchbat => hunts && self.stolen[player.seat as usize] > 0,
+                Kind::Imp => !self.owes(player),
+                // An imp finds whoever owes; nothing else sees into the shade.
+                _ => self.ticks < self.shaded_until[player.seat as usize],
+            };
+            if !spared && !self.is_out(player) {
+                nearest = Some(&**player);
+                closest = gap;
+            }
+        }
+        nearest
+    }
+
+    /// The slime leaps along its aim and hurts the first player in its way.
+    /// Whoever has stepped aside is missed. Returns the tile it lands on,
+    /// which is never one by the gate: it stops short of those.
+    fn pounce(
+        &mut self,
+        map: &Map,
+        players: Players,
+        slime: Monster,
+        direction: Direction,
+    ) -> (u8, u8) {
+        let (mut at, mut lands) = ((slime.x, slime.y), (slime.x, slime.y));
+        for _ in 0..SLIME_REACH {
+            let (x, y) = direction.from(at.0, at.1);
+            if let Some(seat) = self.player_at(players, x, y).map(|p| p.seat) {
+                self.wound(seat, SLIME_HIT);
+                break;
+            }
+            if self.is_solid(map, x, y) || self.at(x, y).is_some() {
+                break;
+            }
+            at = (x, y);
+            if lands == direction.opposite().from(x, y) && !map.by_gate(x, y) {
+                lands = at;
+            }
+        }
+        lands
+    }
+
+    /// One step toward a tile: along the longer way first, and to the side
+    /// when the way straight ahead is blocked. There is no path search, which
+    /// keeps a tick cheap. Returns the tile the slime ends on.
+    fn approach(&self, map: &Map, players: Players, slime: Monster, to: (u8, u8)) -> (u8, u8) {
+        use Direction::*;
+        let across = if to.0 > slime.x { Right } else { Left };
+        let along = if to.1 > slime.y { Down } else { Up };
+        let (dx, dy) = (slime.x.abs_diff(to.0), slime.y.abs_diff(to.1));
+        let tries: &[Direction] = match (dx >= dy, dx.min(dy) > 0) {
+            (true, true) => &[across, along],
+            (false, true) => &[along, across],
+            (true, false) => &[across, Up, Down],
+            (false, false) => &[along, Right, Left],
+        };
+        tries
+            .iter()
+            .map(|direction| direction.from(slime.x, slime.y))
+            .find(|&(x, y)| self.is_free(map, players, x, y))
+            .unwrap_or((slime.x, slime.y))
+    }
+
+    /// Coins thrown in the Usurer's way by the hero he is after. He stops
+    /// to pick them up, a few times in one chase.
+    pub fn hold_off(&mut self, seat: u8) -> Result<()> {
+        let usurer = &mut self.usurer;
+        require!(usurer.prey == Some(seat), PawnError::NotHunted);
+        require!(usurer.throws < MAX_THROWS, PawnError::NoMoreThrows);
+        usurer.throws += 1;
+        usurer.wait += THROW_HOLD_TICKS;
+        Ok(())
+    }
+
+    /// One hero's blow on another, struck when `tick` ticks were due.
+    /// Returns whether it felled them.
+    pub fn strike(&mut self, victim: u8, by: u8, hit: u16, tick: u32) -> bool {
+        let seat = victim as usize;
+        self.damage[seat] += hit;
+        if !self.is_dead(victim) || self.reprieve(victim) {
+            return false;
+        }
+        // By the clock, not by the ticks played: a room that lets its
+        // monsters fall behind does not get to date a death back. Never
+        // zero, which would mean they are still standing.
+        self.fell_at[seat] = tick.max(1);
+        self.slain_by[seat] = Some(by);
+        true
+    }
+
+    /// A player's hit on monster `i`. A monster that lives is thrown back as
+    /// far as there is room, and loses its wind-up. A Safeback's shell takes
+    /// any blow from the front, and one that gets past it neither moves it
+    /// nor stops its slam. Nothing moves the Mintmaster or stops his hammer
+    /// either. A Pinchbat that dies gives back what it took, if the hero it
+    /// took it from is still in the dungeon.
+    pub fn hit(
+        &mut self,
+        run: &Run,
+        players: Players,
+        i: usize,
+        swing: Swing,
+        dice: &mut Dice,
+    ) -> Blow {
+        let map = Map::of(run.room);
+        let mut monster = self.list[i];
+        let kind = monster.kind;
+        if kind == Kind::Safeback && swing.direction == monster.facing.opposite() {
+            return Blow {
+                killed: false,
+                pays: false,
+                fragment: None,
+                knocked: 0,
+            };
+        }
+        let before = monster.health;
+        monster.health = before.saturating_sub(swing.power);
+        let killed = monster.health == 0;
+        if killed {
+            monster.aim = None;
+            monster.wait = RESPAWN_TICKS;
+            if let Some(seat) = monster.robbed.take() {
+                let robbed = players.iter().find(|p| p.seat == seat);
+                if robbed.is_some_and(|p| !self.is_out(p)) {
+                    self.stolen[seat as usize] = 0;
+                }
+            }
+        } else if !matches!(kind, Kind::Safeback | Kind::Mintmaster) {
+            monster.aim = None;
+            monster.wait = monster.wait.max(SLIME_WINDUP_TICKS);
+            for _ in 0..swing.push {
+                let (x, y) = swing.direction.from(monster.x, monster.y);
+                if !self.is_free(map, players, x, y) {
+                    break;
+                }
+                (monster.x, monster.y) = (x, y);
+            }
+        }
+        self.list[i] = monster;
+        // A Hoarder spills one whenever a third of its health is gone, and
+        // so does the Mintmaster, who strikes his blanks then as well.
+        let full = kind.health(run.room);
+        let thirds = |health: u8| (full - health) / (full / 3);
+        let pays = killed && kind != Kind::Imp;
+        let spills = match kind {
+            Kind::Hoarder | Kind::Mintmaster => thirds(monster.health) > thirds(before),
+            _ => pays && dice.below(FRAGMENT_ONE_IN) == 0,
+        };
+        let knocked = match kind {
+            Kind::Mintmaster => before - monster.health,
+            _ => 0,
+        };
+        if knocked > 0 && spills && !killed {
+            self.strike_blanks(run, players, monster);
+        }
+        let fragment = spills.then(|| Potion::ALL[dice.below(3) as usize]);
+        Blow {
+            killed,
+            pays,
+            fragment,
+            knocked,
+        }
+    }
+
+    /// The dust a kill leaves its killer, by what they have borrowed: their
+    /// share of what the run's monsters have still to give. The first kill
+    /// of a run pays `Run::slime_drop` in full, and every one after it a
+    /// little less.
+    /// A Ring of Greed takes more of it, and so leaves less for later.
+    pub fn leave_dust(&mut self, run: &Run, killer: &PlayerState) -> u64 {
+        let share = run.slime_drop(killer.borrowed) * self.dust_left / run.dust_budget();
+        let greed = if killer.wears(Gear::Ring) {
+            RING_PERCENT
+        } else {
+            0
+        };
+        let dust = (share * (100 + greed) / 100).min(self.dust_left);
+        self.dust_left -= dust;
+        dust
+    }
+
+    /// How much faster than at the start the dead come back, in percent:
+    /// faster the more the heroes still inside owe, and twice as fast once
+    /// the gate is open.
+    pub fn stir(&self, run: &Run, players: Players) -> u64 {
+        let owed: u64 = players
+            .iter()
+            .filter(|p| !self.is_out(p))
+            .map(|p| p.borrowed)
+            .sum();
+        let most = players.len() as u64 * run.loan_limit();
+        let patience = if self.ticks >= run.gate_tick() {
+            100
+        } else {
+            0
+        };
+        owed * DEBT_STIR_PERCENT / most + patience
+    }
+
+    /// Wakes what is due at this tick: dead slimes whose rest is over, the
+    /// extra ones of the surge once the gate is open, an imp for whoever
+    /// still owes then, and now and then the Hoarder, who has the last place
+    /// in the list to himself.
+    fn wake(&mut self, run: &Run, map: &Map, players: Players) {
+        let open = self.ticks >= run.gate_tick();
+        let pack = match open {
+            true => (map.slimes() * (100 + SURGE_PERCENT) / 100).min(MINTMASTER),
+            false => map.slimes(),
+        };
+        // A tick takes one off the rest of the dead, and the stir takes its
+        // share on top, spread evenly over the ticks.
+        let stir = self.stir(run, players);
+        let ticks = self.ticks as u64;
+        let rest = 1 + (ticks + 1) * stir / 100 - ticks * stir / 100;
+
+        // Worked out only if something wakes, which is rare.
+        let mut lairs: Option<Vec<(u8, u8)>> = None;
+        for i in 0..pack {
+            let slime = &mut self.list[i];
+            if slime.health > 0 {
+                continue;
+            }
+            slime.wait = slime.wait.saturating_sub(rest as u8);
+            if slime.wait == 0 {
+                let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+                self.rouse(i, Kind::of(map, i), run.room, free, |_| true);
+            }
+        }
+
+        // The Mintmaster wakes once, in front of his press. The dice set the
+        // tick as the gate opens, when nobody can borrow any more to make
+        // his dust worth more. Until he gets up he lies there asleep, and
+        // nothing else can stand on his tile.
+        let gate = run.gate_tick();
+        if self.ticks == gate {
+            let open_for = (run.room.run_slots() / TICK_SLOTS) as u32 - gate;
+            let within = (open_for * MINTMASTER_WITHIN_PERCENT / 100) as u64;
+            let wait = MINTMASTER_WARNING_TICKS + self.dice.below(within) as u32;
+            self.mintmaster_at = gate + wait;
+        }
+        if self.mintmaster_at != 0 && self.ticks >= self.mintmaster_at {
+            self.list[MINTMASTER] = Monster::wakes(Kind::Mintmaster, map.press(), run.room);
+            self.mintmaster_at = 0;
+        }
+
+        // Once the gate is open the Usurer has an imp after each hero who
+        // owes him. It comes out of the nearest lair they cannot see, and
+        // when it dies another is sent as soon as a slime would be back.
+        // It is gone the moment its hero is out or the debt is settled.
+        for player in players {
+            let i = IMPS + player.seat as usize;
+            if !open || !self.owes(player) || self.is_out(player) {
+                self.list[i].health = 0;
+                continue;
+            }
+            if self.list[i].health > 0 {
+                continue;
+            }
+            self.list[i].wait = self.list[i].wait.saturating_sub(rest as u8);
+            if self.list[i].wait > 0 {
+                continue;
+            }
+            let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+            let gap = |&at: &usize| free[at].0.abs_diff(player.x) + free[at].1.abs_diff(player.y);
+            if let Some(nearest) = (0..free.len()).min_by_key(gap) {
+                self.list[i] = Monster::wakes(Kind::Imp, free.swap_remove(nearest), run.room);
+            }
+        }
+
+        let his = MAX_MONSTERS - 1;
+        let due = self.ticks > 0 && self.ticks.is_multiple_of(HOARDER_TICKS);
+        if due && !open && self.list[his].health == 0 {
+            let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+            let seats = run.room.seats();
+            self.rouse(his, Kind::Hoarder, run.room, free, |(x, y)| {
+                (0..seats).all(|seat| {
+                    let (sx, sy) = map.spawn(seat);
+                    x.abs_diff(sx) + y.abs_diff(sy) >= HOARDER_DISTANCE
+                })
+            });
+        }
+    }
+
+    /// The lairs something may wake in now: empty, with no hero near enough
+    /// to see it happen, and away from the gate.
+    fn free_lairs(&self, map: &Map, players: Players) -> Vec<(u8, u8)> {
+        let far = |x: u8, y: u8| {
+            players
+                .iter()
+                .all(|p| self.is_out(p) || x.abs_diff(p.x) + y.abs_diff(p.y) >= WAKE_DISTANCE)
+        };
+        let lairs = map.lairs().iter().copied();
+        lairs
+            .filter(|&(x, y)| {
+                map.from_gate(x, y) >= WAKE_DISTANCE && self.at(x, y).is_none() && far(x, y)
+            })
+            .collect()
+    }
+
+    /// Wakes a monster in one of the free lairs that will do. If none will,
+    /// it stays down and tries again at the next tick.
+    fn rouse(
+        &mut self,
+        i: usize,
+        kind: Kind,
+        room: RoomSize,
+        free: &mut Vec<(u8, u8)>,
+        will_do: impl Fn((u8, u8)) -> bool,
+    ) {
+        let fitting: Vec<usize> = (0..free.len()).filter(|&at| will_do(free[at])).collect();
+        if fitting.is_empty() {
+            return;
+        }
+        let (x, y) = free.swap_remove(fitting[self.dice.below(fitting.len() as u64) as usize]);
+        self.list[i] = Monster::wakes(kind, (x, y), room);
+    }
+}
+
+/// Whether two tiles touch, at a side or at a corner.
+fn beside(a: (u8, u8), b: (u8, u8)) -> bool {
+    a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)) == 1
+}
+
+/// The way from one tile to another, along the longer side.
+fn toward(from: (u8, u8), to: (u8, u8)) -> Direction {
+    match from.0.abs_diff(to.0) >= from.1.abs_diff(to.1) {
+        true if to.0 > from.0 => Direction::Right,
+        true => Direction::Left,
+        false if to.1 > from.1 => Direction::Down,
+        false => Direction::Up,
+    }
+}
+
+/// The direction in which a monster would strike at a player on `prey`, if
+/// it can from where it stands. A slime pounces in a straight line, as far
+/// as it reaches and with no wall between. A Pinchbat swoops at the tile
+/// next to it, and an imp takes its fee there. A Safeback slams whoever is
+/// beside it, at a corner too, and the Mintmaster's hammer reaches whoever
+/// is a few steps from him.
+fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
+    let from = (monster.x, monster.y);
+    let reach = match monster.kind {
+        Kind::Slime | Kind::Hoarder => SLIME_REACH,
+        Kind::Pinchbat | Kind::Imp => 1,
+        Kind::Safeback => return beside(from, prey).then(|| toward(from, prey)),
+        Kind::Mintmaster => {
+            let gap = from.0.abs_diff(prey.0) + from.1.abs_diff(prey.1);
+            return (gap <= MINTMASTER_REACH).then(|| toward(from, prey));
+        }
+    };
+    let direction = match (prey.0.cmp(&from.0), prey.1.cmp(&from.1)) {
+        (Equal, Less) => Direction::Up,
+        (Greater, Equal) => Direction::Right,
+        (Equal, Greater) => Direction::Down,
+        (Less, Equal) => Direction::Left,
+        _ => return None,
+    };
+    let mut at = from;
+    for _ in 0..reach {
+        at = direction.from(at.0, at.1);
+        if at == prey {
+            return Some(direction);
+        }
+        if map.is_wall(at.0, at.1) {
+            break;
+        }
+    }
+    None
+}

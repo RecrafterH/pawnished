@@ -36,9 +36,9 @@ import {
 } from "@solana-program/compute-budget";
 import { SOLANA } from "../src/chain/endpoints";
 import {
-  identifyPawnboundInstruction,
-  PAWNBOUND_PROGRAM_ADDRESS,
-  PawnboundInstruction,
+  identifyPawnishedInstruction,
+  PAWNISHED_PROGRAM_ADDRESS,
+  PawnishedInstruction,
 } from "../src/generated";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -60,22 +60,22 @@ const EMPTY_LAMPORTS = 50_000_000n;
  * pawn ticket, and the fee of a payment at the Usurer's stall.
  */
 const SPONSORED = new Set([
-  PawnboundInstruction.ClaimHeller,
-  PawnboundInstruction.CreateRun,
-  PawnboundInstruction.JoinRun,
-  PawnboundInstruction.LeaveLobby,
-  PawnboundInstruction.StartRun,
-  PawnboundInstruction.DelegatePlayer,
-  PawnboundInstruction.MintTicket,
-  PawnboundInstruction.ClosePlayer,
-  PawnboundInstruction.Repay,
+  PawnishedInstruction.ClaimHeller,
+  PawnishedInstruction.CreateRun,
+  PawnishedInstruction.JoinRun,
+  PawnishedInstruction.LeaveLobby,
+  PawnishedInstruction.StartRun,
+  PawnishedInstruction.DelegatePlayer,
+  PawnishedInstruction.MintTicket,
+  PawnishedInstruction.ClosePlayer,
+  PawnishedInstruction.Repay,
 ]);
 /** The ones that cost rent and rollup fees. */
 const COSTLY = new Set([
-  PawnboundInstruction.ClaimHeller,
-  PawnboundInstruction.CreateRun,
-  PawnboundInstruction.JoinRun,
-  PawnboundInstruction.MintTicket,
+  PawnishedInstruction.ClaimHeller,
+  PawnishedInstruction.CreateRun,
+  PawnishedInstruction.JoinRun,
+  PawnishedInstruction.MintTicket,
 ]);
 
 const sponsor = await createKeyPairSignerFromBytes(
@@ -128,7 +128,7 @@ function sponsored(base64: string): Transaction {
   for (const instruction of message.instructions) {
     const program = message.staticAccounts[instruction.programAddressIndex];
     const data = instruction.data ?? new Uint8Array();
-    const kind = program === PAWNBOUND_PROGRAM_ADDRESS ? sponsoredKind(data) : undefined;
+    const kind = program === PAWNISHED_PROGRAM_ADDRESS ? sponsoredKind(data) : undefined;
     if (kind !== undefined) ours.push(kind);
     else if (program !== COMPUTE_BUDGET_PROGRAM_ADDRESS || !isComputeLimit(data)) {
       throw new Rejected("the team does not pay for this instruction");
@@ -142,9 +142,9 @@ function sponsored(base64: string): Transaction {
 }
 
 /** Which of the instructions we pay for this is, if any. */
-function sponsoredKind(data: ReadonlyUint8Array): PawnboundInstruction | undefined {
+function sponsoredKind(data: ReadonlyUint8Array): PawnishedInstruction | undefined {
   try {
-    const kind = identifyPawnboundInstruction(data);
+    const kind = identifyPawnishedInstruction(data);
     return SPONSORED.has(kind) ? kind : undefined;
   } catch {
     return undefined;

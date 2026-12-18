@@ -136,7 +136,7 @@ for (const { drawn, built, seats } of MAPS) {
     throw new Error(`${drawn}: no way to the chests or the press at ${JSON.stringify(shutIn)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";
-  writeFileSync(file(`../../programs/pawnbound/maps/${built}.txt`), text);
+  writeFileSync(file(`../../programs/pawnished/maps/${built}.txt`), text);
   console.log(
     `${built}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}, chests ${chests.length}`,
   );

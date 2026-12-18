@@ -11,7 +11,7 @@ import {
 import {
   decodeRun,
   getRunSize,
-  PAWNBOUND_PROGRAM_ADDRESS,
+  PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
   RUN_DISCRIMINATOR,
@@ -55,7 +55,7 @@ export const seated = (run: Run) => run.seats.filter((wallet) => wallet !== EMPT
  * run's mark on an account it owns, so nothing else passes for a lobby.
  */
 export function asLobby(account: MaybeEncodedAccount): Run | undefined {
-  const ours = account.exists && account.programAddress === PAWNBOUND_PROGRAM_ADDRESS;
+  const ours = account.exists && account.programAddress === PAWNISHED_PROGRAM_ADDRESS;
   if (!ours || !RUN_DISCRIMINATOR.every((byte, i) => account.data[i] === byte)) return undefined;
   const run = decodeRun(account).data;
   return run.phase === Phase.Lobby ? run : undefined;
@@ -68,7 +68,7 @@ export function asLobby(account: MaybeEncodedAccount): Run | undefined {
  */
 export async function runsHeld(rpc: Rpc<SolanaRpcApi>): Promise<Account<Run>[]> {
   const held = await rpc
-    .getProgramAccounts(PAWNBOUND_PROGRAM_ADDRESS, {
+    .getProgramAccounts(PAWNISHED_PROGRAM_ADDRESS, {
       encoding: "base64",
       commitment: "confirmed",
       filters: [

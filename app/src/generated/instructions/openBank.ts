@@ -40,7 +40,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { findBankPda, findFaucetPda, findVaultPda } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const OPEN_BANK_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   6, 234, 171, 239, 62, 253, 33, 230,
@@ -51,7 +51,7 @@ export function getOpenBankDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type OpenBankInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountTeam extends string | AccountMeta<string> = string,
   TAccountProgram extends string | AccountMeta<string> =
     "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN",
@@ -147,7 +147,7 @@ export async function getOpenBankInstructionAsync<
   TAccountFaucet extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: OpenBankAsyncInput<
     TAccountTeam,
@@ -188,7 +188,7 @@ export async function getOpenBankInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -311,7 +311,7 @@ export function getOpenBankInstruction<
   TAccountFaucet extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: OpenBankInput<
     TAccountTeam,
@@ -347,7 +347,7 @@ export function getOpenBankInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -426,7 +426,7 @@ export function getOpenBankInstruction<
 }
 
 export type ParsedOpenBankInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

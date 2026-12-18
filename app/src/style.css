@@ -178,6 +178,46 @@ svg {
 }
 
 /* The hero's ability: its picture out of a row of eight, its name, and its key or the seconds it rests. */
+/* What the hero carries of the Merchant's wares, each with the key that uses it. */
+#belt {
+  display: flex;
+  gap: 10px;
+  font-weight: 700;
+}
+
+#belt[hidden],
+#belt span[hidden] {
+  display: none;
+}
+
+#belt > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#belt img,
+#wares img {
+  width: 24px;
+  image-rendering: pixelated;
+}
+
+/* His shelf, under the price he pays for dust. */
+#wares {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+#wares button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+
 #ability {
   font-weight: 700;
 }
@@ -446,12 +486,25 @@ svg {
   transform: none;
 }
 
-/* In the corner the Tollkeeper's crate stands in: nobody the player deals with is under it. */
+/*
+ * The game's name in the corner. What is pawned stands out, so the word is
+ * read as it is meant.
+ */
 .wordmark {
   position: fixed;
-  top: 16px;
+  top: 12px;
   right: 16px;
-  width: 200px;
+  margin: 0;
+  font:
+    700 34px "Pixelify Sans",
+    sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.wordmark span {
+  color: var(--amber);
 }
 
 #note {
@@ -538,6 +591,31 @@ svg {
   background: var(--violet);
 }
 
+/* What the debtor wears into the next run, of the wallet's pawn tickets. */
+#debtor-worn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#debtor-worn[hidden] {
+  display: none;
+}
+
+#debtor-worn button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  font-size: 12px;
+  text-align: left;
+}
+
+#debtor-worn img {
+  width: 20px;
+  image-rendering: pixelated;
+}
+
 /* The pawn ticket a run left in the wallet, shown with its verdict. */
 #ticket {
   display: flex;
@@ -578,6 +656,7 @@ svg {
   .wordmark,
   #debtor-debt,
   #debtor-contract,
+  #debtor-worn,
   #debtor-weapon,
   #debtor-says {
     display: none;

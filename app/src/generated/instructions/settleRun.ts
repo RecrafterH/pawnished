@@ -39,7 +39,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const SETTLE_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
   131, 162, 190, 83, 221, 20, 93, 149,
@@ -50,7 +50,7 @@ export function getSettleRunDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type SettleRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountMonsters extends string | AccountMeta<string> = string,
@@ -120,7 +120,7 @@ export function getSettleRunInstruction<
   TAccountMonsters extends InstructionAccountInput,
   TAccountMagicProgram extends InstructionAccountInput,
   TAccountMagicContext extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: SettleRunInput<
     TAccountPayer,
@@ -148,7 +148,7 @@ export function getSettleRunInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -208,7 +208,7 @@ export function getSettleRunInstruction<
 }
 
 export type ParsedSettleRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

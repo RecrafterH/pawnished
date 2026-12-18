@@ -9,7 +9,7 @@ import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { pageKey, reconnect } from "./wallet";
 
-const RUN_KEY = "pawnbound.run";
+const RUN_KEY = "pawnished.run";
 const memory: Memory = {
   get: () => {
     try {

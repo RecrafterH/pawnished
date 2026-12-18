@@ -12,6 +12,8 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
+  getArrayDecoder,
+  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getStructDecoder,
@@ -24,9 +26,9 @@ import {
   type AccountMeta,
   type AccountSignerMeta,
   type Address,
-  type FixedSizeCodec,
-  type FixedSizeDecoder,
-  type FixedSizeEncoder,
+  type Codec,
+  type Decoder,
+  type Encoder,
   type HasAddress,
   type Instruction,
   type InstructionWithAccounts,
@@ -48,7 +50,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { findBankPda, findEscrowPda, findMonstersPda, findPlayerPda, findRunPda } from "../pdas";
-import { PAWNBOUND_PROGRAM_ADDRESS } from "../programs";
+import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 import {
   getHeroDecoder,
   getHeroEncoder,
@@ -56,12 +58,16 @@ import {
   getRegionEncoder,
   getRoomSizeDecoder,
   getRoomSizeEncoder,
+  getWornDecoder,
+  getWornEncoder,
   type Hero,
   type HeroArgs,
   type Region,
   type RegionArgs,
   type RoomSize,
   type RoomSizeArgs,
+  type Worn,
+  type WornArgs,
 } from "../types";
 
 export const CREATE_RUN_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -73,7 +79,7 @@ export function getCreateRunDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type CreateRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountPayer extends string | AccountMeta<string> = string,
   TAccountWallet extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
@@ -126,6 +132,7 @@ export type CreateRunInstructionData = {
   purse: bigint;
   hero: Hero;
   session: Address;
+  worn: Array<Worn>;
 };
 
 export type CreateRunInstructionDataArgs = {
@@ -135,9 +142,10 @@ export type CreateRunInstructionDataArgs = {
   purse: number | bigint;
   hero: HeroArgs;
   session: Address | HasAddress;
+  worn: Array<WornArgs>;
 };
 
-export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRunInstructionDataArgs> {
+export function getCreateRunInstructionDataEncoder(): Encoder<CreateRunInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
@@ -147,12 +155,13 @@ export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRun
       ["purse", getU64Encoder()],
       ["hero", getHeroEncoder()],
       ["session", getAddressEncoder()],
+      ["worn", getArrayEncoder(getWornEncoder())],
     ]),
     (value) => ({ ...value, discriminator: CREATE_RUN_DISCRIMINATOR }),
   );
 }
 
-export function getCreateRunInstructionDataDecoder(): FixedSizeDecoder<CreateRunInstructionData> {
+export function getCreateRunInstructionDataDecoder(): Decoder<CreateRunInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["runId", getU64Decoder()],
@@ -161,10 +170,11 @@ export function getCreateRunInstructionDataDecoder(): FixedSizeDecoder<CreateRun
     ["purse", getU64Decoder()],
     ["hero", getHeroDecoder()],
     ["session", getAddressDecoder()],
+    ["worn", getArrayDecoder(getWornDecoder())],
   ]);
 }
 
-export function getCreateRunInstructionDataCodec(): FixedSizeCodec<
+export function getCreateRunInstructionDataCodec(): Codec<
   CreateRunInstructionDataArgs,
   CreateRunInstructionData
 > {
@@ -205,6 +215,7 @@ export type CreateRunAsyncInput<
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
   session: CreateRunInstructionDataArgs["session"];
+  worn: CreateRunInstructionDataArgs["worn"];
 };
 
 export async function getCreateRunInstructionAsync<
@@ -220,7 +231,7 @@ export async function getCreateRunInstructionAsync<
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: CreateRunAsyncInput<
     TAccountPayer,
@@ -270,7 +281,7 @@ export async function getCreateRunInstructionAsync<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -426,6 +437,7 @@ export type CreateRunInput<
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
   session: CreateRunInstructionDataArgs["session"];
+  worn: CreateRunInstructionDataArgs["worn"];
 };
 
 export function getCreateRunInstruction<
@@ -441,7 +453,7 @@ export function getCreateRunInstruction<
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
-  TProgramAddress extends Address = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
   input: CreateRunInput<
     TAccountPayer,
@@ -489,7 +501,7 @@ export function getCreateRunInstruction<
   >
 > {
   // Program address.
-  const programAddressInput = config?.programAddress ?? PAWNBOUND_PROGRAM_ADDRESS;
+  const programAddressInput = config?.programAddress ?? PAWNISHED_PROGRAM_ADDRESS;
   const programAddress =
     typeof programAddressInput === "string" ? programAddressInput : programAddressInput.address;
 
@@ -579,7 +591,7 @@ export function getCreateRunInstruction<
 }
 
 export type ParsedCreateRunInstruction<
-  TProgram extends string = typeof PAWNBOUND_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

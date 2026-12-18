@@ -9,7 +9,7 @@ import { ahead, Floor } from "../src/game/floor";
 import { Direction, RoomSize } from "../src/generated";
 
 const floor = new Floor(
-  readFileSync(new URL("../../programs/pawnbound/maps/old_mint_duel.txt", import.meta.url), "utf8"),
+  readFileSync(new URL("../../programs/pawnished/maps/old_mint_duel.txt", import.meta.url), "utf8"),
 );
 let remembered: Kept | null = null;
 const session = new Session(

@@ -8,10 +8,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-pawnbound = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
+pawnished = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
 
 [programs.devnet]
-pawnbound = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
+pawnished = "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN"
 
 [provider]
 cluster = "localnet"
