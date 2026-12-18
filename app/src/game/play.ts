@@ -1,16 +1,17 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
-import type { Cast, Session } from "../chain/session";
-import { DEBTORS } from "../heroes";
+import { DUNGEONS } from "../chain/lobbies";
+import { isMaster, type Cast, type Session } from "../chain/session";
 import {
   Direction,
+  Dungeon as Place,
   Gear,
   Ware,
   Hero,
   Kind,
   MINTMASTER_REACH,
   Potion,
-  RoomSize,
+  THORNLING_REACH,
   SLOTS_PER_SECOND,
   STEP_SLOTS,
   TICK_SLOTS,
@@ -23,20 +24,29 @@ import {
   RivalActor,
   MonsterActor,
   ROWS,
-  sleepingMintmaster,
+  sleepingMaster,
   type MonsterEvent,
 } from "./actors";
-import { Dungeon, fitCamera, GATE_LIT, MAPS, MERCHANT_STALL, TILE } from "./dungeon";
+import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, TILE } from "./dungeon";
+import { ahead } from "./floor";
 import { Collector, Usurer } from "./usurer";
 import { Walking } from "./walking";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
+/** How quickly a hero is back on their tile after walking into a monster. */
+const SHOVE_MS = 80;
 
 /** How long the camera stays on a hero who is out before it goes with someone else. */
 const LINGER_MS = 2000;
 
-const MUSIC = { key: "music_old_mint_loop", volume: 0.35, fadeMs: 1500 };
+/** Each dungeon has its own loop, named after its maps. */
+const MUSIC = {
+  loops: Object.values(DUNGEONS).map(({ files }) => files),
+  volume: 0.35,
+  fadeMs: 1500,
+};
+const loopOf = (map: string) => MUSIC.loops.find((place) => map.startsWith(place))!;
 
 /** A slime waking is heard all run long, so it is quiet, never twice the same, and only from near by. */
 const WAKES = {
@@ -74,6 +84,7 @@ const SOUNDS = [
   "heart_pickup",
   "hoarder_wakes",
   "mintmaster_wakes",
+  "alpha_howl",
   "chest_open",
   "hound_growl",
   "ability_garrick",
@@ -85,7 +96,7 @@ const SOUNDS = [
   "ability_pell",
   "ability_mags",
   ...WAKES.takes,
-  MUSIC.key,
+  ...MUSIC.loops.map((place) => `music_${place}_loop`),
 ];
 /**
  * One-shot effects: a row of frames each, square unless they say how wide.
@@ -118,7 +129,7 @@ const EFFECTS = {
   frost: { file: "fx/oswin_frost_64.png", size: 64, ms: 320, turns: true },
   crack: { file: "fx/brannoc_crack_96x32.png", size: 32, wide: 96, ms: 360 },
   vine: { file: "fx/sylvae_vine_64.png", size: 64, ms: 420, turns: true },
-  shadow: { file: "fx/kestrel_step_64.png", size: 64, ms: 360, turns: true },
+  shadowstep: { file: "fx/kestrel_step_64.png", size: 64, ms: 360, turns: true },
   notes: { file: "fx/pell_notes_64.png", size: 64, ms: 480, turns: true },
   purse: { file: "fx/mags_purse_64.png", size: 64, ms: 480, turns: true },
 } satisfies Record<string, Effect>;
@@ -171,6 +182,8 @@ const LOCK = { width: 24, height: 4, above: 8, back: 0x1c1410, fill: 0xe0a83a };
  * counted up from the neighbour above, to the right, below and to the left.
  */
 const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
+/** A Thornling's thorn in flight: two frames for each way it can fly, in the rows of a figure's sheet. */
+const THORN = { key: "thorn", file: "fx/thorn_12.png", size: 12, columns: 2, msPerTile: 50 };
 
 /**
  * A pet at our hero's heels. It never fights and nothing can hurt it. The
@@ -195,7 +208,7 @@ const ABILITIES: Partial<Record<Hero, EffectKey>> = {
   [Hero.Garrick]: "shield",
   [Hero.Wren]: "dash",
   [Hero.Sylvae]: "vine",
-  [Hero.Kestrel]: "shadow",
+  [Hero.Kestrel]: "shadowstep",
   [Hero.Pell]: "notes",
 };
 /** The frost bursts over the tiles around where the bomb lands. */
@@ -216,6 +229,10 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const { key, file } of [CHEST, MARK, ...Object.values(PETS)]) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
   }
+  loader.spritesheet(THORN.key, `assets/${THORN.file}`, {
+    frameWidth: THORN.size,
+    frameHeight: THORN.size,
+  });
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
 }
 
@@ -248,13 +265,17 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
 
 /** The run as the player sees and hears it. Everything shown comes from the session. */
 export class Play extends Phaser.Scene {
-  private room?: RoomSize;
+  /** The name of the map that is laid out, or on its way. */
+  private map?: string;
   private dungeon?: Dungeon;
   private hero?: HeroActor;
   private rivals = new Map<number, RivalActor>();
   private outSince?: number;
   private watched?: RivalActor;
   private monsters: MonsterActor[] = [];
+  /** Where each monster aimed when it was last looked at: a thorn flies that way. */
+  private aims: (Direction | undefined)[] = [];
+  private moon = false;
   /** The chests of the run, each with whether it has been seen open. */
   private chests: { sprite: Phaser.GameObjects.Sprite; open: boolean }[] = [];
   /** The bar over the chest our hero is opening: its back and what has filled. */
@@ -323,7 +344,7 @@ export class Play extends Phaser.Scene {
       this.music?.stop();
       return void this.scene.switch("town");
     }
-    if (session.room !== undefined && session.room !== this.room) this.build(session.room);
+    if (session.map !== undefined && session.map !== this.map) this.build(session.map);
     if (!this.dungeon) return;
     if (!this.hero) {
       if (session.stage !== "playing") return;
@@ -334,7 +355,16 @@ export class Play extends Phaser.Scene {
     else this.quiet();
 
     const stepMs = (Number(session.stepSlots()) * 1000) / Number(SLOTS_PER_SECOND);
-    this.hero!.update(session.hero.x, session.hero.y, session.facing, stepMs);
+    // A monster that got to the tile first shoves the hero back off it.
+    const { bumped } = session;
+    session.bumped = undefined;
+    if (bumped) {
+      const index = session.monsters?.list.findIndex(
+        (monster) => monster.health > 0 && monster.x === bumped.x && monster.y === bumped.y,
+      );
+      this.monsters[index ?? -1]?.shrug();
+    }
+    this.hero!.update(session.hero.x, session.hero.y, session.facing, bumped ? SHOVE_MS : stepMs);
     const health = session.health();
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
@@ -374,11 +404,16 @@ export class Play extends Phaser.Scene {
     this.watch(time);
 
     session.monsters?.list.forEach((monster, index) => {
-      const actor = (this.monsters[index] ??= new MonsterActor(this, monster));
-      const event = actor.update(monster, TICK_MS);
+      const wasAimed = this.aims[index];
+      this.aims[index] = isSome(monster.aim) ? monster.aim.value : undefined;
+      const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon));
+      const event = actor.update(monster, TICK_MS, this.moon);
       if (monster.kind === Kind.Mintmaster) this.warn(monster);
       if (!event) return;
-      const heavy = monster.kind === Kind.Safeback || monster.kind === Kind.Mintmaster;
+      if (event === "strike" && monster.kind === Kind.Thornling && wasAimed !== undefined) {
+        this.thorn(monster, wasAimed);
+      }
+      const heavy = monster.kind === Kind.Safeback || isMaster(monster.kind);
       const sound = event === "windup" && heavy ? SLAM_SOUND : MONSTER_SOUNDS[event];
       if (sound) this.sound.play(sound);
       if (event === "woke") this.woke(monster);
@@ -395,6 +430,7 @@ export class Play extends Phaser.Scene {
     this.stock();
     this.pick();
     this.doze();
+    this.moonlight();
     this.bait();
     this.heel();
   }
@@ -461,14 +497,52 @@ export class Play extends Phaser.Scene {
     this.purse.play({ key: `purse.${Direction.Down}`, repeat: -1 });
   }
 
-  /** Lays the Mintmaster down at his press for as long as he sleeps. */
+  /** Lays the dungeon's master down where the map has him for as long as he sleeps. */
   private doze(): void {
     const { session } = this;
-    const asleep = session.mintmasterSleeps() && !!session.floor;
+    const asleep = session.masterSleeps() && !!session.floor;
     if (asleep === !!this.sleeper) return;
     this.sleeper?.destroy();
     const press = session.floor?.press;
-    this.sleeper = asleep && press ? sleepingMintmaster(this, press.x, press.y) : undefined;
+    const alpha = session.run?.dungeon === Place.Blackwood;
+    this.sleeper = asleep && press ? sleepingMaster(this, alpha, press.x, press.y) : undefined;
+  }
+
+  /** The moon rises over Blackwood and sets again: heard, and seen as a pale flash. */
+  private moonlight(): void {
+    const moon = this.session.moonIsUp();
+    if (moon === this.moon) return;
+    this.moon = moon;
+    if (!moon) return;
+    this.sound.play("alpha_howl");
+    this.cameras.main.flash(600, 190, 200, 255);
+  }
+
+  /** A Thornling's thorn flies down its line: as far as it reaches, to the first wall or into a hero. */
+  private thorn({ x, y }: Monster, way: Direction): void {
+    const floor = this.session.floor!;
+    let [to, tiles] = [{ x, y }, 0];
+    for (; tiles < THORNLING_REACH; tiles++) {
+      const next = ahead(to.x, to.y, way);
+      if (floor.isWall(next.x, next.y)) break;
+      to = next;
+      if (this.session.party.some((hero) => hero.x === to.x && hero.y === to.y)) {
+        tiles++;
+        break;
+      }
+    }
+    if (tiles === 0) return;
+    const centre = (tile: number) => tile * TILE + TILE / 2;
+    const frame = ROWS.indexOf(way) * THORN.columns;
+    const thorn = this.add.sprite(centre(x), centre(y), THORN.key, frame);
+    thorn.setDepth((Math.max(y, to.y) + 1) * TILE);
+    this.tweens.add({
+      targets: thorn,
+      x: centre(to.x),
+      y: centre(to.y),
+      duration: tiles * THORN.msPerTile,
+      onComplete: () => thorn.destroy(),
+    });
   }
 
   /**
@@ -533,9 +607,9 @@ export class Play extends Phaser.Scene {
     });
   }
 
-  /** Loads and lays out the dungeon for a room; the old one goes. */
-  private build(room: RoomSize): void {
-    this.room = room;
+  /** Loads and lays out the map of a run; the old one goes. */
+  private build(map: string): void {
+    this.map = map;
     this.clear();
     this.dungeon?.destroy();
     this.dungeon = undefined;
@@ -543,10 +617,10 @@ export class Play extends Phaser.Scene {
     this.usurers = [];
     this.merchants.forEach((merchant) => merchant.destroy());
     this.merchants = [];
-    Dungeon.load(this, MAPS[room]).then(
+    Dungeon.load(this, map).then(
       (dungeon) => {
-        // The room may have changed again while this one was loading.
-        if (this.room !== room) return dungeon.destroy();
+        // The map may have changed again while this one was loading.
+        if (this.map !== map) return dungeon.destroy();
         this.dungeon = dungeon;
         this.usurers = dungeon.stalls.map((stall) => new Usurer(this, stall));
         this.merchants = dungeon.markers
@@ -578,11 +652,16 @@ export class Play extends Phaser.Scene {
     this.outSince = this.watched = undefined;
     this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;
+    this.moon = this.session.moonIsUp();
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
     this.cameras.main.centerOn(this.hero.sprite.x, this.hero.sprite.y);
 
-    this.music ??= this.sound.add(MUSIC.key, { loop: true });
+    const loop = `music_${loopOf(this.map!)}_loop`;
+    if (this.music?.key !== loop) {
+      this.music?.destroy();
+      this.music = this.sound.add(loop, { loop: true });
+    }
     this.tweens.killTweensOf(this.music);
     this.music.play({ volume: 0 });
     this.tweens.add({ targets: this.music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
@@ -659,9 +738,9 @@ export class Play extends Phaser.Scene {
    */
   private woke({ kind, x, y }: Monster): void {
     if (kind === Kind.Hoarder) return void this.sound.play("hoarder_wakes");
-    if (kind === Kind.Mintmaster) {
+    if (isMaster(kind)) {
       this.cameras.main.shake(400, 0.004);
-      return void this.sound.play("mintmaster_wakes");
+      return void this.sound.play(kind === Kind.Alpha ? "alpha_howl" : "mintmaster_wakes");
     }
     const { hero } = this.session;
     if (Math.abs(x - hero.x) + Math.abs(y - hero.y) > WAKES.within) return;
@@ -752,6 +831,7 @@ export class Play extends Phaser.Scene {
     this.rivals.clear();
     this.monsters.forEach((monster) => monster.destroy());
     this.monsters = [];
+    this.aims = [];
     this.chests.forEach((chest) => chest.sprite.destroy());
     this.chests = [];
     this.lock?.forEach((bar) => bar.destroy());
@@ -871,8 +951,11 @@ export class Play extends Phaser.Scene {
   /** Shows and sounds our hero's ability where it lands. */
   private cast({ hero, direction, from, tiles }: Cast): void {
     const [to] = tiles;
-    this.hero!.swing();
-    this.sound.play(`ability_${DEBTORS[hero].name.toLowerCase()}`);
+    // The knight's sword stays where it is: he goes in shield first.
+    if (hero === Hero.Garrick) this.hero!.bash();
+    else this.hero!.swing();
+    // The sounds go by the heroes' plain names, whatever they are called on their contracts.
+    this.sound.play(`ability_${Hero[hero].toLowerCase()}`);
     // What it kills leaves its fragments there.
     this.struck = to;
     switch (hero) {

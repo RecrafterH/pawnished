@@ -50,12 +50,16 @@ import {
 import { findBankPda, findEscrowPda, findMonstersPda, findPlayerPda, findRunPda } from "../pdas";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 import {
+  getDungeonDecoder,
+  getDungeonEncoder,
   getHeroDecoder,
   getHeroEncoder,
   getRegionDecoder,
   getRegionEncoder,
   getRoomSizeDecoder,
   getRoomSizeEncoder,
+  type Dungeon,
+  type DungeonArgs,
   type Hero,
   type HeroArgs,
   type Region,
@@ -122,6 +126,7 @@ export type CreateRunInstructionData = {
   discriminator: ReadonlyUint8Array;
   runId: bigint;
   room: RoomSize;
+  dungeon: Dungeon;
   region: Region;
   purse: bigint;
   hero: Hero;
@@ -131,6 +136,7 @@ export type CreateRunInstructionData = {
 export type CreateRunInstructionDataArgs = {
   runId: number | bigint;
   room: RoomSizeArgs;
+  dungeon: DungeonArgs;
   region: RegionArgs;
   purse: number | bigint;
   hero: HeroArgs;
@@ -143,6 +149,7 @@ export function getCreateRunInstructionDataEncoder(): FixedSizeEncoder<CreateRun
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["runId", getU64Encoder()],
       ["room", getRoomSizeEncoder()],
+      ["dungeon", getDungeonEncoder()],
       ["region", getRegionEncoder()],
       ["purse", getU64Encoder()],
       ["hero", getHeroEncoder()],
@@ -157,6 +164,7 @@ export function getCreateRunInstructionDataDecoder(): FixedSizeDecoder<CreateRun
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["runId", getU64Decoder()],
     ["room", getRoomSizeDecoder()],
+    ["dungeon", getDungeonDecoder()],
     ["region", getRegionDecoder()],
     ["purse", getU64Decoder()],
     ["hero", getHeroDecoder()],
@@ -201,6 +209,7 @@ export type CreateRunAsyncInput<
   systemProgram?: TAccountSystemProgram;
   runId: CreateRunInstructionDataArgs["runId"];
   room: CreateRunInstructionDataArgs["room"];
+  dungeon: CreateRunInstructionDataArgs["dungeon"];
   region: CreateRunInstructionDataArgs["region"];
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];
@@ -422,6 +431,7 @@ export type CreateRunInput<
   systemProgram?: TAccountSystemProgram;
   runId: CreateRunInstructionDataArgs["runId"];
   room: CreateRunInstructionDataArgs["room"];
+  dungeon: CreateRunInstructionDataArgs["dungeon"];
   region: CreateRunInstructionDataArgs["region"];
   purse: CreateRunInstructionDataArgs["purse"];
   hero: CreateRunInstructionDataArgs["hero"];

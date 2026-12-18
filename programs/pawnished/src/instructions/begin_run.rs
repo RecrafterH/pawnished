@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
 use ephemeral_rollups_sdk::anchor::vrf_callback;
 
-use crate::{dice::Dice, monsters::Monsters, state::*};
+use crate::{dice::Dice, map::Map, monsters::Monsters, state::*};
 
-/// Only the oracle can send this: it is the answer to `ready_run`.
+/// Only the oracle can send this: it is the answer to `ready_run`. The
+/// player accounts follow in seat order, as `ready_run` named them.
 #[vrf_callback]
 #[derive(Accounts)]
 pub struct BeginRun<'info> {
@@ -13,7 +14,10 @@ pub struct BeginRun<'info> {
     pub monsters: Account<'info, Monsters>,
 }
 
-pub fn handle_begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<()> {
+pub fn handle_begin_run<'info>(
+    ctx: Context<'info, BeginRun<'info>>,
+    randomness: [u8; 32],
+) -> Result<()> {
     let run = &mut ctx.accounts.run;
     // Every page of the room may have asked. The first answer counts, and
     // the others must not fail, or the oracle would send them again.
@@ -22,7 +26,15 @@ pub fn handle_begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<
     }
     run.begin(Clock::get()?.slot)?;
 
+    // The map first: where everyone and everything stands depends on it.
     let mut dice = Dice::new(&randomness);
+    run.layout = dice.below(Map::layouts(run.dungeon, run.room).len() as u64) as u8;
+    let map = Map::of(run);
+    for mut player in PlayerState::load_all(run, ctx.remaining_accounts)? {
+        (player.x, player.y) = map.spawn(player.seat as usize);
+        player.exit(&crate::ID)?;
+    }
+
     let monsters = &mut ctx.accounts.monsters;
     monsters.place(run, &mut dice);
     monsters.market.open(&mut dice);

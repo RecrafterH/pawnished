@@ -3,8 +3,8 @@ mod common;
 use {
     common::*,
     pawnished::{
-        accounts, dice::Dice, instruction as ix, Market, MAX_PRESSURE_BPS, MERCHANT_FEE_PERCENT,
-        MINTMASTER_DUST_PERCENT, PRESSURE_EASE_BPS, PRICE_CEILING_BPS, PRICE_FLOOR_BPS,
+        accounts, dice::Dice, instruction as ix, Market, MASTER_DUST_PERCENT, MAX_PRESSURE_BPS,
+        MERCHANT_FEE_PERCENT, PRESSURE_EASE_BPS, PRICE_CEILING_BPS, PRICE_FLOOR_BPS,
         SALE_PRESSURE_BPS, SLIME_DROP_PERCENT, TICK_SLOTS, TIDE_TICKS,
     },
 };
@@ -286,9 +286,9 @@ fn a_run_can_pay_for_all_its_dust_at_the_ceiling() {
     // from that.
     let (w, _, run) = alone();
     let state: Run = w.read(Ephemeral, &run);
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     let drop = state.slime_drop(state.loan_limit());
-    let hoard = RoomSize::Squad.mintmaster_health() as u64 * (drop * MINTMASTER_DUST_PERCENT / 100);
+    let hoard = RoomSize::Squad.master_health() as u64 * (drop * MASTER_DUST_PERCENT / 100);
     let most_dust = (map.slimes() + map.chests()) as u64 * drop + hoard;
     assert_eq!(state.drop_budget(), most_dust * PRICE_CEILING_BPS / 10_000);
     assert_eq!(w.heller(&escrow_address(&run)), PURSE + state.drop_budget());

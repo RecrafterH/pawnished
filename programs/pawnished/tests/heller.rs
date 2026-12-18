@@ -4,7 +4,7 @@ use {
     common::*,
     pawnished::{
         accounts, instruction as ix, DEATH_BURN_PERCENT, FAUCET_FLOOR, FAUCET_HELLER, HELLER,
-        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, MINTMASTER_DUST_PERCENT,
+        HELLER_DECIMALS, KEPT_ON_DEATH_PERCENT, LOAN_PURSES, MASTER_DUST_PERCENT,
         SLIME_DROP_PERCENT, START_SECONDS, TOLL_BURN_PERCENT,
     },
 };
@@ -15,9 +15,9 @@ const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 /// chest and the Mintmaster's hoard, as large as the biggest loan can make
 /// them.
 fn budget(room: RoomSize) -> u64 {
-    let map = Map::of(room);
+    let map = first_map(room);
     let drop = DROP * (1 + LOAN_PURSES);
-    let hoard = room.mintmaster_health() as u64 * (drop * MINTMASTER_DUST_PERCENT / 100);
+    let hoard = room.master_health() as u64 * (drop * MASTER_DUST_PERCENT / 100);
     ((map.slimes() + map.chests()) as u64 * drop + hoard) * pawnished::PRICE_CEILING_BPS / 10_000
 }
 

@@ -6,37 +6,42 @@ import { Heller } from "../src/chain/heller";
 import { Session, type Kept } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
-import { Direction, RoomSize } from "../src/generated";
+import { Direction, Dungeon, RoomSize } from "../src/generated";
 
-const floor = new Floor(
-  readFileSync(new URL("../../programs/pawnished/maps/old_mint_duel.txt", import.meta.url), "utf8"),
-);
+const floorOf = (map: string) =>
+  new Floor(
+    readFileSync(new URL(`../../programs/pawnished/maps/${map}.txt`, import.meta.url), "utf8"),
+  );
 let remembered: Kept | null = null;
 const session = new Session(
   await generateKeyPairSigner(),
   await Sponsor.find(process.env.PAYER ?? "http://127.0.0.1:8787"),
   await Heller.find(),
   { get: () => remembered, set: (kept) => (remembered = kept) },
-  () => floor,
+  floorOf,
 );
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const began = performance.now();
 const clock = () => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 
-await session.enter(RoomSize.Solo);
+await session.enter(RoomSize.Solo, Dungeon.OldMint);
 if (session.stage !== "playing") throw new Error(`could not enter: ${session.note}`);
 console.log(`${clock()}: playing, hero on (${session.hero.x}, ${session.hero.y})`);
 
-// Out of the slimes' sight and back: left along the corridor, then right.
+// A step away from where the hero came down and back again, whichever way
+// the map the oracle drew leaves open.
+const ways: [Direction, Direction][] = [
+  [Direction.Left, Direction.Right],
+  [Direction.Right, Direction.Left],
+  [Direction.Up, Direction.Down],
+  [Direction.Down, Direction.Up],
+];
+const open = ways.find(([out]) => {
+  const next = ahead(session.hero.x, session.hero.y, out);
+  return !session.floor!.isWall(next.x, next.y);
+})!;
 let steps = 0;
-for (const direction of [
-  Direction.Left,
-  Direction.Left,
-  Direction.Left,
-  Direction.Right,
-  Direction.Right,
-  Direction.Right,
-]) {
+for (const direction of open) {
   while (!session.step(direction)) await sleep(5);
   steps += 1;
 }

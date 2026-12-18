@@ -14,6 +14,16 @@ export const ALCHEMIST_BREW_FRAGMENTS: number = 2;
 
 export const ALCHEMIST_MAX_POTIONS: number = 3;
 
+export const ALPHA_HIT: number = 15;
+
+export const ALPHA_REACH: number = 6;
+
+export const ALPHA_REST_TICKS: number = 4;
+
+export const ALPHA_SIGHT: number = 8;
+
+export const ALPHA_STEP_TICKS: number = 2;
+
 export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
@@ -47,6 +57,10 @@ export const DEATH_BURN_PERCENT: bigint = 10n;
 export const DEBT_STIR_PERCENT: bigint = 50n;
 
 export const EARLY_SLOTS: bigint = 10n;
+
+export const ENRAGED_REST_TICKS: number = 1;
+
+export const ENRAGED_WINDUP_TICKS: number = 2;
 
 export const ESCAPE_SECONDS: bigint = 6n;
 
@@ -137,6 +151,12 @@ export const LOBBY_SECONDS: bigint = 30n;
 
 export const MALLET_PUSH: number = 2;
 
+export const MASTER_DUST_PERCENT: bigint = 25n;
+
+export const MASTER_WARNING_TICKS: number = 20;
+
+export const MASTER_WITHIN_PERCENT: number = 10;
+
 export const MAX_POTIONS: number = 2;
 
 export const MAX_PRESSURE_BPS: bigint = 4000n;
@@ -146,8 +166,6 @@ export const MAX_THROWS: number = 3;
 export const MAX_TICKS_PER_CALL: number = 3;
 
 export const MERCHANT_FEE_PERCENT: bigint = 5n;
-
-export const MINTMASTER_DUST_PERCENT: bigint = 25n;
 
 export const MINTMASTER_HIT: number = 15;
 
@@ -159,15 +177,13 @@ export const MINTMASTER_SIGHT: number = 6;
 
 export const MINTMASTER_STEP_TICKS: number = 2;
 
-export const MINTMASTER_WARNING_TICKS: number = 20;
-
 export const MINTMASTER_WINDUP_TICKS: number = 3;
-
-export const MINTMASTER_WITHIN_PERCENT: number = 10;
 
 export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
   109, 111, 110, 115, 116, 101, 114, 115,
 ]);
+
+export const MOON_TICKS: number = 120;
 
 export const PANIC_REACH: number = 2;
 
@@ -271,6 +287,18 @@ export const STUB_HOLD_SLOTS: bigint = 216000n;
 
 export const STUB_SEED: ReadonlyUint8Array = new Uint8Array([115, 116, 117, 98]);
 
+export const THORN_HIT: number = 5;
+
+export const THORNLING_HEALTH: number = 2;
+
+export const THORNLING_REACH: number = 5;
+
+export const THORNLING_REST_TICKS: number = 2;
+
+export const THORNLING_SIGHT: number = 6;
+
+export const THORNLING_STEP_TICKS: number = 2;
+
 export const THROW_FAR: number = 4;
 
 export const THROW_HOLD_TICKS: number = 4;
@@ -304,3 +332,25 @@ export const WAKE_DISTANCE: number = 6;
 export const WARE_CARRY: string = "[2, 2, 1, 1]";
 
 export const WARE_PERCENT: string = "[15, 20, 40, 15]";
+
+export const WEREWOLF_HEALTH: number = 3;
+
+export const WEREWOLF_HIT: number = 10;
+
+export const WEREWOLF_REACH: number = 4;
+
+export const WEREWOLF_REST_TICKS: number = 2;
+
+export const WEREWOLF_SIGHT: number = 5;
+
+export const WEREWOLF_STEP_TICKS: number = 1;
+
+export const WEREWOLF_WINDUP_TICKS: number = 3;
+
+export const WISP_BLINK_TICKS: number = 2;
+
+export const WISP_HEALTH: number = 1;
+
+export const WISP_REST_TICKS: number = 8;
+
+export const WISP_SIGHT: number = 6;

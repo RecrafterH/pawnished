@@ -18,11 +18,27 @@ type Layer = { name: string; data?: number[]; objects?: Marker[] };
 type Drawn = { width: number; height: number; tilewidth: number; layers: Layer[] };
 type Tile = { x: number; y: number };
 
-const MAPS = [
-  { drawn: "old_mint_2x2", built: "old_mint_duel", seats: 2 },
-  { drawn: "old_mint_3x3", built: "old_mint_squad", seats: 4 },
-  { drawn: "old_mint_4x4", built: "old_mint_full", seats: 8 },
+/**
+ * The drawn maps, by dungeon and shape. A shape seats a room size: the small
+ * ones a duel or a hero alone, the middle ones a squad, the large ones a
+ * full room. The program is built with one text file for each, under the
+ * same name. On the three maps we added spawns to, only the unmarked ones
+ * and the slimes' are lairs; on the others every monster's is.
+ */
+const SHAPES = [
+  { shape: "2x2", seats: 2 },
+  { shape: "2x3", seats: 2 },
+  { shape: "plus", seats: 2 },
+  { shape: "3x3", seats: 4 },
+  { shape: "3x3_arch", seats: 4 },
+  { shape: "4x4", seats: 8 },
+  { shape: "4x4_cross", seats: 8 },
 ];
+const DUNGEONS = ["old_mint", "blackwood"];
+const OURS = new Set(["old_mint_2x2", "old_mint_3x3", "old_mint_4x4"]);
+const MAPS = DUNGEONS.flatMap((dungeon) =>
+  SHAPES.map(({ shape, seats }) => ({ drawn: `${dungeon}_${shape}`, seats })),
+);
 const SLIMES = new Set([undefined, "slime", "gilded_slime"]);
 
 const file = (path: string) => new URL(path, import.meta.url);
@@ -43,7 +59,7 @@ function seatOrder(spawns: Tile[], width: number, height: number): Tile[] {
   return [...corners.map((c) => c[0]), ...corners.map((c) => c[1])].filter(Boolean);
 }
 
-for (const { drawn, built, seats } of MAPS) {
+for (const { drawn, seats } of MAPS) {
   const map: Drawn = JSON.parse(readFileSync(file(`../public/assets/maps/${drawn}.tmj`), "utf8"));
   const { width, height } = map;
   const layer = (name: string) => map.layers.find((l) => l.name === name)!;
@@ -79,7 +95,11 @@ for (const { drawn, built, seats } of MAPS) {
 
   const slimes = markers
     .filter((m) => m.type === "monster_spawn")
-    .filter((m) => SLIMES.has(m.properties?.find((p) => p.name === "kind")?.value as string))
+    .filter(
+      (m) =>
+        !OURS.has(drawn) ||
+        SLIMES.has(m.properties?.find((p) => p.name === "kind")?.value as string),
+    )
     .map(tileOf);
   slimes.forEach((tile) => put(tile, "s"));
 
@@ -136,8 +156,8 @@ for (const { drawn, built, seats } of MAPS) {
     throw new Error(`${drawn}: no way to the chests or the press at ${JSON.stringify(shutIn)}`);
 
   const text = rows.map((row) => row.join("")).join("\n") + "\n";
-  writeFileSync(file(`../../programs/pawnished/maps/${built}.txt`), text);
+  writeFileSync(file(`../../programs/pawnished/maps/${drawn}.txt`), text);
   console.log(
-    `${built}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}, chests ${chests.length}`,
+    `${drawn}: ${width}x${height}, seats ${heroes.length}, slimes ${slimes.length}, stalls ${stalls.length}, chests ${chests.length}`,
   );
 }

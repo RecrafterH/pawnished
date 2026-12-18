@@ -60,7 +60,10 @@ export type Monster = {
   home: Option<ReadonlyUint8Array>;
   /** The way it looks. A Safeback's shell covers it from there. */
   facing: Direction;
-  /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
+  /**
+   * The seat whose coins a Pinchbat or a Will-o'-wisp holds: see
+   * `Monsters::stolen`.
+   */
   robbed: Option<number>;
   /** What it is under, for as many ticks as `spell_ticks` says. */
   spell: Spell;
@@ -87,7 +90,10 @@ export type MonsterArgs = {
   home: OptionOrNullable<ReadonlyUint8Array>;
   /** The way it looks. A Safeback's shell covers it from there. */
   facing: DirectionArgs;
-  /** The seat whose coins a Pinchbat holds: see `Monsters::stolen`. */
+  /**
+   * The seat whose coins a Pinchbat or a Will-o'-wisp holds: see
+   * `Monsters::stolen`.
+   */
   robbed: OptionOrNullable<number>;
   /** What it is under, for as many ticks as `spell_ticks` says. */
   spell: SpellArgs;

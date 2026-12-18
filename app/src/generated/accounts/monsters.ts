@@ -100,10 +100,12 @@ export type Monsters = {
   ticks: number;
   list: Array<Monster>;
   /**
-   * The tick at which the Mintmaster wakes, set as the gate opens. Zero
-   * until then, and again once he has.
+   * The tick at which the dungeon's master wakes, set as the gate opens.
+   * Zero until then, and again once he has.
    */
-  mintmasterAt: number;
+  masterAt: number;
+  /** The tick at which the moon rises over Blackwood. Zero elsewhere. */
+  moonAt: number;
   /**
    * The chests the dice put out. A place never used is at (0, 0), in the
    * wall.
@@ -117,8 +119,9 @@ export type Monsters = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
-   * The HELLER a Pinchbat holds of each seat's hero. Only one bat ever
-   * holds a hero's coins, and they are theirs again when it dies.
+   * The HELLER a Pinchbat or a Will-o'-wisp holds of each seat's hero.
+   * Only one ever holds a hero's coins, and they are theirs again when
+   * it dies.
    */
   stolen: Array<bigint>;
   /**
@@ -183,10 +186,12 @@ export type MonstersArgs = {
   ticks: number;
   list: Array<MonsterArgs>;
   /**
-   * The tick at which the Mintmaster wakes, set as the gate opens. Zero
-   * until then, and again once he has.
+   * The tick at which the dungeon's master wakes, set as the gate opens.
+   * Zero until then, and again once he has.
    */
-  mintmasterAt: number;
+  masterAt: number;
+  /** The tick at which the moon rises over Blackwood. Zero elsewhere. */
+  moonAt: number;
   /**
    * The chests the dice put out. A place never used is at (0, 0), in the
    * wall.
@@ -200,8 +205,9 @@ export type MonstersArgs = {
   /** The damage each seat's hero can take, set as the room goes down. */
   health: Array<number>;
   /**
-   * The HELLER a Pinchbat holds of each seat's hero. Only one bat ever
-   * holds a hero's coins, and they are theirs again when it dies.
+   * The HELLER a Pinchbat or a Will-o'-wisp holds of each seat's hero.
+   * Only one ever holds a hero's coins, and they are theirs again when
+   * it dies.
    */
   stolen: Array<number | bigint>;
   /**
@@ -268,7 +274,8 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["run", getAddressEncoder()],
       ["ticks", getU32Encoder()],
       ["list", getArrayEncoder(getMonsterEncoder(), { size: 41 })],
-      ["mintmasterAt", getU32Encoder()],
+      ["masterAt", getU32Encoder()],
+      ["moonAt", getU32Encoder()],
       ["chests", getArrayEncoder(getChestEncoder(), { size: 8 })],
       ["damage", getArrayEncoder(getU16Encoder(), { size: 8 })],
       ["health", getArrayEncoder(getU16Encoder(), { size: 8 })],
@@ -301,7 +308,8 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["run", getAddressDecoder()],
     ["ticks", getU32Decoder()],
     ["list", getArrayDecoder(getMonsterDecoder(), { size: 41 })],
-    ["mintmasterAt", getU32Decoder()],
+    ["masterAt", getU32Decoder()],
+    ["moonAt", getU32Decoder()],
     ["chests", getArrayDecoder(getChestDecoder(), { size: 8 })],
     ["damage", getArrayDecoder(getU16Decoder(), { size: 8 })],
     ["health", getArrayDecoder(getU16Decoder(), { size: 8 })],

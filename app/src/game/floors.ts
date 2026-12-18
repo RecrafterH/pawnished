@@ -1,13 +1,19 @@
-import { RoomSize } from "../generated";
-import duel from "../../../programs/pawnished/maps/old_mint_duel.txt?raw";
-import squad from "../../../programs/pawnished/maps/old_mint_squad.txt?raw";
-import full from "../../../programs/pawnished/maps/old_mint_full.txt?raw";
 import { Floor } from "./floor";
 
-const FLOORS = { duel: new Floor(duel), squad: new Floor(squad), full: new Floor(full) };
+/** Every map the program is built with, by the name of its file. */
+const texts = import.meta.glob<string>("../../../programs/pawnished/maps/*.txt", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const FLOORS = new Map(
+  Object.entries(texts).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1, -4), text]),
+);
+const built = new Map<string, Floor>();
 
-/** The floor a room is played on. */
-export function floorOf(room: RoomSize): Floor {
-  if (room === RoomSize.Squad) return FLOORS.squad;
-  return room === RoomSize.Full ? FLOORS.full : FLOORS.duel;
+/** The floor of a map, as `mapOf` names it. */
+export function floorOf(map: string): Floor {
+  let floor = built.get(map);
+  if (!floor) built.set(map, (floor = new Floor(FLOORS.get(map)!)));
+  return floor;
 }

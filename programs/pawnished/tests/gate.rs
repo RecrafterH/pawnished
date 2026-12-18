@@ -175,7 +175,7 @@ fn whoever_is_still_inside_when_time_is_up_is_treated_as_fallen() {
 #[test]
 fn no_monster_steps_onto_the_tiles_by_the_gate() {
     let (mut w, host, run) = alone();
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     let (x, y) = gate(RoomSize::Squad);
     walk_to(&mut w, run, &host, (x, y));
     // A slime straight below them, with a clear way up.

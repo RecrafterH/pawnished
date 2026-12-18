@@ -1,5 +1,4 @@
 import Phaser from "phaser";
-import { RoomSize } from "../generated";
 
 /** One tile, in pixels of the art. */
 export const TILE = 32;
@@ -16,13 +15,6 @@ export function fitCamera(scene: Phaser.Scene): void {
 const FLOOR_DEPTH = -1;
 const LIGHT_DEPTH = 1_000_000;
 
-/** The drawn map each room is played on. */
-export const MAPS: Record<RoomSize, string> = {
-  [RoomSize.Solo]: "old_mint_2x2",
-  [RoomSize.Duel]: "old_mint_2x2",
-  [RoomSize.Squad]: "old_mint_3x3",
-  [RoomSize.Full]: "old_mint_4x4",
-};
 /** The drawn map of the town above the dungeon. */
 export const TOWN = "town";
 /** Markers that are drawn. The rest say where things happen. */
@@ -32,12 +24,19 @@ const STALL = "landmark:usurer_stall";
 export const MERCHANT_STALL = "prop:stall_merchant";
 /** The last frame of the gate's sheet: open, with its lamps lit. Frame 0 is shut, and it rises in between. */
 export const GATE_LIT = 4;
+/**
+ * Every map's gate stands against its north wall. Each dungeon has its own
+ * sheet for it and a patch of floor before it, named after its first tileset.
+ */
 const GATE = {
-  key: "gate",
-  file: "gates/old_mint_north.png",
   frame: 96,
   offset: { x: -16, y: -32 },
-  apron: { key: "gate_apron", file: "gates/old_mint_north_apron.png", offset: { x: -16, y: 60 } },
+  apron: { x: -16, y: 60 },
+  of: (place: string) => ({ key: `gate.${place}`, file: `gates/${place}_north.png` }),
+  apronOf: (place: string) => ({
+    key: `gate_apron.${place}`,
+    file: `gates/${place}_north_apron.png`,
+  }),
 };
 const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128 };
 
@@ -130,16 +129,18 @@ export class Dungeon {
       };
       tilesets.forEach((set) => image(set.name, `tiles/${set.image}`));
       markers.filter((m) => STANDING.has(m.type)).forEach((m) => image(pictureOf(m), pictureOf(m)));
-      image(GATE.apron.key, GATE.apron.file);
+      const [gate, apron] = [GATE.of(sets[0]), GATE.apronOf(sets[0])];
+      image(apron.key, apron.file);
       image(LIGHT.key, LIGHT.file);
-      if (!scene.textures.exists(GATE.key)) {
-        loader.spritesheet(GATE.key, `assets/${GATE.file}`, {
+      if (!scene.textures.exists(gate.key)) {
+        loader.spritesheet(gate.key, `assets/${gate.file}`, {
           frameWidth: GATE.frame,
           frameHeight: GATE.frame,
         });
       }
     });
-    return new Dungeon(scene, drawn, tilesets, markers, scene.cache.json.get(`${name}.lights`));
+    const lights = scene.cache.json.get(`${name}.lights`);
+    return new Dungeon(scene, drawn, tilesets, markers, lights, sets[0]);
   }
 
   private constructor(
@@ -148,6 +149,7 @@ export class Dungeon {
     tilesets: Tileset[],
     readonly markers: Marker[],
     lights: Lights,
+    place: string,
   ) {
     this.width = drawn.width * TILE;
     this.height = drawn.height * TILE;
@@ -201,11 +203,12 @@ export class Dungeon {
       } else if (marker.type === "exit_gate") {
         const { offset, apron } = GATE;
         const decal = scene.add.image(
-          marker.x + apron.offset.x,
-          marker.y + apron.offset.y,
-          apron.key,
+          marker.x + apron.x,
+          marker.y + apron.y,
+          GATE.apronOf(place).key,
         );
-        this.gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, GATE.key, 0);
+        const { key } = GATE.of(place);
+        this.gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, key, 0);
         this.things.push(
           decal.setOrigin(0).setDepth(FLOOR_DEPTH),
           this.gate.setOrigin(0).setDepth(marker.y),

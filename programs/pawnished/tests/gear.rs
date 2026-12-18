@@ -183,6 +183,7 @@ fn open_showing(w: &mut World, host: &Keypair, shown: [AccountMeta; 3]) -> Resul
         ix::CreateRun {
             run_id: 1,
             room: RoomSize::Solo,
+            dungeon: Dungeon::OldMint,
             region: Region::Europe,
             purse: PURSE,
             hero: Hero::Garrick,

@@ -9,7 +9,7 @@ export class Floor {
   private readonly stalls: { x: number; y: number }[] = [];
   /** The floor in front of the Merchant's stall. */
   private merchant = { x: 0, y: 0 };
-  /** The floor in front of the coin press, where the Mintmaster sleeps. */
+  /** Where the dungeon's master sleeps: under the Old Mint, the floor in front of the coin press. */
   press = { x: 0, y: 0 };
 
   constructor(text: string) {

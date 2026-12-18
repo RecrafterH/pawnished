@@ -39,7 +39,7 @@ fn the_dice_put_out_the_chests_of_a_run() {
     let mut w = World::new();
     let host = Keypair::new();
     let run = w.play_as_drawn(RoomSize::Squad, &[host]);
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     let chests = w.monsters(run).chests;
     let (out, unused) = chests.split_at(map.chests());
     for (i, chest) in out.iter().enumerate() {
@@ -170,7 +170,7 @@ fn nothing_walks_through_a_chest_open_or_shut() {
     assert_eq!(position(&w, run, &host), BESIDE);
 
     // A place the dice left empty is floor like any other.
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     let (x, y) = map.chest_spots()[map.chests()];
     assert!(!w.monsters(run).is_solid(map, x, y));
     assert!(w.monsters(run).is_solid(map, CHEST.0, CHEST.1));

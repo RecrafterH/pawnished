@@ -21,6 +21,7 @@ import {
   decodePlayerState,
   decodeRun,
   Direction,
+  Dungeon,
   fetchPlayerState,
   findMonstersPda,
   findPlayerPda,
@@ -72,10 +73,14 @@ import {
   INTEREST_BPS_PER_SECOND,
   LOAN_FEE_PERCENT,
   LOAN_PURSES,
+  MOON_TICKS,
   LOBBY_SECONDS,
   PAWNISHED_ERROR__ALREADY_STARTED,
+  PAWNISHED_ERROR__BLOCKED,
   PAWNISHED_ERROR__NOT_OVER,
+  PAWNISHED_ERROR__OLD_ACTION,
   PAWNISHED_ERROR__TICKS_BEHIND,
+  PAWNISHED_ERROR__TOO_SOON,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
@@ -107,7 +112,17 @@ import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
 import type { Heller } from "./heller";
-import { asLobby, mintmasterHealth, openLobby, packOf, runSlots, seated, seatsOf } from "./lobbies";
+import {
+  asLobby,
+  DUNGEONS,
+  mapOf,
+  masterHealth,
+  openLobby,
+  packOf,
+  runSlots,
+  seated,
+  seatsOf,
+} from "./lobbies";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -159,6 +174,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * How far into a run the gate opens and how long it is from one call on the
  * loans to the next, as the program has them.
  */
+/** Whether a monster is the one that wakes once in a run of its dungeon. */
+export const isMaster = (kind: Kind) => kind === Kind.Mintmaster || kind === Kind.Alpha;
+
 function gateSlots(room: RoomSize): number {
   const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
   return (runSlots(room) * percent) / 100;
@@ -208,6 +226,8 @@ export type Cast = { hero: Hero; direction: Direction; from: Tile; tiles: Tile[]
 const CHEST_MS = Number(CHEST_SLOTS) * MS_PER_SLOT;
 const LOOT_RETRY_MS = 150;
 
+/** What the program says to an action that was fine but for when it came. */
+const MISTIMED: number[] = [PAWNISHED_ERROR__TOO_SOON, PAWNISHED_ERROR__OLD_ACTION];
 /** The chain has taken note of an ability well within this time. */
 const ABILITY_ECHO_MS = 500;
 
@@ -226,7 +246,8 @@ export class Session {
   player?: PlayerState;
   /** Everyone in the run, ourselves included, in seat order. */
   party: PlayerState[] = [];
-  room?: RoomSize;
+  /** The map the run is played on, by name, and its floor. Known once the run has begun. */
+  map?: string;
   floor?: Floor;
   hero = { x: 0, y: 0 };
   facing = Direction.Down;
@@ -263,6 +284,8 @@ export class Session {
   private readyAt = 0;
   private underway = 0;
   private astray = false;
+  /** The tile a monster had taken before the hero's step got there. The scene shows it once. */
+  bumped?: { x: number; y: number };
   /** Whether a payment at the Usurer's stall is on its way. */
   private repaying = false;
   /** The chest the hero has set to work on, with the moment and their health then. */
@@ -294,7 +317,7 @@ export class Session {
     private readonly sponsor: Sponsor,
     private readonly heller: Heller,
     private readonly memory: Memory,
-    private readonly floorOf: (room: RoomSize) => Floor,
+    private readonly floorOf: (map: string) => Floor,
   ) {
     this.owner = key.address;
   }
@@ -322,15 +345,15 @@ export class Session {
    * Goes down alone, or to the door of a room for more: one that is waiting
    * for players if there is any, a new one otherwise.
    */
-  async enter(room: RoomSize): Promise<void> {
+  async enter(room: RoomSize, dungeon: Dungeon): Promise<void> {
     await this.setOut(async () => {
       if (room !== RoomSize.Solo) {
         this.note = "Looking for an open room…";
         const since = Date.now() / 1000 - LOBBY_PATIENCE_SECONDS;
-        const open = await openLobby(this.solana, room, PURSE, since);
+        const open = await openLobby(this.solana, room, dungeon, PURSE, since);
         if (open && (await this.sit(open))) return this.wait(open);
       }
-      await this.open(room);
+      await this.open(room, dungeon);
     });
   }
 
@@ -366,7 +389,7 @@ export class Session {
   }
 
   /** Opens a room. Alone it goes down at once, otherwise it waits for the others. */
-  private async open(room: RoomSize): Promise<void> {
+  private async open(room: RoomSize, dungeon: Dungeon): Promise<void> {
     const alone = room === RoomSize.Solo;
     this.note = alone ? "Finding the nearest rollup…" : "Opening a room…";
     const region = await nearestRegion();
@@ -375,7 +398,7 @@ export class Session {
     const walletHeller = await this.heller.accountOf(this.owner);
     const contract = await contractOf(this.owner, this.chosen);
 
-    if (alone) this.note = "Opening the Old Mint…";
+    if (alone) this.note = `Opening ${DUNGEONS[dungeon].name}…`;
     // Remembered first: the page may be closed while the transaction is on its way.
     this.memory.set({ run, owner: this.owner });
     // The one thing the wallet signs: it puts down the purse and names the key that plays.
@@ -387,6 +410,7 @@ export class Session {
           wallet,
           runId,
           room,
+          dungeon,
           region,
           purse: PURSE,
           hero: this.chosen,
@@ -463,8 +487,6 @@ export class Session {
       const lobby = asLobby(account);
       if (!lobby || !seated(lobby).includes(this.owner)) return this.turnBack();
       this.run = lobby;
-      this.room = lobby.room;
-      this.floor = this.floorOf(lobby.room);
 
       const here = seated(lobby).length;
       const stale = Date.now() / 1000 > Number(lobby.openedAt) + LOBBY_PATIENCE_SECONDS;
@@ -854,25 +876,33 @@ export class Session {
     return this.monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Hoarder);
   }
 
-  /** The Mintmaster, while he is up, and how much of his health he has left, from one down. */
-  mintmaster(): { monster: Monster; left: number } | undefined {
+  /** The dungeon's master, while he is up, and how much of his health he has left, from one down. */
+  master(): { monster: Monster; left: number } | undefined {
     const { run, monsters } = this;
-    const monster = monsters?.list.find((m) => m.health > 0 && m.kind === Kind.Mintmaster);
-    return run && monster && { monster, left: monster.health / mintmasterHealth(run.room) };
+    const monster = monsters?.list.find((m) => m.health > 0 && isMaster(m.kind));
+    return run && monster && { monster, left: monster.health / masterHealth(run.room) };
   }
 
-  /** Whether the Mintmaster still sleeps at his press: he has not been up in this run. */
-  mintmasterSleeps(): boolean {
+  /** Whether the dungeon's master still sleeps where the map has him lie: he has not been up in this run. */
+  masterSleeps(): boolean {
     const { monsters } = this;
-    return !!monsters && !monsters.list.some((m) => m.kind === Kind.Mintmaster);
+    return !!monsters && !monsters.list.some((m) => isMaster(m.kind));
   }
 
-  /** Seconds until the Mintmaster wakes. Nothing once he has. */
-  mintmasterWakesIn(): number | undefined {
+  /** Seconds until the dungeon's master wakes. Nothing once he has. */
+  masterWakesIn(): number | undefined {
     const { run, monsters, rollup } = this;
-    if (!run || !monsters?.mintmasterAt || !rollup) return undefined;
-    const ticks = monsters.mintmasterAt - this.tickAt(run, rollup.slot());
+    if (!run || !monsters?.masterAt || !rollup) return undefined;
+    const ticks = monsters.masterAt - this.tickAt(run, rollup.slot());
     return Math.max(0, (ticks * Number(TICK_SLOTS)) / Number(SLOTS_PER_SECOND));
+  }
+
+  /** Whether the moon stands over the run, as the program has it. */
+  moonIsUp(): boolean {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters?.moonAt || !rollup) return false;
+    const tick = this.tickAt(run, rollup.slot());
+    return tick >= monsters.moonAt && tick < monsters.moonAt + MOON_TICKS;
   }
 
   /** The toll right now. */
@@ -1360,10 +1390,10 @@ export class Session {
     return { hero, direction, from, tiles };
   }
 
-  /** Whether nothing can stand on a tile: wall, a chest, or the Mintmaster asleep. */
+  /** Whether nothing can stand on a tile: wall, a chest, or the dungeon's master asleep. */
   private isSolid(x: number, y: number): boolean {
     const { press } = this.floor!;
-    const asleep = press.x === x && press.y === y && this.mintmasterSleeps();
+    const asleep = press.x === x && press.y === y && this.masterSleeps();
     return this.floor!.isWall(x, y) || !!this.chestAt(x, y) || asleep;
   }
 
@@ -1388,10 +1418,19 @@ export class Session {
       this.readyAt = performance.now() + Number(this.stepSlots()) * MS_PER_SLOT;
       return false;
     }
+    const from = this.hero;
     this.hero = to;
     const { run, monsters, player } = this.at!;
-    this.act(this.stepSlots(), (number) =>
-      getMovePlayerInstruction({ session: this.key, run, monsters, player, direction, number }),
+    this.act(
+      this.stepSlots(),
+      (number) =>
+        getMovePlayerInstruction({ session: this.key, run, monsters, player, direction, number }),
+      // A step that is turned down is taken back at once, so the ones after
+      // it start from where the chain has the hero and not a tile off.
+      (error) => {
+        this.hero = { x: this.hero.x + from.x - to.x, y: this.hero.y + from.y - to.y };
+        if (error instanceof Refused && error.code === PAWNISHED_ERROR__BLOCKED) this.bumped = to;
+      },
     );
     return true;
   }
@@ -1449,13 +1488,51 @@ export class Session {
    * Sends a step or a swing and books the time it takes, as the program
    * does. If one is turned down, the hero goes back to where the chain has them.
    */
-  private act(slots: bigint, build: (number: number) => Instruction): void {
-    this.action += 1;
+  private act(
+    slots: bigint,
+    build: (number: number) => Instruction,
+    undo?: (error: unknown) => void,
+  ): void {
     this.readyAt = Math.max(this.readyAt, performance.now()) + Number(slots) * MS_PER_SLOT;
+    this.dispatch(slots, build, undo, true);
+  }
+
+  /**
+   * The network may hold an action up, and then the next one reaches the
+   * program too soon after it, or even before it. Nothing was wrong with
+   * such an action but its timing, so it goes out once more, in the hero's
+   * next free moment: they stand for a step instead of being put back.
+   */
+  private dispatch(
+    slots: bigint,
+    build: (number: number) => Instruction,
+    undo: ((error: unknown) => void) | undefined,
+    first: boolean,
+  ): void {
+    const rollup = this.rollup!;
+    this.action += 1;
     this.underway += 1;
-    this.rollup!.send(build(this.action))
-      .catch(() => (this.astray = true))
+    rollup
+      .send(build(this.action))
+      .catch((error) => {
+        const mistimed = error instanceof Refused && MISTIMED.includes(error.code);
+        if (!first || !mistimed) {
+          undo?.(error);
+          this.astray = true;
+          return;
+        }
+        const wait = Math.max(0, this.readyAt - performance.now());
+        this.readyAt = Math.max(this.readyAt, performance.now()) + Number(slots) * MS_PER_SLOT;
+        // Still under way while it waits, so nobody is put back in between.
+        this.underway += 1;
+        setTimeout(() => {
+          if (this.rollup !== rollup) return;
+          this.underway -= 1;
+          this.dispatch(slots, build, undo, false);
+        }, wait);
+      })
       .finally(() => {
+        if (this.rollup !== rollup) return;
         this.underway -= 1;
         if (this.astray && this.underway === 0) void this.comeBack();
       });
@@ -1493,6 +1570,7 @@ export class Session {
     this.signing = false;
     this.ticksSent = this.waveAsked = this.readyAt = this.underway = 0;
     this.astray = false;
+    this.bumped = undefined;
 
     // Solana's nodes do not all show a new account at the same moment.
     const home = await this.eventually(async () => {
@@ -1517,12 +1595,12 @@ export class Session {
         ? decodeRun(account).data
         : undefined;
     });
-    this.room = arrived.room;
-    this.floor = this.floorOf(arrived.room);
     if (arrived.phase === Phase.Ended) return this.wrapUp();
-    if (arrived.phase === Phase.Starting && !(await this.begin())) {
-      return this.wrapUp("The room never got down. The purses go back…");
-    }
+    // The oracle draws the map as the run begins: nobody knows it sooner.
+    const begun = arrived.phase === Phase.Starting ? await this.begin() : arrived;
+    if (!begun) return this.wrapUp("The room never got down. The purses go back…");
+    this.map = mapOf(begun);
+    this.floor = this.floorOf(this.map);
 
     const { monsters, player, players } = this.at!;
     rollup.watch(run, (account) => (this.run = decodeRun(account).data));
@@ -1547,10 +1625,11 @@ export class Session {
 
   /**
    * Gets everyone to the rollup and asks the oracle there for the draw the
-   * run begins with. False if the room is still not complete, or the oracle
+   * run begins with, and returns the run as it began. Nothing if the room is
+   * still not complete, or the oracle
    * has not answered, when its time to begin is over.
    */
-  private async begin(): Promise<boolean> {
+  private async begin(): Promise<Run | undefined> {
     const { run, monsters } = this.at!;
     const ready = getReadyRunInstruction({ payer: this.key, run, monsters });
     const everyone = {
@@ -1567,19 +1646,20 @@ export class Session {
         () => true,
         () => false,
       );
-      if (await this.begun(asked ? ANSWER_MS : 0)) return true;
-      if (waited > CALL_OFF_MS) return false;
+      const begun = await this.begun(asked ? ANSWER_MS : 0);
+      if (begun || waited > CALL_OFF_MS) return begun;
       await sleep(300);
     }
   }
 
-  /** Whether the run has begun, looking for up to this long. */
-  private async begun(ms: number): Promise<boolean> {
+  /** The run once it has begun, looking for up to this long. */
+  private async begun(ms: number): Promise<Run | undefined> {
     const until = performance.now() + ms;
     for (;;) {
       const account = await this.rollup!.fetch(this.at!.run);
-      if (account.exists && decodeRun(account).data.phase !== Phase.Starting) return true;
-      if (performance.now() >= until) return false;
+      const run = account.exists ? decodeRun(account).data : undefined;
+      if (run && run.phase !== Phase.Starting) return run;
+      if (performance.now() >= until) return undefined;
       await sleep(100);
     }
   }

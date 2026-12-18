@@ -36,7 +36,7 @@ fn slimes_wander_but_stay_near_where_they_rose() {
         for _ in 0..30 * ROAM_TICKS {
             w.ticks(run, 1);
             let strayed = strayed(&w, run);
-            assert_eq!(strayed.len(), Map::of(room).slimes());
+            assert_eq!(strayed.len(), first_map(room).slimes());
             furthest = furthest.max(strayed.into_iter().max().unwrap());
         }
         assert_eq!(furthest, ROAM_LEASH);
@@ -70,7 +70,7 @@ fn a_slime_takes_a_step_every_two_seconds_at_most() {
         }
     }
     // The dice send some of them into a wall or past the leash.
-    let turns = 20 * Map::of(RoomSize::Squad).slimes();
+    let turns = 20 * first_map(RoomSize::Squad).slimes();
     assert!(steps > turns / 4 && steps < turns, "{steps} of {turns}");
 }
 
@@ -78,7 +78,7 @@ fn a_slime_takes_a_step_every_two_seconds_at_most() {
 fn a_slime_a_chase_has_led_away_goes_straight_back() {
     let (mut w, run) = empty_room(RoomSize::Squad);
     // The slime of (27, 13) has open floor to its left.
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     assert!((21..=27).all(|x| !map.is_wall(x, 13)));
     w.set_monsters(run, |monsters| {
         // Alone in the room, so nothing wanders into its way.
@@ -121,7 +121,7 @@ fn warning(room: RoomSize) -> u8 {
     let host = Keypair::new();
     let run = w.play(room, &[host.insecure_clone()]);
     let (x, y) = position(&w, run, &host);
-    let map = Map::of(room);
+    let map = first_map(room);
     let beside = [
         Direction::Down,
         Direction::Right,

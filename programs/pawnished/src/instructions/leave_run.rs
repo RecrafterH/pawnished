@@ -33,7 +33,7 @@ pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
     player.check_present(monsters)?;
     require!(slot >= run.gate_opens_at_slot(), PawnError::GateClosed);
     require!(
-        Map::of(run.room).at_gate(player.x, player.y),
+        Map::of(run).at_gate(player.x, player.y),
         PawnError::NotAtGate
     );
 

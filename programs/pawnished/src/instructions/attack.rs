@@ -33,7 +33,7 @@ pub fn handle_attack<'info>(
     let slot = Clock::get()?.slot;
     require!(run.in_play(slot), PawnError::NotRunning);
 
-    let map = Map::of(run.room);
+    let map = Map::of(run);
     let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
     let monsters = &mut ctx.accounts.monsters;
     monsters.catch_up(run, &players, run.ticks_at(slot));
@@ -100,11 +100,11 @@ pub fn land(
     slot: u64,
 ) {
     let blow = monsters.hit(run, players, i, swing, dice);
-    player.dust += run.mintmaster_drop(player.borrowed) * blow.knocked as u64;
-    // Only a blow at the Mintmaster knocks anything off, and his last one
-    // leaves the hammer to whoever struck it.
+    player.dust += run.master_drop(player.borrowed) * blow.knocked as u64;
+    // Only a blow at the dungeon's master knocks anything off, and the
+    // last one leaves his trophy to whoever struck it.
     if blow.killed && blow.knocked > 0 {
-        player.find = Gear::Hammer;
+        player.find = run.dungeon.trophy();
     }
     if let Some(potion) = blow.fragment {
         let held = &mut player.fragments[potion as usize];

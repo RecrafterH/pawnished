@@ -24,7 +24,7 @@ pub fn handle_borrow(ctx: Context<Borrow>, amount: u64) -> Result<()> {
     require!(slot < run.gate_opens_at_slot(), PawnError::StallClosed);
     player.check_present(&ctx.accounts.monsters)?;
     require!(
-        Map::of(run.room).at_stall(player.x, player.y),
+        Map::of(run).at_stall(player.x, player.y),
         PawnError::NoStall
     );
     player.borrow(run.loan_limit(), amount, slot)

@@ -47,12 +47,16 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getDungeonDecoder,
+  getDungeonEncoder,
   getPhaseDecoder,
   getPhaseEncoder,
   getRegionDecoder,
   getRegionEncoder,
   getRoomSizeDecoder,
   getRoomSizeEncoder,
+  type Dungeon,
+  type DungeonArgs,
   type Phase,
   type PhaseArgs,
   type Region,
@@ -79,6 +83,12 @@ export type Run = {
   /** Gets the rent back. */
   rentPayer: Address;
   room: RoomSize;
+  dungeon: Dungeon;
+  /**
+   * Which of the dungeon's maps for this size of room the run is played
+   * on. The oracle's draw picks it as the run begins.
+   */
+  layout: number;
   region: Region;
   purse: bigint;
   phase: Phase;
@@ -105,6 +115,12 @@ export type RunArgs = {
   /** Gets the rent back. */
   rentPayer: Address | HasAddress;
   room: RoomSizeArgs;
+  dungeon: DungeonArgs;
+  /**
+   * Which of the dungeon's maps for this size of room the run is played
+   * on. The oracle's draw picks it as the run begins.
+   */
+  layout: number;
   region: RegionArgs;
   purse: number | bigint;
   phase: PhaseArgs;
@@ -132,6 +148,8 @@ export function getRunEncoder(): FixedSizeEncoder<RunArgs> {
       ["host", getAddressEncoder()],
       ["rentPayer", getAddressEncoder()],
       ["room", getRoomSizeEncoder()],
+      ["dungeon", getDungeonEncoder()],
+      ["layout", getU8Encoder()],
       ["region", getRegionEncoder()],
       ["purse", getU64Encoder()],
       ["phase", getPhaseEncoder()],
@@ -155,6 +173,8 @@ export function getRunDecoder(): FixedSizeDecoder<Run> {
     ["host", getAddressDecoder()],
     ["rentPayer", getAddressDecoder()],
     ["room", getRoomSizeDecoder()],
+    ["dungeon", getDungeonDecoder()],
+    ["layout", getU8Decoder()],
     ["region", getRegionDecoder()],
     ["purse", getU64Decoder()],
     ["phase", getPhaseDecoder()],
@@ -231,5 +251,5 @@ export async function fetchAllMaybeRun(
 }
 
 export function getRunSize(): number {
-  return 405;
+  return 407;
 }

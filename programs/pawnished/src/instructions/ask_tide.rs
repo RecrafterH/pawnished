@@ -33,6 +33,7 @@ pub fn handle_ask_tide(ctx: Context<AskTide>) -> Result<()> {
         instruction::TurnTide::DISCRIMINATOR,
         (run.key(), false),
         monsters.key(),
+        &[],
     );
     ctx.accounts
         .invoke_signed_vrf(&payer.to_account_info(), &ask)?;

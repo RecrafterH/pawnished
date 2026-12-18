@@ -22,6 +22,10 @@ export enum Kind {
   Safeback,
   Imp,
   Mintmaster,
+  Werewolf,
+  Thornling,
+  Wisp,
+  Alpha,
 }
 
 export type KindArgs = Kind;

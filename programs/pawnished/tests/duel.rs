@@ -16,7 +16,7 @@ fn face_to_face() -> (World, [Keypair; 2], Pubkey) {
     let mut w = World::new();
     let pair: [Keypair; 2] = humans();
     let run = w.play(RoomSize::Duel, &pair);
-    let map = Map::of(RoomSize::Duel);
+    let map = first_map(RoomSize::Duel);
     let monsters = w.monsters(run);
     let quiet = |(x, y): (u8, u8)| {
         let mut slimes = monsters.list.iter().filter(|m| m.health > 0);
@@ -121,7 +121,7 @@ fn the_usurer_is_paid_before_the_killer() {
     let [a, b] = &pair;
     // The second hero borrows all they can, then goes back to be struck down.
     let stood = position(&w, run, b);
-    w.place(run, b, Map::of(RoomSize::Duel).stalls()[0]);
+    w.place(run, b, first_map(RoomSize::Duel).stalls()[0]);
     w.borrow(run, b, LOAN_PURSES * PURSE).unwrap();
     w.place(run, b, stood);
     strike_down(&mut w, run, &pair);
@@ -148,7 +148,7 @@ fn what_a_debtor_won_is_not_for_the_killer() {
     let (mut w, pair, run) = face_to_face();
     let [a, b] = &pair;
     let stood = position(&w, run, b);
-    w.place(run, b, Map::of(RoomSize::Duel).stalls()[0]);
+    w.place(run, b, first_map(RoomSize::Duel).stalls()[0]);
     w.borrow(run, b, LOAN_PURSES * PURSE).unwrap();
     // With the loan a slime leaves three times the dust. The debtor kills
     // one and sells.

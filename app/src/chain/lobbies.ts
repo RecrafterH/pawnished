@@ -10,6 +10,7 @@ import {
 } from "@solana/kit";
 import {
   decodeRun,
+  Dungeon,
   getRunSize,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
@@ -34,11 +35,30 @@ export function packOf(room: RoomSize): number {
   ];
 }
 
-/** The hits the Mintmaster of a room takes, as the program has it. */
-export function mintmasterHealth(room: RoomSize): number {
+/** The hits the master of a room's dungeon takes, as the program has it. */
+export function masterHealth(room: RoomSize): number {
   return { [RoomSize.Solo]: 12, [RoomSize.Duel]: 18, [RoomSize.Squad]: 30, [RoomSize.Full]: 48 }[
     room
   ];
+}
+
+/** What the page calls each dungeon, and what its files are named after. */
+export const DUNGEONS: Record<Dungeon, { name: string; files: string; master: string }> = {
+  [Dungeon.OldMint]: { name: "The Old Mint", files: "old_mint", master: "The Mintmaster" },
+  [Dungeon.Blackwood]: { name: "Blackwood", files: "blackwood", master: "The Alpha" },
+};
+
+/** The shapes of the maps for each size of room, in the program's order. */
+const SHAPES: Record<RoomSize, string[]> = {
+  [RoomSize.Solo]: ["2x2", "2x3", "plus"],
+  [RoomSize.Duel]: ["2x2", "2x3", "plus"],
+  [RoomSize.Squad]: ["3x3", "3x3_arch"],
+  [RoomSize.Full]: ["4x4", "4x4_cross"],
+};
+
+/** The name of the map a run is played on, once the oracle has drawn it. */
+export function mapOf({ dungeon, room, layout }: Run): string {
+  return `${DUNGEONS[dungeon].files}_${SHAPES[room][layout]}`;
 }
 
 /** How long a run in a room lasts, in rollup slots, as the program has it. */
@@ -95,6 +115,7 @@ export async function runsHeld(rpc: Rpc<SolanaRpcApi>): Promise<Account<Run>[]> 
 export async function openLobby(
   rpc: Rpc<SolanaRpcApi>,
   room: RoomSize,
+  dungeon: Dungeon,
   purse: bigint,
   since: number,
 ): Promise<Address | undefined> {
@@ -103,6 +124,7 @@ export async function openLobby(
       ({ data }) =>
         data.phase === Phase.Lobby &&
         data.room === room &&
+        data.dungeon === dungeon &&
         data.purse === purse &&
         data.openedAt > since &&
         seated(data).length < seatsOf(room),

@@ -1,13 +1,16 @@
-//! The dungeon floors. Each one is a text file that the compiler reads and
-//! checks: `#` is wall, `.` is floor, a digit is that seat's spawn, `s` is a
-//! lair where a slime may wait, `c` a place where a chest may stand, `u` is
-//! the floor in front of a stall of the Usurer, `m` the floor in front of the
-//! Merchant's, `p` the floor in front of the coin press, where the Mintmaster
-//! wakes, and `g` the floor in front of the gate.
+//! The dungeon floors. Every dungeon has a few for each size of room, and
+//! the oracle's draw picks the one a run is played on, so nobody knows the
+//! way before they are down there. Each is a text file that the compiler
+//! reads and checks: `#` is wall, `.` is floor, a digit is that seat's
+//! spawn, `s` is a lair where a monster may wait, `c` a place where a chest
+//! may stand, `u` is the floor in front of a stall of the Usurer, `m` the
+//! floor in front of the Merchant's, `p` the floor where the dungeon's
+//! master sleeps, which under the Old Mint is in front of the coin press,
+//! and `g` the floor in front of the gate.
 
 use crate::{
     constants::{MAX_CHESTS, MAX_CHEST_SPOTS, MAX_LAIRS, MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
-    state::RoomSize,
+    state::{Dungeon, RoomSize, Run},
 };
 
 pub struct Map {
@@ -32,17 +35,43 @@ pub struct Map {
     gate: (u8, u8),
 }
 
-static DUEL: Map = Map::parse(include_bytes!("../maps/old_mint_duel.txt"), 2, 7, 2);
-static SQUAD: Map = Map::parse(include_bytes!("../maps/old_mint_squad.txt"), 4, 17, 4);
-static FULL: Map = Map::parse(include_bytes!("../maps/old_mint_full.txt"), 8, 24, 8);
+/// The seats, the slimes and the chests of a small map, a middle one and a
+/// large one. Every map of one size has the same, in every dungeon: what a
+/// run can pay is put into its escrow before the draw picks its map.
+const SMALL: (usize, usize, usize) = (2, 7, 2);
+const MIDDLE: (usize, usize, usize) = (4, 17, 4);
+const LARGE: (usize, usize, usize) = (8, 24, 8);
+
+macro_rules! maps {
+    ($size:expr, $($name:literal),+) => {
+        [$(Map::parse(include_bytes!(concat!("../maps/", $name, ".txt")), $size)),+]
+    };
+}
+
+static OLD_MINT_SMALL: [Map; 3] = maps!(SMALL, "old_mint_2x2", "old_mint_2x3", "old_mint_plus");
+static OLD_MINT_MIDDLE: [Map; 2] = maps!(MIDDLE, "old_mint_3x3", "old_mint_3x3_arch");
+static OLD_MINT_LARGE: [Map; 2] = maps!(LARGE, "old_mint_4x4", "old_mint_4x4_cross");
+static BLACKWOOD_SMALL: [Map; 3] = maps!(SMALL, "blackwood_2x2", "blackwood_2x3", "blackwood_plus");
+static BLACKWOOD_MIDDLE: [Map; 2] = maps!(MIDDLE, "blackwood_3x3", "blackwood_3x3_arch");
+static BLACKWOOD_LARGE: [Map; 2] = maps!(LARGE, "blackwood_4x4", "blackwood_4x4_cross");
 
 impl Map {
-    pub fn of(room: RoomSize) -> &'static Map {
-        match room {
-            RoomSize::Solo | RoomSize::Duel => &DUEL,
-            RoomSize::Squad => &SQUAD,
-            RoomSize::Full => &FULL,
+    /// The maps a room of this size can be played on in a dungeon.
+    pub fn layouts(dungeon: Dungeon, room: RoomSize) -> &'static [Map] {
+        match (dungeon, room) {
+            (Dungeon::OldMint, RoomSize::Solo | RoomSize::Duel) => &OLD_MINT_SMALL,
+            (Dungeon::OldMint, RoomSize::Squad) => &OLD_MINT_MIDDLE,
+            (Dungeon::OldMint, RoomSize::Full) => &OLD_MINT_LARGE,
+            (Dungeon::Blackwood, RoomSize::Solo | RoomSize::Duel) => &BLACKWOOD_SMALL,
+            (Dungeon::Blackwood, RoomSize::Squad) => &BLACKWOOD_MIDDLE,
+            (Dungeon::Blackwood, RoomSize::Full) => &BLACKWOOD_LARGE,
         }
+    }
+
+    /// The map a run is played on. Before the draw it is the first of its
+    /// size, which has the same slimes and chests as the one drawn.
+    pub fn of(run: &Run) -> &'static Map {
+        &Self::layouts(run.dungeon, run.room)[run.layout as usize]
     }
 
     /// What the map file has on a tile. Nothing outside the map.
@@ -76,7 +105,7 @@ impl Map {
         self.chests
     }
 
-    /// The floor in front of the coin press.
+    /// Where the dungeon's master sleeps: under the Old Mint, in front of the coin press.
     pub fn press(&self) -> (u8, u8) {
         self.press
     }
@@ -121,7 +150,8 @@ impl Map {
     }
 
     /// Runs in the compiler only, so a broken map file fails the build.
-    const fn parse(tiles: &'static [u8], seats: usize, slimes: usize, chests: usize) -> Map {
+    const fn parse(tiles: &'static [u8], size: (usize, usize, usize)) -> Map {
+        let (seats, slimes, chests) = size;
         let mut width = 0;
         while tiles[width] != b'\n' {
             width += 1;

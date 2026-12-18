@@ -18,7 +18,7 @@ const YARD: u8 = THROW_FAR + 1;
 /// Only the slimes a test puts down are there. Returns where the hero stands.
 fn yard(hero: Hero) -> (World, Keypair, Pubkey, (u8, u8)) {
     let (mut w, host, run) = alone();
-    let map = Map::of(w.run(run).room);
+    let map = first_map(w.run(run).room);
     let open = |(x, y): (u8, u8)| {
         (0..=YARD).all(|dx| (y - 1..=y + 1).all(|row| !map.is_wall(x + dx, row)))
     };
@@ -174,7 +174,7 @@ fn a_vial_is_no_use_up_close_or_too_far() {
 #[test]
 fn nothing_reaches_through_a_wall() {
     // A floor tile with wall straight above it, and a slime behind that wall.
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     let (x, y) = (2..u8::MAX)
         .flat_map(|y| (1..u8::MAX).map(move |x| (x, y)))
         .find(|&(x, y)| !map.is_wall(x, y) && map.is_wall(x, y - 1))
@@ -227,7 +227,7 @@ fn rivals(hero: Hero, apart: u8) -> (World, [Keypair; 2], Pubkey) {
     let mut w = World::new();
     let pair: [Keypair; 2] = humans();
     let run = w.play(RoomSize::Duel, &pair);
-    let map = Map::of(RoomSize::Duel);
+    let map = first_map(RoomSize::Duel);
     let at = (1..u8::MAX)
         .flat_map(|y| (1..u8::MAX - YARD).map(move |x| (x, y)))
         .find(|&(x, y)| (0..=YARD).all(|dx| !map.is_wall(x + dx, y)))

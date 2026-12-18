@@ -3,11 +3,10 @@ mod common;
 use {
     common::*,
     pawnished::{
-        monsters::{Kind, Monster, MINTMASTER},
-        CALM_TICKS, MINTMASTER_BLANKS, MINTMASTER_DUST_PERCENT, MINTMASTER_HIT,
-        MINTMASTER_REST_TICKS, MINTMASTER_WARNING_TICKS, MINTMASTER_WINDUP_TICKS,
-        MINTMASTER_WITHIN_PERCENT, RESPAWN_TICKS, ROAM_TICKS, SLIME_DROP_PERCENT, SLIME_HEALTH,
-        TICK_SLOTS,
+        monsters::{Kind, Monster, MASTER},
+        CALM_TICKS, MASTER_BLANKS, MASTER_DUST_PERCENT, MASTER_WARNING_TICKS,
+        MASTER_WITHIN_PERCENT, MINTMASTER_HIT, MINTMASTER_REST_TICKS, MINTMASTER_WINDUP_TICKS,
+        RESPAWN_TICKS, ROAM_TICKS, SLIME_DROP_PERCENT, SLIME_HEALTH, TICK_SLOTS,
     },
     Direction::{Left, Right},
 };
@@ -18,15 +17,15 @@ const PRESS: (u8, u8) = (23, 24);
 const HEALTH: u8 = 30;
 const SLIME_DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 /// What one point of his health knocks off him.
-const DROP: u64 = SLIME_DROP * MINTMASTER_DUST_PERCENT / 100;
+const DROP: u64 = SLIME_DROP * MASTER_DUST_PERCENT / 100;
 
 fn mintmaster(w: &World, run: Pubkey) -> Monster {
-    w.monsters(run).list[MINTMASTER]
+    w.monsters(run).list[MASTER]
 }
 
 fn put_him(w: &mut World, run: Pubkey, (x, y): (u8, u8), health: u8) {
     w.set_monsters(run, |monsters| {
-        monsters.list[MINTMASTER] = Monster {
+        monsters.list[MASTER] = Monster {
             kind: Kind::Mintmaster,
             x,
             y,
@@ -57,18 +56,18 @@ fn the_dice_set_when_he_wakes_as_the_gate_opens() {
 
     // Until then nobody can tell when: there is nothing to read.
     w.ticks(run, gate);
-    assert_eq!(w.monsters(run).mintmaster_at, 0);
+    assert_eq!(w.monsters(run).master_at, 0);
     assert_eq!(mintmaster(&w, run).health, 0);
     // And from then on the Usurer lends nothing.
-    w.place(run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    w.place(run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.ticks(run, 1);
     fails_with(w.borrow(run, &host, PURSE), "StallClosed");
 
     let open_for = (RoomSize::Squad.run_slots() / TICK_SLOTS) as u32 - gate;
-    let at = w.monsters(run).mintmaster_at;
+    let at = w.monsters(run).master_at;
     // The press is heard for five seconds first.
-    let soonest = gate + MINTMASTER_WARNING_TICKS;
-    let window = soonest..soonest + open_for * MINTMASTER_WITHIN_PERCENT / 100;
+    let soonest = gate + MASTER_WARNING_TICKS;
+    let window = soonest..soonest + open_for * MASTER_WITHIN_PERCENT / 100;
     assert!(window.contains(&at), "{at} is not in {window:?}");
     assert_eq!(mintmaster(&w, run).health, 0);
 }
@@ -76,7 +75,7 @@ fn the_dice_set_when_he_wakes_as_the_gate_opens() {
 #[test]
 fn he_wakes_in_front_of_his_press_once() {
     let (mut w, _, run) = alone();
-    w.set_monsters(run, |monsters| monsters.mintmaster_at = monsters.ticks + 2);
+    w.set_monsters(run, |monsters| monsters.master_at = monsters.ticks + 2);
     w.ticks(run, 2);
     assert_eq!(mintmaster(&w, run).health, 0);
 
@@ -84,11 +83,11 @@ fn he_wakes_in_front_of_his_press_once() {
     let him = mintmaster(&w, run);
     assert_eq!((him.kind, him.health), (Kind::Mintmaster, HEALTH));
     assert_eq!((him.x, him.y), PRESS);
-    assert_eq!(Map::of(RoomSize::Squad).press(), PRESS);
-    assert_eq!(w.monsters(run).mintmaster_at, 0);
+    assert_eq!(first_map(RoomSize::Squad).press(), PRESS);
+    assert_eq!(w.monsters(run).master_at, 0);
 
     // Once he has fallen he stays down.
-    w.set_monsters(run, |monsters| monsters.list[MINTMASTER].health = 0);
+    w.set_monsters(run, |monsters| monsters.list[MASTER].health = 0);
     w.ticks(run, 2 * RESPAWN_TICKS as u32);
     assert_eq!(mintmaster(&w, run).health, 0);
 }
@@ -98,10 +97,10 @@ fn a_solo_hero_meets_a_weaker_one() {
     let mut w = World::new();
     let host = Keypair::new();
     let run = w.play(RoomSize::Solo, &[host]);
-    w.set_monsters(run, |monsters| monsters.mintmaster_at = 1);
+    w.set_monsters(run, |monsters| monsters.master_at = 1);
     w.ticks(run, 2);
     assert_eq!(mintmaster(&w, run).health, 12);
-    assert!(RoomSize::Solo.mintmaster_health() < RoomSize::Duel.mintmaster_health());
+    assert!(RoomSize::Solo.master_health() < RoomSize::Duel.master_health());
 }
 
 #[test]
@@ -227,7 +226,7 @@ fn at_every_third_he_spills_a_fragment_and_strikes_blanks() {
     // and below. Above him is the press.
     let list = w.monsters(run).list;
     let woken: Vec<_> = list[..3].iter().filter(|slime| slime.health > 0).collect();
-    assert_eq!(woken.len(), MINTMASTER_BLANKS);
+    assert_eq!(woken.len(), MASTER_BLANKS);
     assert_eq!((woken[0].x, woken[0].y), (PRESS.0 + 2, PRESS.1));
     assert_eq!((woken[1].x, woken[1].y), (PRESS.0, PRESS.1 + 2));
     assert!(woken.iter().all(|slime| slime.health == SLIME_HEALTH));
@@ -263,7 +262,7 @@ fn his_hoard_is_what_the_run_set_aside_for_him() {
     // Felled by heroes who all borrowed the most, point by point.
     let (w, _, run) = alone();
     let state = w.run(run);
-    let hoard = HEALTH as u64 * state.mintmaster_drop(state.loan_limit());
-    assert_eq!(RoomSize::Squad.mintmaster_health(), HEALTH);
+    let hoard = HEALTH as u64 * state.master_drop(state.loan_limit());
+    assert_eq!(RoomSize::Squad.master_health(), HEALTH);
     assert_eq!(hoard, HEALTH as u64 * 3 * DROP);
 }

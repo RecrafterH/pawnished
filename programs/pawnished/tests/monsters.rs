@@ -25,7 +25,7 @@ fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
     ] {
         let mut w = World::new();
         let run = w.play_as_drawn(room, &[Keypair::new()]);
-        let map = Map::of(room);
+        let map = first_map(room);
         assert_eq!((map.slimes(), map.lairs().len()), (slimes, lairs));
 
         // The pack comes first in the list, at full health, each in a lair
@@ -540,7 +540,7 @@ fn slimes_never_land_on_each_other() {
     let mut w = World::new();
     let host = Keypair::new();
     let run = w.play(RoomSize::Full, &[host.insecure_clone()]);
-    let map = Map::of(RoomSize::Full);
+    let map = first_map(RoomSize::Full);
     walk_to(&mut w, run, &host, (7, 5));
     w.catch_up(run);
 

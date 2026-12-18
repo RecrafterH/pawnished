@@ -21,7 +21,7 @@ const HELLER: u64 = pawnished::HELLER;
 fn after_the_gate(loan: u64, slots: u64) -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
     if loan > 0 {
-        walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+        walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
         w.borrow(run, &host, loan).unwrap();
     }
     walk_to(&mut w, run, &host, gate(RoomSize::Squad));
@@ -64,7 +64,7 @@ fn nobody_is_sent_after_a_hero_who_owes_nothing() {
 #[test]
 fn an_imp_comes_for_a_debtor_as_the_gate_opens() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, LOAN).unwrap();
     let opens = w.run(run).gate_opens_at_slot();
     w.svm.warp_to_slot(opens - 2 * TICK_SLOTS);
@@ -81,7 +81,7 @@ fn an_imp_comes_for_a_debtor_as_the_gate_opens() {
 
     // Out of a lair they could not see, and from there it comes for them.
     let [x, y] = imp.home.unwrap();
-    assert!(Map::of(RoomSize::Squad).lairs().contains(&(x, y)));
+    assert!(first_map(RoomSize::Squad).lairs().contains(&(x, y)));
     let gap = |(x, y): (u8, u8)| x.abs_diff(hero.0) + y.abs_diff(hero.1);
     assert!(gap((x, y)) >= WAKE_DISTANCE);
     w.ticks(run, 4);

@@ -350,18 +350,19 @@ pub const SOLO_COLLECTION_FEE_PERCENT: u64 = 3;
 #[constant]
 pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
 
-/// The Mintmaster wakes once in a run, after the gate has opened: the dice
+/// The master of a dungeon, the Mintmaster under the Old Mint and the Alpha
+/// in Blackwood, wakes once in a run, after the gate has opened: the dice
 /// pick the moment as it opens, within this share of the time it stays
 /// open. The Usurer lends nothing by then, so no loan can be timed to him.
 /// It is a short while, so that whoever owes always has time to fight him
 /// before their debt first doubles.
 #[constant]
-pub const MINTMASTER_WITHIN_PERCENT: u32 = 10;
+pub const MASTER_WITHIN_PERCENT: u32 = 10;
 
-/// The press is heard for five seconds before he gets up: the dice never
-/// pick a moment sooner than that after the gate has opened.
+/// He is heard for five seconds before he gets up: the dice never pick a
+/// moment sooner than that after the gate has opened.
 #[constant]
-pub const MINTMASTER_WARNING_TICKS: u32 = 20;
+pub const MASTER_WARNING_TICKS: u32 = 20;
 
 /// He notices players this many steps away, and goes back to his press when
 /// nobody is.
@@ -394,11 +395,107 @@ pub const MINTMASTER_HIT: u16 = 15;
 /// a slime leaves at the start of a run. So his hoard is split by who did
 /// the work, and the blow that fells him pays like a slime on top.
 #[constant]
-pub const MINTMASTER_DUST_PERCENT: u64 = 25;
+pub const MASTER_DUST_PERCENT: u64 = 25;
 
 /// At every third of his health he strikes gold blanks that come alive: up
-/// to this many dead slimes of the pack wake two steps from him.
-pub const MINTMASTER_BLANKS: usize = 2;
+/// to this many dead slimes of the pack wake two steps from him. The Alpha
+/// howls, and as many dead Werewolves come.
+pub const MASTER_BLANKS: usize = 2;
+
+/// A Werewolf takes as many hits as a slime and notices a hero from a step
+/// further off.
+#[constant]
+pub const WEREWOLF_HEALTH: u8 = 3;
+
+#[constant]
+pub const WEREWOLF_SIGHT: u8 = 5;
+
+/// It runs four tiles a second. A hero is only just faster.
+#[constant]
+pub const WEREWOLF_STEP_TICKS: u32 = 1;
+
+/// It charges this far in a straight line and costs the first hero in its
+/// way a heart.
+#[constant]
+pub const WEREWOLF_REACH: u8 = 4;
+
+#[constant]
+pub const WEREWOLF_HIT: u16 = 10;
+
+/// The warning before it charges is three quarters of a second, and it
+/// stands for half a second after.
+#[constant]
+pub const WEREWOLF_WINDUP_TICKS: u8 = 3;
+
+#[constant]
+pub const WEREWOLF_REST_TICKS: u8 = 2;
+
+/// Over Blackwood the moon is up for thirty seconds of a run. The
+/// Werewolves go mad under it: half a second of warning and a quarter of
+/// rest. The Alpha, if he is awake, gives the same short warning.
+#[constant]
+pub const MOON_TICKS: u32 = 120;
+
+#[constant]
+pub const ENRAGED_WINDUP_TICKS: u8 = 2;
+
+#[constant]
+pub const ENRAGED_REST_TICKS: u8 = 1;
+
+/// A Thornling is slow and takes two hits. It spits a thorn down a line of
+/// this many tiles, over anything but a wall, half a second after it has
+/// taken aim, and the thorn costs half a heart.
+#[constant]
+pub const THORNLING_HEALTH: u8 = 2;
+
+#[constant]
+pub const THORNLING_SIGHT: u8 = 6;
+
+#[constant]
+pub const THORNLING_STEP_TICKS: u32 = 2;
+
+#[constant]
+pub const THORNLING_REACH: u8 = 5;
+
+#[constant]
+pub const THORNLING_REST_TICKS: u8 = 2;
+
+#[constant]
+pub const THORN_HIT: u16 = 5;
+
+/// A Will-o'-wisp steals as a Pinchbat does, and no hero outruns it: it is
+/// gone and there beside them. One hit puts it out. After it has appeared
+/// it hangs there for half a second before it reaches for the purse, and
+/// after the grab it does nothing for two seconds.
+#[constant]
+pub const WISP_HEALTH: u8 = 1;
+
+#[constant]
+pub const WISP_SIGHT: u8 = 6;
+
+#[constant]
+pub const WISP_BLINK_TICKS: u8 = 2;
+
+#[constant]
+pub const WISP_REST_TICKS: u8 = 8;
+
+/// The Alpha notices a hero from far off and charges further than his
+/// pack. The blow costs a heart and a half, and he stands for a second
+/// after it, moon or not: the moment to go in.
+#[constant]
+pub const ALPHA_SIGHT: u8 = 8;
+
+#[constant]
+pub const ALPHA_STEP_TICKS: u32 = 2;
+
+#[constant]
+pub const ALPHA_REACH: u8 = 6;
+
+#[constant]
+pub const ALPHA_HIT: u16 = 15;
+
+#[constant]
+pub const ALPHA_REST_TICKS: u8 = 4;
 
 /// A slime hops one tile every other tick: two tiles a second, so a hero
 /// who runs gets away from it.

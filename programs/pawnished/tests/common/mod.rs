@@ -35,8 +35,8 @@ pub use {
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
-        gear::ticket_mint, map::Map, Contract, Direction, Gear, Hero, Monsters, Phase, PlayerState,
-        Potion, Region, RoomSize, Run, Stub, Ware,
+        gear::ticket_mint, map::Map, Contract, Direction, Dungeon, Gear, Hero, Monsters, Phase,
+        PlayerState, Potion, Region, RoomSize, Run, Stub, Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -63,6 +63,11 @@ pub struct World {
     /// The pawn tickets the next host shows at the door, by their mints, to
     /// wear what they are for.
     pub shown: Vec<Pubkey>,
+    /// The dungeon the next host opens a room in.
+    pub dungeon: Dungeon,
+    /// Whether a run stays on the map the oracle drew. The tests know the
+    /// first map of each size by heart, so most are moved there.
+    pub as_drawn: bool,
 }
 
 impl World {
@@ -89,6 +94,8 @@ impl World {
             mint: Pubkey::new_unique(),
             last_cost: 0,
             shown: vec![],
+            dungeon: Dungeon::OldMint,
+            as_drawn: false,
         };
         world.set_upgrade_authority(Some(world.team.pubkey()));
         world.put_mint(world.mint, pawnished::HELLER_DECIMALS, None);
@@ -302,6 +309,7 @@ impl World {
             ix::CreateRun {
                 run_id: 1,
                 room,
+                dungeon: self.dungeon,
                 region: Region::Europe,
                 purse,
                 hero: Hero::Garrick,
@@ -476,7 +484,43 @@ impl World {
     pub fn begin(&mut self, run: Pubkey, players: &[Pubkey]) -> Result<(), String> {
         self.ready_run(run, players)?;
         self.answer();
+        if !self.as_drawn {
+            self.move_to_first_map(run, players);
+        }
         Ok(())
+    }
+
+    /// Moves a run that has just begun to the first map of its size, with
+    /// its heroes at their spawns and a pack placed anew.
+    fn move_to_first_map(&mut self, run: Pubkey, players: &[Pubkey]) {
+        let mut state: Run = self.read(Ephemeral, &run);
+        if state.layout == 0 {
+            return;
+        }
+        state.layout = 0;
+        let mut account = self.svm.ephemeral().get_account(&run).unwrap();
+        state
+            .try_serialize(&mut account.data.as_mut_slice())
+            .unwrap();
+        self.svm.ephemeral_mut().set_account(run, account).unwrap();
+        self.set_monsters(run, |monsters| {
+            let mut dice = monsters.dice;
+            monsters.find = Gear::None;
+            monsters.place(&state, &mut dice);
+        });
+        let map = Map::of(&state);
+        for address in players {
+            let mut player: PlayerState = self.read(Ephemeral, address);
+            (player.x, player.y) = map.spawn(player.seat as usize);
+            let mut account = self.svm.ephemeral().get_account(address).unwrap();
+            player
+                .try_serialize(&mut account.data.as_mut_slice())
+                .unwrap();
+            self.svm
+                .ephemeral_mut()
+                .set_account(*address, account)
+                .unwrap();
+        }
     }
 
     /// Moves the slimes of a run to where the tests expect them, in this
@@ -515,21 +559,21 @@ impl World {
                 (42, 42),
                 (20, 45),
             ],
-            RoomSize::Full => &Map::of(RoomSize::Full).lairs()[..24],
+            RoomSize::Full => &first_map(RoomSize::Full).lairs()[..24],
         };
-        assert_eq!(lairs.len(), Map::of(state.room).slimes());
+        assert_eq!(lairs.len(), first_map(state.room).slimes());
         self.set_monsters(run, |monsters| {
             for (slime, &(x, y)) in monsters.list.iter_mut().zip(lairs) {
-                assert!(Map::of(state.room).lairs().contains(&(x, y)));
+                assert!(first_map(state.room).lairs().contains(&(x, y)));
                 (slime.x, slime.y) = (x, y);
                 slime.home = None;
             }
-            let map = Map::of(state.room);
+            let map = first_map(state.room);
             let spots = &map.chest_spots()[..map.chests()];
             for (chest, &(x, y)) in monsters.chests.iter_mut().zip(spots) {
                 (chest.x, chest.y) = (x, y);
             }
-            monsters.mintmaster_at = 0;
+            monsters.master_at = 0;
         });
     }
 
@@ -828,7 +872,7 @@ impl World {
 
             let monsters = self.monsters(run);
             assert!(monsters.ticks > done);
-            let map = Map::of(state.room);
+            let map = Map::of(&state);
             let alive: Vec<_> = monsters.list.iter().filter(|m| m.health > 0).collect();
             for (i, m) in alive.iter().enumerate() {
                 assert!(!map.is_wall(m.x, m.y), "a monster is in a wall");
@@ -1157,7 +1201,7 @@ pub fn ability(
 
 /// Walks the shortest way to a tile, around walls, chests and monsters.
 pub fn walk_to(w: &mut World, run: Pubkey, who: &Keypair, target: (u8, u8)) {
-    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let map = first_map(w.read::<Run>(Ephemeral, &run).room);
     let monsters = w.monsters(run);
     let start = position(w, run, who);
     let mut came_by = HashMap::from([(start, None)]);
@@ -1203,7 +1247,7 @@ pub fn slime_at_their_feet() -> (World, Keypair, Pubkey) {
 
 /// The floor in front of the gate.
 pub fn gate(room: RoomSize) -> (u8, u8) {
-    let map = Map::of(room);
+    let map = first_map(room);
     (0..=u8::MAX)
         .flat_map(|y| (0..=u8::MAX).map(move |x| (x, y)))
         .find(|&(x, y)| map.at_gate(x, y))
@@ -1212,7 +1256,7 @@ pub fn gate(room: RoomSize) -> (u8, u8) {
 
 /// The floor in front of the Merchant's stall.
 pub fn merchant(room: RoomSize) -> (u8, u8) {
-    let map = Map::of(room);
+    let map = first_map(room);
     let near = |x: u8, y: u8| map.at_merchant(x, y) as usize;
     // The one tile whose four neighbours all count as his, too.
     (1..64)
@@ -1236,7 +1280,7 @@ pub fn wait_at_the_gate(w: &mut World, run: Pubkey, who: &Keypair, percent: u64)
 
 /// Walks to the nearest tile that no monster can see from where it is now.
 pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
-    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let map = first_map(w.read::<Run>(Ephemeral, &run).room);
     let monsters = w.monsters(run);
     let (x, y) = position(w, run, who);
     let unseen = |&(tx, ty): &(u8, u8)| {
@@ -1256,7 +1300,7 @@ pub fn retreat(w: &mut World, run: Pubkey, who: &Keypair) {
 
 /// Seeks out the nearest slime, again and again, and lets them have their way.
 pub fn fall(w: &mut World, run: Pubkey, who: &Keypair) {
-    let map = Map::of(w.read::<Run>(Ephemeral, &run).room);
+    let map = first_map(w.read::<Run>(Ephemeral, &run).room);
     let seat = w.player(run, who).seat;
     while !w.monsters(run).is_dead(seat) {
         let monsters = w.monsters(run);
@@ -1365,6 +1409,11 @@ pub fn monsters_address(run: &Pubkey) -> Pubkey {
 /// Where a wallet keeps a pawn ticket.
 pub fn ticket_address(wallet: &Pubkey, mint: &Pubkey) -> Pubkey {
     associated_token::get_associated_token_address_with_program_id(wallet, mint, &token_2022::ID)
+}
+
+/// The Old Mint's first map for a size of room: the one the tests are played on.
+pub fn first_map(room: RoomSize) -> &'static Map {
+    &Map::layouts(Dungeon::OldMint, room)[0]
 }
 
 pub fn stub_address(mint: &Pubkey) -> Pubkey {

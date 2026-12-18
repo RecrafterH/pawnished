@@ -22,7 +22,7 @@ pub fn handle_move_player(
     let slot = Clock::get()?.slot;
     require!(run.in_play(slot), PawnError::NotRunning);
     ctx.accounts.player.step(
-        Map::of(run.room),
+        Map::of(run),
         &ctx.accounts.monsters,
         direction,
         number,

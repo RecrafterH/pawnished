@@ -6,7 +6,7 @@ use crate::{constants::*, error::PawnError, gear, heller, monsters::Monsters, st
 /// Opens a lobby and seats its creator as host. Their purse goes into the
 /// run's escrow, which the run itself signs for.
 #[derive(Accounts)]
-#[instruction(run_id: u64, room: RoomSize, region: Region, purse: u64, hero: Hero)]
+#[instruction(run_id: u64, room: RoomSize, dungeon: Dungeon, region: Region, purse: u64, hero: Hero)]
 pub struct CreateRun<'info> {
     /// Pays rent and fees. Can be the team's fee payer, so a player needs no SOL.
     #[account(mut)]
@@ -64,10 +64,12 @@ pub struct CreateRun<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn handle_create_run<'info>(
     ctx: Context<'info, CreateRun<'info>>,
     run_id: u64,
     room: RoomSize,
+    dungeon: Dungeon,
     region: Region,
     purse: u64,
     hero: Hero,
@@ -85,6 +87,8 @@ pub fn handle_create_run<'info>(
         host: wallet,
         rent_payer,
         room,
+        dungeon,
+        layout: 0,
         region,
         purse,
         phase: Phase::Lobby,

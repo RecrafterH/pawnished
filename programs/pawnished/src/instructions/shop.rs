@@ -30,7 +30,7 @@ pub fn handle_buy_ware(ctx: Context<BuyWare>, ware: Ware) -> Result<()> {
     require!(run.in_play(slot), PawnError::NotRunning);
     player.check_present(monsters)?;
     require!(
-        Map::of(run.room).at_merchant(player.x, player.y),
+        Map::of(run).at_merchant(player.x, player.y),
         PawnError::NoMerchant
     );
     let held = &mut player.wares[ware as usize];
@@ -76,7 +76,7 @@ pub fn handle_use_ware<'info>(
         PawnError::NotUsed
     );
 
-    let map = Map::of(run.room);
+    let map = Map::of(run);
     let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
     let monsters = &mut ctx.accounts.monsters;
     monsters.catch_up(run, &players, run.ticks_at(slot));

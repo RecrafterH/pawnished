@@ -2,6 +2,24 @@ use anchor_lang::prelude::*;
 
 use crate::{constants::*, error::PawnError, map::Map, market::Market, monsters::Monsters};
 
+/// The dungeons under the town. Each has its own maps, its own pack and
+/// its own master.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Dungeon {
+    OldMint,
+    Blackwood,
+}
+
+impl Dungeon {
+    /// What its master leaves whoever strikes the last blow.
+    pub fn trophy(self) -> Gear {
+        match self {
+            Dungeon::OldMint => Gear::Hammer,
+            Dungeon::Blackwood => Gear::Fang,
+        }
+    }
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum RoomSize {
     Solo,
@@ -45,7 +63,7 @@ impl RoomSize {
 
     /// The hits the Mintmaster takes. Three to a third of them, so that he
     /// spills a fragment at each. A hero alone meets a weaker one.
-    pub fn mintmaster_health(self) -> u8 {
+    pub fn master_health(self) -> u8 {
         match self {
             RoomSize::Solo => 12,
             RoomSize::Duel => 18,
@@ -98,7 +116,7 @@ impl Region {
 
 /// What a hero can find in a run and carry out of it. Each has a pawn
 /// ticket of its own. A ring or a purse is worn in later runs, and so is
-/// one of the pets; the hammer is a trophy.
+/// one of the pets; the hammer and the fang are trophies.
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
 )]
@@ -110,6 +128,7 @@ pub enum Gear {
     Purse,
     Hound,
     Ferret,
+    Fang,
 }
 
 impl Gear {
@@ -125,6 +144,7 @@ impl Gear {
             Gear::Purse => "Muffled Purse",
             Gear::Hound => "Hound",
             Gear::Ferret => "Ferret",
+            Gear::Fang => "The Alpha's Fang",
         }
     }
 
@@ -134,7 +154,7 @@ impl Gear {
         match self {
             Gear::Ring | Gear::Purse => Some(0),
             Gear::Hound | Gear::Ferret => Some(1),
-            Gear::None | Gear::Hammer => None,
+            Gear::None | Gear::Hammer | Gear::Fang => None,
         }
     }
 }
@@ -400,6 +420,10 @@ pub struct Run {
     /// Gets the rent back.
     pub rent_payer: Pubkey,
     pub room: RoomSize,
+    pub dungeon: Dungeon,
+    /// Which of the dungeon's maps for this size of room the run is played
+    /// on. The oracle's draw picks it as the run begins.
+    pub layout: u8,
     pub region: Region,
     pub purse: u64,
     pub phase: Phase,
@@ -492,8 +516,8 @@ impl Run {
 
     /// The dust one point of the Mintmaster's health knocks off him, for
     /// whoever struck the blow and has borrowed this much.
-    pub fn mintmaster_drop(&self, borrowed: u64) -> u64 {
-        self.slime_drop(borrowed) * MINTMASTER_DUST_PERCENT / 100
+    pub fn master_drop(&self, borrowed: u64) -> u64 {
+        self.slime_drop(borrowed) * MASTER_DUST_PERCENT / 100
     }
 
     /// The most this run can pay: all the dust of its monsters, its chests
@@ -503,8 +527,8 @@ impl Run {
     /// HELLER: what a player takes home never exceeds their purse and what
     /// their dust fetched.
     pub fn drop_budget(&self) -> u64 {
-        let chests = Map::of(self.room).chests() as u64 * self.slime_drop(self.loan_limit());
-        let hoard = self.room.mintmaster_health() as u64 * self.mintmaster_drop(self.loan_limit());
+        let chests = Map::of(self).chests() as u64 * self.slime_drop(self.loan_limit());
+        let hoard = self.room.master_health() as u64 * self.master_drop(self.loan_limit());
         (self.dust_budget() + chests + hoard) * PRICE_CEILING_BPS / 10_000
     }
 
@@ -513,7 +537,7 @@ impl Run {
     /// left of this and the dungeon slowly runs dry. A chest is opened once
     /// and the Mintmaster falls once, so theirs needs no such pool.
     pub fn dust_budget(&self) -> u64 {
-        Map::of(self.room).slimes() as u64 * self.slime_drop(self.loan_limit())
+        Map::of(self).slimes() as u64 * self.slime_drop(self.loan_limit())
     }
 
     /// The tick at which the gate opens.

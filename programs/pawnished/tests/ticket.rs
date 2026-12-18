@@ -9,7 +9,7 @@ use {
         spl_token_metadata_interface::state::TokenMetadata,
     },
     common::*,
-    pawnished::{accounts, Kind, Monster, CALM_TICKS, MINTMASTER, TICKET_MAP, TICKET_SYMBOL},
+    pawnished::{accounts, Kind, Monster, CALM_TICKS, MASTER, TICKET_MAP, TICKET_SYMBOL},
     solana_account::Account,
     Direction::Left,
 };
@@ -37,10 +37,10 @@ fn on_solana(w: &World, address: &Pubkey) -> Account {
 fn the_blow_that_fells_the_mintmaster_leaves_his_hammer() {
     let (mut w, host, run) = alone();
     w.ticks(run, CALM_TICKS);
-    let press = Map::of(RoomSize::Squad).press();
+    let press = first_map(RoomSize::Squad).press();
     w.place(run, &host, (press.0 + 1, press.1));
     w.set_monsters(run, |monsters| {
-        monsters.list[MINTMASTER] = Monster {
+        monsters.list[MASTER] = Monster {
             kind: Kind::Mintmaster,
             x: press.0,
             y: press.1,

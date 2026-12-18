@@ -18,7 +18,7 @@ import {
 /**
  * What a hero can find in a run and carry out of it. Each has a pawn
  * ticket of its own. A ring or a purse is worn in later runs, and so is
- * one of the pets; the hammer is a trophy.
+ * one of the pets; the hammer and the fang are trophies.
  */
 export enum Gear {
   None,
@@ -27,6 +27,7 @@ export enum Gear {
   Purse,
   Hound,
   Ferret,
+  Fang,
 }
 
 export type GearArgs = Gear;

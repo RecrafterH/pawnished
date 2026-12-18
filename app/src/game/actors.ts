@@ -11,6 +11,20 @@ export const ROWS = [Direction.Down, Direction.Up, Direction.Right, Direction.Le
 const CELL = { size: 48, feet: { x: 24, y: 43 } };
 /** A monster's attack has its own, larger sheet, with the usual cell set into each frame. */
 const ATTACK_CELL = { size: 96, columns: 8, inset: { x: 24, y: 20 } };
+/** The Alpha stands two tiles high: his sheets have larger cells, laid out the same way. */
+const BIG_CELL = { size: 96, feet: { x: 48, y: 86 }, shadow: 2 };
+const BIG_ATTACK_CELL = { size: 160, inset: { x: 32, y: 32 } };
+/** Where the feet are on a sheet whose cells are not the usual ones, in pixels. */
+const FEET = new Map<string, { x: number; y: number }>();
+
+/** How far a shield bash carries a hero's figure, in pixels, and how long each way. */
+const BASH_MS = 70;
+const BASH = {
+  [Direction.Up]: { x: 0, y: -6 },
+  [Direction.Right]: { x: 6, y: 0 },
+  [Direction.Down]: { x: 0, y: 6 },
+  [Direction.Left]: { x: -6, y: 0 },
+};
 
 type Clip = { from: number; to: number; ms: number; loops?: boolean };
 const CLIPS: Record<string, Clip> = {
@@ -59,18 +73,28 @@ const MINTMASTER = {
 /**
  * Every other monster's sheet, and the file it rises out of the floor in.
  * One without fades in. An imp has no sheet for its attack: it winds up and
- * strikes on its own cells.
+ * strikes on its own cells. A Werewolf under the moon is drawn on a sheet of
+ * its own and attacks with the frames it always has.
  */
 type Pack = Exclude<Kind, Kind.Mintmaster>;
-const MONSTERS: Record<Pack, { sheet: string; rise?: string; plain?: true }> = {
+type Sheet = { sheet: string; rise?: string; plain?: true; big?: true; attacksAs?: string };
+const ENRAGED: Sheet = { sheet: "werewolf_enraged", attacksAs: "werewolf" };
+const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
   [Kind.Hoarder]: { sheet: "hoarder", rise: "fx/hoarder_rise_48.png" },
   [Kind.Pinchbat]: { sheet: "pinchbat" },
   [Kind.Safeback]: { sheet: "safeback" },
   [Kind.Imp]: { sheet: "imp", plain: true },
+  [Kind.Werewolf]: { sheet: "werewolf" },
+  [Kind.Thornling]: { sheet: "thornling" },
+  [Kind.Wisp]: { sheet: "wisp" },
+  [Kind.Alpha]: { sheet: "alpha", big: true },
 };
-const sheetOf = (kind: Kind) =>
-  kind === Kind.Mintmaster ? MINTMASTER.sheet : MONSTERS[kind].sheet;
+const SHEETS = [...Object.values(MONSTERS), ENRAGED];
+function sheetOf(kind: Kind, moon: boolean): string {
+  if (kind === Kind.Mintmaster) return MINTMASTER.sheet;
+  return kind === Kind.Werewolf && moon ? ENRAGED.sheet : MONSTERS[kind].sheet;
+}
 /**
  * What shows on a hero while a potion works, on the hero's own cell and
  * under their feet: streaks behind them under haste, a row per facing, and
@@ -90,9 +114,15 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
     });
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const one of TOWNSFOLK) sheet(one, CELL.size);
-  for (const { sheet: monster, rise, plain } of Object.values(MONSTERS)) {
-    sheet(monster, CELL.size);
-    if (!plain) sheet(`${monster}_attack`, ATTACK_CELL.size);
+  for (const { sheet: monster, rise, plain, big, attacksAs } of SHEETS) {
+    const [cell, attack] = big ? [BIG_CELL, BIG_ATTACK_CELL] : [CELL, ATTACK_CELL];
+    sheet(monster, cell.size);
+    if (big) FEET.set(monster, cell.feet);
+    if (!plain && !attacksAs) {
+      sheet(`${monster}_attack`, attack.size);
+      const feet = { x: attack.inset.x + cell.feet.x, y: attack.inset.y + cell.feet.y };
+      FEET.set(`${monster}_attack`, feet);
+    }
     if (!rise) continue;
     loader.spritesheet(`${monster}_rise`, `assets/${rise}`, {
       frameWidth: CELL.size,
@@ -109,6 +139,7 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
     frameWidth: MINTMASTER.cell.width,
     frameHeight: MINTMASTER.cell.height,
   });
+  FEET.set(MINTMASTER.sheet, MINTMASTER.cell.feet);
   loader.image("shadow", "assets/fx/shadow.png");
 }
 
@@ -147,10 +178,10 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     duration: STRENGTH.frames * STRENGTH.ms,
     repeat: -1,
   });
-  for (const { sheet, rise, plain } of Object.values(MONSTERS)) {
+  for (const { sheet, rise, plain, attacksAs = sheet } of SHEETS) {
     add(sheet, CLIPS, COLUMNS);
     if (plain) add(sheet, PLAIN_ATTACK_CLIPS, COLUMNS);
-    else add(`${sheet}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
+    else add(`${attacksAs}_attack`, ATTACK_CLIPS, ATTACK_CELL.columns, sheet);
     if (!rise) continue;
     anims.create({
       key: `${sheet}.rise`,
@@ -175,27 +206,30 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
   });
 }
 
-/** The Mintmaster asleep on a tile, as he lies until the dice wake him. */
-export function sleepingMintmaster(
+const ASLEEP_TINT = 0x6f7aa8;
+
+/**
+ * A dungeon's master asleep on a tile, as he lies until the dice wake him.
+ * The Mintmaster has cells for it. The Alpha lies still in the dark.
+ */
+export function sleepingMaster(
   scene: Phaser.Scene,
+  alpha: boolean,
   x: number,
   y: number,
 ): Phaser.GameObjects.Sprite {
   const at = footing(x, y);
-  const sprite = scene.add.sprite(at.x, at.y, MINTMASTER.sheet).setDepth(at.y);
+  const sheet = alpha ? MONSTERS[Kind.Alpha].sheet : MINTMASTER.sheet;
+  const sprite = scene.add.sprite(at.x, at.y, sheet).setDepth(at.y);
   const feet = feetOf(sprite.frame);
-  return sprite.setOrigin(feet.x, feet.y).play(`${MINTMASTER.sheet}.sleep`);
+  sprite.setOrigin(feet.x, feet.y);
+  return alpha ? sprite.setTint(ASLEEP_TINT) : sprite.play(`${sheet}.sleep`);
 }
 
 /** Where on a sheet's frame the feet are, as a share of the frame. */
 function feetOf(frame: Phaser.Textures.Frame): { x: number; y: number } {
-  const { width, height, feet } = MINTMASTER.cell;
-  if (frame.width === width) return { x: feet.x / width, y: feet.y / height };
-  const inset = frame.width === ATTACK_CELL.size ? ATTACK_CELL.inset : { x: 0, y: 0 };
-  return {
-    x: (inset.x + CELL.feet.x) / frame.width,
-    y: (inset.y + CELL.feet.y) / frame.height,
-  };
+  const feet = FEET.get(frame.texture.key) ?? CELL.feet;
+  return { x: feet.x / frame.width, y: feet.y / frame.height };
 }
 
 /** The point of a tile a figure's feet stand on. */
@@ -389,6 +423,27 @@ export class HeroActor extends Actor {
     this.act("attack");
   }
 
+  /**
+   * Throws the body a little the way the hero faces and back: the knight
+   * behind his shield. Only the picture leans. The figure stays on its
+   * tile, so a step taken meanwhile is not disturbed.
+   */
+  bash(): void {
+    const { sprite } = this;
+    const to = BASH[this.facing];
+    const { displayOriginX: x, displayOriginY: y } = sprite;
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: BASH_MS,
+      yoyo: true,
+      onUpdate: (tween) => {
+        const lean = tween.getValue() ?? 0;
+        if (sprite.active) sprite.setDisplayOrigin(x - to.x * lean, y - to.y * lean);
+      },
+    });
+  }
+
   hurt(): void {
     this.blink();
     this.act("hit");
@@ -494,8 +549,8 @@ export class MonsterActor extends Actor {
   private aiming = false;
   private laden = false;
 
-  constructor(scene: Phaser.Scene, monster: Monster) {
-    super(scene, sheetOf(monster.kind), monster.x, monster.y);
+  constructor(scene: Phaser.Scene, monster: Monster, moon: boolean) {
+    super(scene, sheetOf(monster.kind, moon), monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
     else this.cast(monster.kind);
@@ -503,25 +558,34 @@ export class MonsterActor extends Actor {
 
   /** Gives the figure the shadow of what it is now. */
   private cast(kind: Kind): void {
-    this.shadow.setScale(kind === Kind.Mintmaster ? MINTMASTER.shadow : 1);
+    if (kind === Kind.Mintmaster) this.shadow.setScale(MINTMASTER.shadow);
+    else this.shadow.setScale(MONSTERS[kind].big ? BIG_CELL.shadow : 1);
   }
 
-  /** A blow that did nothing: a glint of steel on the shell. */
+  /** A pale glint: a blow that did nothing to it, or a hero who walked into it. */
   shrug(): void {
     this.blink(0xcfd8dc);
   }
 
-  /** Brings the picture in line with the monster and says what happened to it. */
-  update(monster: Monster, ms: number): MonsterEvent | undefined {
+  /**
+   * Brings the picture in line with the monster and says what happened to
+   * it. `moon` is whether the moon is up: a Werewolf changes under it.
+   */
+  update(monster: Monster, ms: number, moon: boolean): MonsterEvent | undefined {
+    const sheet = sheetOf(monster.kind, moon);
     if (this.health === 0) {
       if (monster.health === 0) return undefined;
       // Awake again, somewhere else.
       this.health = monster.health;
       this.aiming = this.laden = false;
-      this.sheet = sheetOf(monster.kind);
+      this.sheet = sheet;
       this.cast(monster.kind);
       this.rise(monster.x, monster.y);
       return "woke";
+    }
+    if (sheet !== this.sheet) {
+      this.sheet = sheet;
+      this.rest();
     }
     const from = { x: this.sprite.x, y: this.sprite.y };
     const wasAiming = this.aiming;
@@ -535,7 +599,11 @@ export class MonsterActor extends Actor {
     }
     const spell = monster.spellTicks > 0 ? SPELL_COLOURS[monster.spell] : undefined;
     if (spell !== this.dyed) this.dye(spell);
-    const moved = this.walkTo(monster.x, monster.y, ms);
+    // A wisp does not cross the floor between two places: it is gone, and there.
+    const far = Math.abs(monster.x - this.tile.x) + Math.abs(monster.y - this.tile.y) > 1;
+    const blinks = monster.kind === Kind.Wisp && far;
+    if (blinks) this.rise(monster.x, monster.y);
+    const moved = !blinks && this.walkTo(monster.x, monster.y, ms);
     let event: MonsterEvent | undefined;
     if (struck) {
       // Knocked back: it slides away still facing the hero.

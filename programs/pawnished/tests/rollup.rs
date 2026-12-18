@@ -2,7 +2,7 @@ mod common;
 
 use {
     common::*,
-    pawnished::{accounts, instruction as ix, map::Map, EARLY_SLOTS, SLOTS_PER_SECOND, STEP_SLOTS},
+    pawnished::{accounts, instruction as ix, EARLY_SLOTS, SLOTS_PER_SECOND, STEP_SLOTS},
     Direction::{Down, Left, Right, Up},
 };
 
@@ -21,7 +21,7 @@ fn a_run_begins_with_everyone_on_their_spawn() {
         let run: Run = w.read(Ephemeral, &address);
         assert_eq!(run.phase, Phase::Running);
         assert_eq!(run.ends_at_slot, w.slot() + seconds * SLOTS_PER_SECOND);
-        let map = Map::of(room);
+        let map = first_map(room);
         for (seat, who) in everyone.iter().enumerate() {
             let at = position(&w, address, who);
             assert_eq!(at, map.spawn(seat));
@@ -152,7 +152,7 @@ fn players_walk_one_tile_at_a_time_and_stop_at_walls() {
         &[host.insecure_clone(), guest.insecure_clone()],
     );
     let guest_at = position(&w, run, &guest);
-    let map = Map::of(RoomSize::Duel);
+    let map = first_map(RoomSize::Duel);
 
     let mut number = 0;
     for (direction, dx, dy) in [(Up, 0, -1), (Right, 1, 0), (Down, 0, 1), (Left, -1, 0)] {

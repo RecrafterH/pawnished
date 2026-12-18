@@ -19,7 +19,7 @@ const STEP: u32 = USURER_STEP_TICKS as u32;
 /// stands there until one tick before the loans are called in.
 fn before_the_call(loan: u64, wait_at: (u8, u8)) -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, loan).unwrap();
     walk_to(&mut w, run, &host, wait_at);
     let state: Run = w.read(Ephemeral, &run);
@@ -86,7 +86,7 @@ fn then_he_comes_for_them_from_the_nearest_stall() {
     w.ticks(run, 1);
     let usurer = w.monsters(run).usurer;
     assert_eq!(usurer.prey, Some(0));
-    assert_eq!((usurer.x, usurer.y), Map::of(RoomSize::Squad).stalls()[0]);
+    assert_eq!((usurer.x, usurer.y), first_map(RoomSize::Squad).stalls()[0]);
 
     // He gloats first, then comes straight on, a step every tick.
     let far = gap(&w, run, &host);
@@ -155,7 +155,7 @@ fn he_goes_after_one_debtor_at_a_time_the_nearest_to_a_stall_first() {
     let [a, b] = humans();
     let run = w.play(RoomSize::Duel, &[a.insecure_clone(), b.insecure_clone()]);
     for who in [&a, &b] {
-        w.place(run, who, Map::of(RoomSize::Duel).stalls()[0]);
+        w.place(run, who, first_map(RoomSize::Duel).stalls()[0]);
         w.borrow(run, who, SMALL).unwrap();
     }
     // The first walks off to the gate. The second stays where they signed.
@@ -239,7 +239,7 @@ fn nobody_throws_another_heros_coins() {
     let mut w = World::new();
     let [a, b] = humans();
     let run = w.play(RoomSize::Duel, &[a.insecure_clone(), b.insecure_clone()]);
-    w.place(run, &a, Map::of(RoomSize::Duel).stalls()[0]);
+    w.place(run, &a, first_map(RoomSize::Duel).stalls()[0]);
     w.borrow(run, &a, LOAN).unwrap();
     w.set_monsters(run, |monsters| monsters.collected[0] = 1);
     w.ticks(run, 1);

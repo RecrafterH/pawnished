@@ -1,11 +1,12 @@
 use anchor_lang::{prelude::*, Discriminator};
 use ephemeral_rollups_sdk::anchor::vrf;
 
-use crate::{error::PawnError, instruction, map::Map, monsters::Monsters, oracle, state::*};
+use crate::{error::PawnError, instruction, monsters::Monsters, oracle, state::*};
 
-/// Anyone may send this. The player accounts follow in seat order and are
-/// written to, which the rollup only allows once they have all arrived: the
-/// run can't begin without someone.
+/// Anyone may send this. The player accounts follow in seat order and must
+/// be writable, which the rollup only allows once they have all arrived: the
+/// run can't begin without someone. The oracle's answer gets them too, and
+/// puts each hero on the map it draws.
 #[vrf]
 #[derive(Accounts)]
 pub struct ReadyRun<'info> {
@@ -26,11 +27,15 @@ pub fn handle_ready_run<'info>(ctx: Context<'info, ReadyRun<'info>>) -> Result<(
     let run = &ctx.accounts.run;
     require!(run.phase == Phase::Starting, PawnError::NotStarting);
 
-    let map = Map::of(run.room);
-    for mut player in PlayerState::load_all(run, ctx.remaining_accounts)? {
-        (player.x, player.y) = map.spawn(player.seat as usize);
+    let mut players = Vec::with_capacity(run.humans());
+    for player in PlayerState::load_all(run, ctx.remaining_accounts)? {
+        // Nothing is written to them here, but the answer will be.
+        require!(
+            player.to_account_info().is_writable,
+            PawnError::WrongPlayers
+        );
         ctx.accounts.monsters.health[player.seat as usize] = player.hero.health();
-        player.exit(&crate::ID)?;
+        players.push(player.key());
     }
 
     let payer = &ctx.accounts.payer;
@@ -39,6 +44,7 @@ pub fn handle_ready_run<'info>(ctx: Context<'info, ReadyRun<'info>>) -> Result<(
         instruction::BeginRun::DISCRIMINATOR,
         (run.key(), true),
         ctx.accounts.monsters.key(),
+        &players,
     );
     ctx.accounts
         .invoke_signed_vrf(&payer.to_account_info(), &ask)?;

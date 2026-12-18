@@ -28,7 +28,7 @@ fn debt_of_the_fallen(run: &Run, player: &PlayerState, fell_at: u32) -> u64 {
 }
 
 fn stall() -> (u8, u8) {
-    Map::of(RoomSize::Squad).stalls()[0]
+    first_map(RoomSize::Squad).stalls()[0]
 }
 
 /// One hero alone on the squad map, standing in front of the Usurer's stall.

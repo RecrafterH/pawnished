@@ -67,7 +67,7 @@ fn a_dead_slime_wakes_again_after_twenty_seconds() {
 #[test]
 fn nothing_wakes_where_a_hero_would_see_it_or_by_the_gate() {
     let (mut w, host, run) = alone();
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     // Wherever the hero waits, the dead come back somewhere else.
     for &lair in map.lairs().iter().step_by(4) {
         w.place(run, &host, lair);
@@ -133,7 +133,7 @@ fn the_monsters_of_a_run_never_leave_more_than_its_budget() {
 #[test]
 fn the_dead_come_back_faster_the_more_the_room_owes() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, LOAN_PURSES * PURSE).unwrap();
 
     // Borrowed to the limit, the room gets its dead back half as fast
@@ -146,7 +146,7 @@ fn the_dead_come_back_faster_the_more_the_room_owes() {
 #[test]
 fn half_a_loan_stirs_the_dungeon_half_as_much() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, LOAN_PURSES * PURSE / 2).unwrap();
     let ticks = ticks_dead(&mut w, run, NEAR) as u64;
     let expected = RESPAWN_TICKS as u64 * 100 / (100 + DEBT_STIR_PERCENT / 2);
@@ -156,7 +156,7 @@ fn half_a_loan_stirs_the_dungeon_half_as_much() {
 #[test]
 fn more_slimes_wake_when_the_gate_opens_and_the_dead_return_twice_as_fast() {
     let (mut w, _, run) = alone();
-    let pack = Map::of(RoomSize::Squad).slimes();
+    let pack = first_map(RoomSize::Squad).slimes();
     let gate = w.run(run).gate_tick();
     w.ticks(run, gate);
     assert_eq!(w.monsters(run).ticks, gate);
@@ -181,7 +181,7 @@ fn a_hoarder_wakes_once_a_minute_far_from_where_heroes_start() {
             (hoarder.kind, hoarder.health),
             (Kind::Hoarder, HOARDER_HEALTH)
         );
-        let (map, at) = (Map::of(room), (hoarder.x, hoarder.y));
+        let (map, at) = (first_map(room), (hoarder.x, hoarder.y));
         assert!(map.lairs().contains(&at));
         assert!((0..room.seats()).all(|seat| steps(at, map.spawn(seat)) >= HOARDER_DISTANCE));
         assert!(map.from_gate(at.0, at.1) >= WAKE_DISTANCE);
@@ -316,7 +316,7 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
     }
     w.set_monsters(run, |monsters| {
         monsters.health = [u16::MAX; 8];
-        monsters.mintmaster_at = 1;
+        monsters.master_at = 1;
     });
     let gate = w.run(run).gate_tick();
     w.ticks(run, gate + 1);

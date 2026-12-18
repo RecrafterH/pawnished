@@ -65,16 +65,20 @@ pub mod pawnished {
 
     /// Opens a lobby with one purse for the whole room and takes the first
     /// seat. `session` is the key that will play the hero.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_run<'info>(
         ctx: Context<'info, CreateRun<'info>>,
         run_id: u64,
         room: RoomSize,
+        dungeon: Dungeon,
         region: Region,
         purse: u64,
         hero: Hero,
         session: Pubkey,
     ) -> Result<()> {
-        instructions::create_run::handle_create_run(ctx, run_id, room, region, purse, hero, session)
+        instructions::create_run::handle_create_run(
+            ctx, run_id, room, dungeon, region, purse, hero, session,
+        )
     }
 
     /// Takes the first free seat in a lobby.
@@ -111,7 +115,10 @@ pub mod pawnished {
 
     /// The oracle's answer: wakes the slimes, puts out the chests, sets the
     /// first prices and starts the clock.
-    pub fn begin_run(ctx: Context<BeginRun>, randomness: [u8; 32]) -> Result<()> {
+    pub fn begin_run<'info>(
+        ctx: Context<'info, BeginRun<'info>>,
+        randomness: [u8; 32],
+    ) -> Result<()> {
         instructions::begin_run::handle_begin_run(ctx, randomness)
     }
 

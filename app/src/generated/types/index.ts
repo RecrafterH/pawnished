@@ -10,6 +10,7 @@ export * from "./chest";
 export * from "./collector";
 export * from "./dice";
 export * from "./direction";
+export * from "./dungeon";
 export * from "./gear";
 export * from "./hero";
 export * from "./kind";

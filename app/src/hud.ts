@@ -1,7 +1,7 @@
 import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
 import { GEAR, type Slot } from "./chain/gear";
-import { seatsOf } from "./chain/lobbies";
+import { DUNGEONS, seatsOf } from "./chain/lobbies";
 import { PURSE, type Offer, type Session } from "./chain/session";
 import { SEAT_COLOURS } from "./game/seats";
 import type { Town } from "./game/town";
@@ -11,13 +11,14 @@ import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
+  Dungeon,
   H_E_A_R_T as HEART,
   Gear,
   Hero,
   LOBBY_SECONDS,
   Potion,
   RoomSize,
-  MINTMASTER_WARNING_TICKS,
+  MASTER_WARNING_TICKS,
   SLOTS_PER_SECOND,
   TICK_SLOTS,
 } from "./generated";
@@ -28,16 +29,28 @@ const ESCAPED_KEY = "pawnished.escaped";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
 
-/** The coin press is heard this long before the Mintmaster wakes. */
-const PRESS_WARNING_SECONDS = Number(
-  (BigInt(MINTMASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
+/** A dungeon's master is heard this long before he wakes. */
+const MASTER_WARNING_SECONDS = Number(
+  (BigInt(MASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
 );
+/** What the news says of each dungeon's master before he wakes and once he has. */
+const MASTER_NEWS: Record<Dungeon, { stirs: string; awake: string }> = {
+  [Dungeon.OldMint]: {
+    stirs: "The coin press groans. Something big is waking.",
+    awake: "Every blow knocks gold off him.",
+  },
+  [Dungeon.Blackwood]: {
+    stirs: "The wood goes quiet. Something big is waking.",
+    awake: "Every blow knocks gold off him, and he calls his pack.",
+  },
+};
 
 /** What the Usurer's stall offers to pay off at once, in HELLER. Its last button pays it all. */
 const REPAYMENTS = [5n, 25n, undefined];
 
 /** The debtor picked last, by their number in the program's `Hero`. */
 const HERO_KEY = "pawnished.hero";
+const DUNGEON_KEY = "pawnished.dungeon";
 
 /** The ways down, as the buttons name them. Each has its number key at the gate. */
 const ROOMS: [RoomSize, string][] = [
@@ -507,7 +520,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   const [dust, price, drop] = [element("dust"), element("price"), element("drop")];
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
   const [brew, omen] = [element("brew"), element("omen")];
-  const [boss, bossBar] = [element("boss"), element("boss-bar")];
+  const [boss, bossName, bossBar] = [element("boss"), element("boss-name"), element("boss-bar")];
   const [ability, abilityIcon] = [element("ability"), element("ability-icon")];
   const [abilityName, abilityKey] = [element("ability-name"), element("ability-key")];
   let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
@@ -515,8 +528,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   let hoarderSince: number | undefined;
   /** When the first imp of this run was sent after the hero. */
   let dunnedSince: number | undefined;
-  /** When the Mintmaster was first seen awake. */
-  let mintmasterSince: number | undefined;
+  /** When the dungeon's master was first seen awake. */
+  let masterSince: number | undefined;
   let [found, dropped, foundSince] = [Gear.None, Gear.None, 0];
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
@@ -537,9 +550,29 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   spent.textContent = "no more potions";
   brew.append(spent);
 
+  // The dungeon the Tollkeeper lets the player down to: the one they chose last.
+  let dungeon: Dungeon = Number(localStorage.getItem(DUNGEON_KEY));
+  if (!(dungeon in DUNGEONS)) dungeon = Dungeon.OldMint;
+  const ways = (Object.keys(DUNGEONS).map(Number) as Dungeon[]).map((way) => {
+    const button = document.createElement("button");
+    button.textContent = DUNGEONS[way].name;
+    button.addEventListener("click", () => choose(way));
+    return { way, button };
+  });
+  const choose = (chosen: Dungeon) => {
+    dungeon = chosen;
+    localStorage.setItem(DUNGEON_KEY, String(chosen));
+    for (const { way, button } of ways) {
+      button.classList.toggle("quiet", way !== chosen);
+      button.setAttribute("aria-pressed", String(way === chosen));
+    }
+  };
+  choose(dungeon);
+  element("ways").append(...ways.map(({ button }) => button));
+
   const enter = (room: RoomSize) => {
     onEnter();
-    void session.enter(room);
+    void session.enter(room, dungeon);
   };
   element("rooms").append(
     ...ROOMS.map(([room, name], i) => {
@@ -631,7 +664,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   };
 
   /**
-   * News of the dungeon, one thing at a time: the Mintmaster waking, a
+   * News of the dungeon, one thing at a time: its master waking, a
    * Hoarder that woke, the first imp sent after the hero, the Usurer's
    * patience running out, coins a Pinchbat holds, or else what the room
    * owes him.
@@ -642,19 +675,21 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     if (find !== Gear.None && performance.now() - foundSince < NEWS_SECONDS * 1000) {
       // The hammer needs both hands: what a chest held is left behind for it.
       if (dropped !== Gear.None) {
-        return `You drop ${GEAR[dropped].name}. The Mintmaster's hammer needs both hands.`;
+        return `You drop ${GEAR[dropped].name}. ${GEAR[find].name} needs both hands.`;
       }
       return `You found ${GEAR[find].name}. Carry it out, and its pawn ticket is yours.`;
     }
-    const mintmaster = session.mintmaster()?.monster;
-    mintmasterSince = mintmaster ? (mintmasterSince ?? performance.now()) : undefined;
-    if (mintmaster && performance.now() - mintmasterSince! < NEWS_SECONDS * 1000) {
-      const where = compass(mintmaster.x - session.hero.x, mintmaster.y - session.hero.y);
-      return `The Mintmaster is awake to the ${where}. Every blow knocks gold off him.`;
+    const dungeon = session.run?.dungeon ?? Dungeon.OldMint;
+    const master = session.master()?.monster;
+    masterSince = master ? (masterSince ?? performance.now()) : undefined;
+    if (master && performance.now() - masterSince! < NEWS_SECONDS * 1000) {
+      const where = compass(master.x - session.hero.x, master.y - session.hero.y);
+      return `${DUNGEONS[dungeon].master} is awake to the ${where}. ${MASTER_NEWS[dungeon].awake}`;
     }
-    if ((session.mintmasterWakesIn() ?? Infinity) <= PRESS_WARNING_SECONDS) {
-      return "The coin press groans. Something big is waking.";
+    if ((session.masterWakesIn() ?? Infinity) <= MASTER_WARNING_SECONDS) {
+      return MASTER_NEWS[dungeon].stirs;
     }
+    if (session.moonIsUp()) return "The moon is up. The Werewolves have gone mad under it.";
     const hoarder = session.hoarder();
     hoarderSince = hoarder ? (hoarderSince ?? performance.now()) : undefined;
     if (hoarder && performance.now() - hoarderSince! < NEWS_SECONDS * 1000) {
@@ -711,9 +746,12 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       status.hidden = playing && hint === "";
       write(status, out ? watching(session) : hint || session.note);
       // Whoever is out and watches sees how he fares, too.
-      const mintmaster = session.stage === "playing" ? session.mintmaster() : undefined;
-      boss.hidden = !mintmaster;
-      if (mintmaster) bossBar.style.width = `${Math.ceil(mintmaster.left * 100)}%`;
+      const master = session.stage === "playing" ? session.master() : undefined;
+      boss.hidden = !master;
+      if (master) {
+        write(bossName, DUNGEONS[session.run!.dungeon].master);
+        bossBar.style.width = `${Math.ceil(master.left * 100)}%`;
+      }
       others();
       showHearts(hearts, session.health(), session.fullHealth());
       // The clock stops where the run ended.

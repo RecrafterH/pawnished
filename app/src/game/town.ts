@@ -170,9 +170,15 @@ export class Town extends Phaser.Scene {
     square.update(time);
     // The hero on the square is the debtor picked to go down next.
     if (this.hero?.hero !== session.chosen) {
+      const swapped = !!this.hero;
       this.hero?.destroy();
       this.hero = new HeroActor(this, session.chosen, this.tile.x, this.tile.y);
-      this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
+      // Following someone new would cut straight to them. The camera stays
+      // where it is and glides on, as it did behind the one before.
+      const camera = this.cameras.main;
+      const { scrollX, scrollY } = camera;
+      camera.startFollow(this.hero.sprite, true, 0.2, 0.2);
+      if (swapped) camera.setScroll(scrollX, scrollY);
     }
     const direction = this.walking!.held();
     if (direction !== undefined && time >= this.readyAt) {

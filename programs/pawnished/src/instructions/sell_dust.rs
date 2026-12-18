@@ -27,7 +27,7 @@ pub fn handle_sell_dust(ctx: Context<SellDust>, min_heller: u64) -> Result<()> {
     require!(run.in_play(slot), PawnError::NotRunning);
     player.check_present(monsters)?;
     require!(
-        Map::of(run.room).at_merchant(player.x, player.y),
+        Map::of(run).at_merchant(player.x, player.y),
         PawnError::NoMerchant
     );
     require!(player.dust > 0, PawnError::NoDust);

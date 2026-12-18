@@ -55,6 +55,11 @@ export const GEAR: Record<
     does: "Growls when another hero is near.",
     slot: 1,
   },
+  [Gear.Fang]: {
+    name: "The Alpha's Fang",
+    file: "ticket_fang",
+    does: "A trophy. Whoever holds it brought the Alpha down.",
+  },
   [Gear.Ferret]: {
     name: "Ferret",
     file: "ticket_ferret",

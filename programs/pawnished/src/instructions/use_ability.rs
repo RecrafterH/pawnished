@@ -31,7 +31,7 @@ pub fn handle_use_ability<'info>(
     let slot = Clock::get()?.slot;
     require!(run.in_play(slot), PawnError::NotRunning);
 
-    let map = Map::of(run.room);
+    let map = Map::of(run);
     let players = PlayerState::load_all(run, ctx.remaining_accounts)?;
     let monsters = &mut ctx.accounts.monsters;
     monsters.catch_up(run, &players, run.ticks_at(slot));

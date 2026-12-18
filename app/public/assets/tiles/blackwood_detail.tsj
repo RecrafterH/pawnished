@@ -1,0 +1,49 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "blackwood_detail",
+ "image": "blackwood_detail_tiles.png",
+ "imagewidth": 256,
+ "imageheight": 32,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "tilecount": 8,
+ "columns": 8,
+ "margin": 0,
+ "spacing": 0,
+ "tiles": [
+  {
+   "id": 0,
+   "type": "detail_leaves"
+  },
+  {
+   "id": 1,
+   "type": "detail_mushrooms"
+  },
+  {
+   "id": 2,
+   "type": "detail_roots"
+  },
+  {
+   "id": 3,
+   "type": "detail_stones"
+  },
+  {
+   "id": 4,
+   "type": "detail_puddle"
+  },
+  {
+   "id": 5,
+   "type": "detail_bones"
+  },
+  {
+   "id": 6,
+   "type": "detail_bridge"
+  },
+  {
+   "id": 7,
+   "type": "detail_bridge_v"
+  }
+ ]
+}

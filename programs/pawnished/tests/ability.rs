@@ -3,7 +3,7 @@ mod common;
 use {
     common::*,
     pawnished::{
-        monsters::{Kind, Monster, Spell, MINTMASTER},
+        monsters::{Kind, Monster, Spell, MASTER},
         ABILITY_SECONDS, CALM_TICKS, DASH_TILES, FROST_TICKS, GUARD_TICKS, PANIC_TICKS, PLAYER_HIT,
         PURSE_TICKS, SLIME_HEALTH, SLIME_HIT, SLIME_WINDUP_TICKS, SLOTS_PER_SECOND, SNARE_TICKS,
     },
@@ -50,7 +50,9 @@ fn monster(w: &World, run: Pubkey, i: usize) -> Monster {
 #[test]
 fn the_squad_map_is_open_where_the_tests_stand() {
     let (w, host, run) = hero(Hero::Wren);
-    let open = w.monsters(run).walkable(Map::of(RoomSize::Squad), HERE, 1);
+    let open = w
+        .monsters(run)
+        .walkable(first_map(RoomSize::Squad), HERE, 1);
     assert_eq!(open.len(), 5);
     assert_eq!(position(&w, run, &host), HERE);
 }
@@ -237,7 +239,7 @@ fn kestrel_does_not_step_through_a_wall() {
     let (mut w, host, run) = hero(Hero::Kestrel);
     // The slime has its back to the wall under the press, so there is
     // nowhere behind it to land.
-    let map = Map::of(RoomSize::Squad);
+    let map = first_map(RoomSize::Squad);
     assert!(map.is_wall(HERE.0 + 1, HERE.1 - 2));
     w.place(run, &host, (HERE.0, HERE.1 - 1));
     put_slime(&mut w, run, 0, (HERE.0 + 1, HERE.1 - 1));
@@ -314,7 +316,7 @@ fn an_ability_rests_before_it_is_ready_again() {
 fn the_big_ones_shake_a_spell_off() {
     let (mut w, host, run) = hero(Hero::Pell);
     w.set_monsters(run, |monsters| {
-        monsters.list[MINTMASTER] = Monster {
+        monsters.list[MASTER] = Monster {
             kind: Kind::Mintmaster,
             x: HERE.0 + 2,
             y: HERE.1,
@@ -323,7 +325,7 @@ fn the_big_ones_shake_a_spell_off() {
         };
     });
     ability(&mut w, run, &host, Right).unwrap();
-    assert_eq!(monster(&w, run, MINTMASTER).spell_ticks, 0);
+    assert_eq!(monster(&w, run, MASTER).spell_ticks, 0);
 }
 
 #[test]
@@ -346,7 +348,7 @@ fn the_heaviest_abilities_fit_a_plain_call() {
             let y = (HERE.1 as i8 + dy) as u8;
             if !w
                 .monsters(run)
-                .is_solid(Map::of(RoomSize::Squad), HERE.0 + dx, y)
+                .is_solid(first_map(RoomSize::Squad), HERE.0 + dx, y)
             {
                 put_slime(&mut w, run, i, (HERE.0 + dx, y));
                 i += 1;

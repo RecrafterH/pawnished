@@ -149,7 +149,7 @@ fn the_coins_of_a_hero_who_is_gone_stay_lost() {
     // A bat that holds the guest's coins hangs below the host.
     let loot = PURSE * PINCH_PERCENT / 100;
     let (x, y) = position(&w, run, &host);
-    assert!(!Map::of(RoomSize::Duel).is_wall(x, y + 1));
+    assert!(!first_map(RoomSize::Duel).is_wall(x, y + 1));
     w.set_monsters(run, |monsters| {
         monsters.stolen[1] = loot;
         monsters.list[0] = Monster {
@@ -175,7 +175,7 @@ fn the_coins_of_a_hero_who_is_gone_stay_lost() {
 #[test]
 fn what_a_bat_holds_counts_against_the_red_line() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, Map::of(RoomSize::Squad).stalls()[0]);
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, LOAN_PURSES * PURSE).unwrap();
     w.catch_up(run);
     w.ticks(run, 1);
@@ -228,7 +228,7 @@ fn its_slam_hits_everyone_around_it() {
     );
     // The host straight above it, the guest at a corner of it.
     let (x, y) = position(&w, run, &host);
-    let map = Map::of(RoomSize::Duel);
+    let map = first_map(RoomSize::Duel);
     assert!(!map.is_wall(x, y + 1) && !map.is_wall(x + 1, y + 2));
     w.place(run, &guest, (x + 1, y + 2));
     w.set_monsters(run, |monsters| {

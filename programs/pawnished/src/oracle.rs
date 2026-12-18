@@ -16,13 +16,14 @@ pub use ephemeral_rollups_sdk::vrf::consts::DEFAULT_EPHEMERAL_QUEUE as QUEUE;
 pub const IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
 /// A request for one draw. The answer goes to the instruction with this
-/// discriminator, which gets the run, to write to or only to read, and its
-/// monsters.
+/// discriminator, which gets the run, to write to or only to read, its
+/// monsters, and whatever else it has to write to.
 pub fn request(
     payer: Pubkey,
     answer: &[u8],
     (run, writes_run): (Pubkey, bool),
     monsters: Pubkey,
+    more: &[Pubkey],
 ) -> Instruction {
     let account = |pubkey, is_writable| SerializableAccountMeta {
         pubkey,
@@ -35,7 +36,12 @@ pub fn request(
             oracle_queue: QUEUE,
             callback_program_id: crate::ID,
             callback_discriminator: answer.to_vec(),
-            accounts_metas: Some(vec![account(run, writes_run), account(monsters, true)]),
+            accounts_metas: Some(
+                [account(run, writes_run), account(monsters, true)]
+                    .into_iter()
+                    .chain(more.iter().map(|key| account(*key, true)))
+                    .collect(),
+            ),
             caller_seed: run.to_bytes(),
             callback_args: None,
         },
