@@ -457,8 +457,10 @@ export class Session {
         worn,
       );
     // A wallet is shown a transaction of its own: small, and nothing in it
-    // but its purse. A guest going down alone does it all in one.
-    const apart = !alone || this.connected() !== undefined;
+    // but its purse. A guest going down alone does it all in one, unless
+    // tickets are shown at the door: their accounts would not fit beside
+    // the send-off.
+    const apart = !alone || this.connected() !== undefined || worn.length > 0;
     if (apart) await this.pay(async (signers) => [await create(signers)]);
     if (!alone) return this.wait(run);
     await this.locate(run);
@@ -2219,7 +2221,12 @@ export class Session {
       this.rollup?.close();
       this.rollup = undefined;
       this.stage = "idle";
-      this.note = error instanceof Error ? error.message : String(error);
+      // What the network itself answers is not written for a player.
+      this.note = isSolanaError(error)
+        ? "Solana did not take that. Try once more."
+        : error instanceof Error
+          ? error.message
+          : String(error);
     }
   }
 }

@@ -33,25 +33,30 @@ export const NOBODY = "11111111111111111111111111111111" as Address;
 /** Where a hero wears a thing: on the hand or the belt, as a pet at their heels, or as an arm beside their own weapon. */
 export type Slot = 0 | 1 | 2;
 
+/** How rare a thing is. A trophy is gold: it is only ever taken from a dungeon's master. */
+export type Rarity = "common" | "rare" | "epic" | "gold";
+
 /** Where the things that are not trophies come from. */
 const CHEST = "From a chest, in any dungeon.";
 
 /** What can be found in a run and carried out, as its pawn ticket names it. */
 export const GEAR: Record<
   Exclude<Gear, Gear.None>,
-  { name: string; file: string; does: string; from: string; slot?: Slot }
+  { name: string; file: string; does: string; from: string; rarity: Rarity; slot?: Slot }
 > = {
   [Gear.Hammer]: {
     name: "The Mintmaster's Hammer",
     file: "ticket_hammer",
     does: "A trophy. Whoever holds it struck him down.",
     from: "From the Mintmaster, under the Old Mint.",
+    rarity: "gold",
   },
   [Gear.Ring]: {
     name: "Ring of Greed",
     file: "ticket_ring",
     does: `Kills leave ${RING_PERCENT}% more dust, and monsters notice you from ${GLOW_TILES} tiles further off.`,
     from: CHEST,
+    rarity: "common",
     slot: 0,
   },
   [Gear.Purse]: {
@@ -59,6 +64,7 @@ export const GEAR: Record<
     file: "ticket_muffled",
     does: `Monsters notice you ${GLOW_TILES} tiles later.`,
     from: CHEST,
+    rarity: "common",
     slot: 0,
   },
   [Gear.Hound]: {
@@ -66,6 +72,7 @@ export const GEAR: Record<
     file: "ticket_hound",
     does: "Growls when another hero is near.",
     from: CHEST,
+    rarity: "rare",
     slot: 1,
   },
   [Gear.Fang]: {
@@ -73,18 +80,21 @@ export const GEAR: Record<
     file: "ticket_fang",
     does: "A trophy. Whoever holds it brought the Alpha down.",
     from: "From the Alpha, in Blackwood.",
+    rarity: "gold",
   },
   [Gear.Scale]: {
     name: "The Dragon's Scale",
     file: "ticket_scale",
     does: "A trophy. Whoever holds it brought the Dragon down.",
     from: "From the Dragon, on his hoard.",
+    rarity: "gold",
   },
   [Gear.Ferret]: {
     name: "Ferret",
     file: "ticket_ferret",
     does: "Points to the nearest shut chest.",
     from: CHEST,
+    rarity: "rare",
     slot: 1,
   },
   [Gear.Crossbow]: {
@@ -92,6 +102,7 @@ export const GEAR: Record<
     file: "ticket_crossbow",
     does: `A bolt on F flies ${BOLT_FAR} tiles and hits the first thing in its way hard. ${CROSSBOW_A_RUN} bolts a run, until it is spent.`,
     from: CHEST,
+    rarity: "epic",
     slot: 2,
   },
   [Gear.Pike]: {
@@ -99,6 +110,7 @@ export const GEAR: Record<
     file: "ticket_spear",
     does: `A thrust on F reaches ${PIKE_FAR} tiles and throws a monster back. ${PIKE_A_RUN} thrusts a run, until it is spent.`,
     from: CHEST,
+    rarity: "epic",
     slot: 2,
   },
 };

@@ -56,18 +56,21 @@ function fillBook(session: Session): void {
   const kinds = Object.keys(GEAR).map(Number) as Exclude<Gear, Gear.None>[];
   let held = 0;
   const tickets = kinds.map((gear) => {
-    const { name, file, does, from } = GEAR[gear];
+    const { name, file, does, from, rarity } = GEAR[gear];
     const mine = session.tickets.filter((ticket) => ticket.gear === gear);
     const [first] = mine;
     if (first) held += 1;
     const count = mine.length > 1 ? ` · ${mine.length} of them` : "";
-    return place(
+    const ticket = place(
       `/assets/tickets/${file}.png`,
       name,
       first ? `${does}${count}` : from,
       !!first,
       first && explorer(first.mint),
     );
+    // One the wallet holds sits in the frame of its rarity.
+    if (first) ticket.dataset.rarity = rarity;
+    return ticket;
   });
   element("book-tickets").replaceChildren(...tickets);
   element("book-held").textContent = `${held} of ${kinds.length} in your wallet`;

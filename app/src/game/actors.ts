@@ -163,6 +163,11 @@ const STRENGTH = { sheet: "strength_aura", frames: 4, ms: 120 };
 
 /** Those who stand about in town. They are drawn like heroes, and only ever stand. */
 const TOWNSFOLK = ["merchant", "tollkeeper", "cosmetics"];
+/**
+ * The Merchant looks up when a hero comes near: his own short sheet, how
+ * long each frame stays, and from how many tiles off he notices.
+ */
+const REACT = { sheet: "merchant_react", of: "merchant", frames: 4, ms: 130, tiles: 3 };
 
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   const sheet = (key: string, size: number) =>
@@ -172,6 +177,7 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
     });
   for (const hero of Object.values(DEBTORS)) sheet(hero.sheet, CELL.size);
   for (const one of TOWNSFOLK) sheet(one, CELL.size);
+  sheet(REACT.sheet, CELL.size);
   for (const { sheet: monster, rise, plain, big, attacksAs } of SHEETS) {
     const [cell, attack] = big ? [big, big.attack] : [CELL, ATTACK_CELL];
     sheet(monster, cell.size);
@@ -223,6 +229,11 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     add(sheet, PLAIN_ATTACK_CLIPS, COLUMNS);
   }
   for (const one of TOWNSFOLK) add(one, { idle: CLIPS.idle }, COLUMNS);
+  anims.create({
+    key: `${REACT.of}.react.${Direction.Down}`,
+    frames: anims.generateFrameNumbers(REACT.sheet, { start: 0, end: REACT.frames - 1 }),
+    duration: REACT.frames * REACT.ms,
+  });
   ROWS.forEach((facing, row) =>
     anims.create({
       key: `${HASTE.sheet}.${facing}`,
@@ -479,6 +490,8 @@ const SHOP = { size: 64, inset: 4 };
 
 /** Someone who stands at their place in town, or keeps a stall. */
 export class Bystander extends Actor {
+  private near = false;
+
   /** Puts someone behind the counter of a stall, given by the marker it stands on. */
   static inShop(
     scene: Phaser.Scene,
@@ -493,6 +506,14 @@ export class Bystander extends Actor {
       .setDepth(foot + 0.5);
     keeper.shadow.setVisible(false);
     return keeper;
+  }
+
+  /** Looks up once as a hero comes near, and again only after they have been away. */
+  notice(hero: Phaser.GameObjects.Sprite): void {
+    const { x, y } = this.sprite;
+    const near = Phaser.Math.Distance.Between(x, y, hero.x, hero.y) <= REACT.tiles * TILE;
+    if (near && !this.near && this.sheet === REACT.of) this.act("react");
+    this.near = near;
   }
 }
 

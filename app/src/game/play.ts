@@ -29,9 +29,11 @@ import {
   sleepingMaster,
   type MonsterEvent,
 } from "./actors";
+import { GEAR } from "../chain/gear";
 import { danger, ray } from "./danger";
 import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, RUN_HEIGHT, TILE } from "./dungeon";
 import { Collector, Usurer } from "./usurer";
+import { Pointer, POINTS } from "./pointer";
 import { Walking } from "./walking";
 
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -98,6 +100,8 @@ const SOUNDS = [
   "windup_breath",
   "chest_open",
   "rare_find_rare",
+  "rare_find_epic",
+  "rare_find_gold",
   "hound_growl",
   "ability_garrick",
   "ability_wren",
@@ -128,6 +132,8 @@ const EFFECTS = {
   bolt: { file: "fx/crossbow_bolt_48x16.png", size: 16, wide: 48, ms: 140 },
   burst: { file: "gates/escape_burst_north.png", size: 96, ms: 480 },
   step_out: { file: "gates/step_out_48x96.png", size: 96, wide: 48, ms: 480 },
+  press: { file: "props/landmark_coin_press_96_anim.png", size: 96, ms: 520 },
+  coin_fall: { file: "fx/coin_fall_8x8.png", size: 8, ms: 280 },
   fissure: { file: "fx/crack_32.png", size: 32, ms: 400 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
   fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
@@ -255,6 +261,19 @@ const DAMAGE = {
   risePx: 14,
   ms: 550,
 };
+/**
+ * The Old Mint's coin press strikes as the Mintmaster wakes: the landmark
+ * it is, how often it comes down, and the coins it spits out, which fall
+ * from this far above the floor around it.
+ */
+const PRESS = {
+  marker: "landmark:coin_press",
+  strikes: 3,
+  coins: 10,
+  fromPx: 72,
+  spreadPx: 56,
+  ms: 700,
+};
 /** How solid a hero looks to their own player while a shade draught hides them. */
 const SHADED = 0.45;
 
@@ -354,6 +373,9 @@ export class Play extends Phaser.Scene {
   private marks: Phaser.GameObjects.Image[][] = [];
   private usurers: Usurer[] = [];
   private merchants: Bystander[] = [];
+  /** Arrows at the edge of the screen: to the open gate, and to the Merchant while there is dust to sell. */
+  private toGate?: Pointer;
+  private toMerchant?: Pointer;
   private atStall = false;
   private borrowed = 0n;
   private dust = 0n;
@@ -398,6 +420,8 @@ export class Play extends Phaser.Scene {
   create(): void {
     this.collector = new Collector(this);
     this.walking = new Walking(this);
+    this.toGate = new Pointer(this, POINTS.gate);
+    this.toMerchant = new Pointer(this, POINTS.merchant);
     this.strike = ["SPACE", "J"].map((name) => this.input.keyboard!.addKey(name));
     // E is also the key of the gate and the Merchant, which the page listens for itself.
     this.open = this.input.keyboard!.addKey("E", false);
@@ -440,6 +464,17 @@ export class Play extends Phaser.Scene {
       this.monsters[index ?? -1]?.shrug();
     }
     this.hero!.update(session.hero.x, session.hero.y, session.facing, bumped ? SHOVE_MS : stepMs);
+    const inside = !!session.player && session.isInside(session.player);
+    const { floor } = session;
+    this.toGate!.point(
+      inside && this.gateOpen && floor
+        ? { x: (floor.gate.x + 0.5) * TILE, y: (floor.gate.y + 0.5) * TILE }
+        : undefined,
+    );
+    this.toMerchant!.point(
+      inside && session.player!.dust > 0n ? this.merchants[0]?.sprite : undefined,
+    );
+    this.merchants.forEach((merchant) => merchant.notice(this.hero!.sprite));
     const health = session.health();
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
@@ -840,6 +875,7 @@ export class Play extends Phaser.Scene {
     if (kind === Kind.Hoarder) return void this.sound.play("hoarder_wakes");
     if (isMaster(kind)) {
       this.cameras.main.shake(400, 0.004);
+      if (kind === Kind.Mintmaster) this.strikeCoins();
       return void this.sound.play(kind === Kind.Alpha ? "alpha_howl" : "mintmaster_wakes");
     }
     const { hero } = this.session;
@@ -848,6 +884,34 @@ export class Play extends Phaser.Scene {
     this.sound.play(WAKES.takes[this.wake], {
       detune: Phaser.Math.Between(-WAKES.detune, WAKES.detune),
     });
+  }
+
+  /** Every coin press of the map comes down a few times, and coins rain around it. */
+  private strikeCoins(): void {
+    for (const press of this.dungeon!.markers.filter((marker) => marker.name === PRESS.marker)) {
+      const foot = press.y + press.height;
+      const striking = this.add.sprite(press.x, foot, "press").setOrigin(0, 1);
+      striking.setDepth(foot + 0.5).play({ key: "press", repeat: PRESS.strikes - 1 });
+      striking.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => striking.destroy());
+      for (let i = 0; i < PRESS.coins; i++) {
+        const x = press.x + press.width / 2 + Phaser.Math.Between(-PRESS.spreadPx, PRESS.spreadPx);
+        const y = foot + Phaser.Math.Between(-8, 24);
+        const coin = this.add
+          .sprite(x, y - PRESS.fromPx, "coin_fall")
+          .setDepth(y)
+          .setAlpha(0);
+        coin.play({ key: "coin_fall", repeat: -1 });
+        this.tweens.add({
+          targets: coin,
+          y,
+          delay: i * 120,
+          onStart: () => coin.setAlpha(1),
+          duration: PRESS.ms,
+          ease: "Quad.easeIn",
+          onComplete: () => coin.destroy(),
+        });
+      }
+    }
   }
 
   /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */
@@ -872,8 +936,9 @@ export class Play extends Phaser.Scene {
     const find = session.player?.find ?? Gear.None;
     if (find !== this.found) {
       this.found = find;
-      // A beat after the chest's own sound.
-      if (find !== Gear.None) this.sound.play("rare_find_rare", { delay: 0.3 });
+      // A beat after the chest's own sound, and only for what is better than common.
+      const rarity = find === Gear.None ? "common" : GEAR[find].rarity;
+      if (rarity !== "common") this.sound.play(`rare_find_${rarity}`, { delay: 0.3 });
     }
     const debt = session.debt();
     if (this.debt > 0n && debt >= 2n * this.debt) {
@@ -965,6 +1030,8 @@ export class Play extends Phaser.Scene {
     this.growled = this.shaded = false;
     this.purse?.destroy();
     this.purse = undefined;
+    this.toGate?.point();
+    this.toMerchant?.point();
     this.unmark();
   }
 

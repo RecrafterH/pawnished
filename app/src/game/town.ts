@@ -2,9 +2,11 @@ import Phaser from "phaser";
 import type { Session } from "../chain/session";
 import { Direction, SLOTS_PER_SECOND, STEP_SLOTS } from "../generated";
 import { animateActors, Bystander, HeroActor, loadActors } from "./actors";
+import { loadBoard, PriceBoard } from "./board";
 import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, TILE, TOWN } from "./dungeon";
 import { ahead } from "./floor";
 import { animateRun, loadRun } from "./play";
+import { loadPointers, Pointer, POINTS } from "./pointer";
 import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 import { loadWalking, Walking } from "./walking";
 
@@ -39,6 +41,8 @@ const PLATES: Record<string, { plate: string; above: number }> = {
 const PLATE_DEPTH = 900_000;
 /** How the stalls of the townsfolk are named, each after who keeps it. */
 const STALL = "prop:stall_";
+/** The price board stands at the square's right edge: the tile its posts end on. */
+const BOARD_AT = { x: 12, y: 5 };
 /** The Usurer stands taller than the wall behind him: the camera leaves this much above the square. */
 const HEADROOM = 32;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
@@ -60,6 +64,10 @@ export class Town extends Phaser.Scene {
   private square?: Dungeon;
   private hero?: HeroActor;
   private usurers: Usurer[] = [];
+  private keepers: Bystander[] = [];
+  private board?: PriceBoard;
+  /** An arrow to the Merchant and one to the gate, each with the place it points at. */
+  private ways: { pointer: Pointer; to: { x: number; y: number } }[] = [];
   private stations: { station: Station; x: number; y: number; reach: number }[] = [];
   /** The tiles the townsfolk and the counters of the stalls stand on. */
   private taken: { x: number; y: number }[] = [];
@@ -78,6 +86,8 @@ export class Town extends Phaser.Scene {
     loadUsurer(this.load);
     loadWalking(this.load);
     loadRun(this.load);
+    loadBoard(this.load);
+    loadPointers(this.load);
     this.load.audio(MUSIC.key, `assets/sound/${MUSIC.key}.ogg`);
     for (const { plate } of Object.values(PLATES)) {
       this.load.image(`plate_${plate}`, `assets/ui/stall_plate_${plate}.png`);
@@ -91,6 +101,7 @@ export class Town extends Phaser.Scene {
     this.walking = new Walking(this);
     this.music = this.sound.add(MUSIC.key, { loop: true });
     this.events.on(Phaser.Scenes.Events.WAKE, this.strikeUp, this);
+    this.events.on(Phaser.Scenes.Events.WAKE, this.browse, this);
     this.events.on(Phaser.Scenes.Events.SLEEP, () => this.music!.stop());
     this.strikeUp();
 
@@ -117,6 +128,11 @@ export class Town extends Phaser.Scene {
     this.tweens.add({ targets: music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
   }
 
+  /** Looks at the Pawn Exchange for the price board. A look that fails leaves the board as it is. */
+  private browse(): void {
+    this.session.browse().catch((error) => console.error(error));
+  }
+
   /** Peoples the square once it is drawn, and puts the hero where they come up. */
   private build(square: Dungeon): void {
     this.square = square;
@@ -130,7 +146,7 @@ export class Town extends Phaser.Scene {
       // behind the counter of their stall if they have one, or where they were drawn.
       if (type === "npc" && this.textures.exists(sheet)) {
         const shop = square.markers.find((other) => other.name === STALL + sheet);
-        if (shop) Bystander.inShop(this, sheet, shop);
+        if (shop) this.keepers.push(Bystander.inShop(this, sheet, shop));
         else {
           new Bystander(this, sheet, tile.x, tile.y);
           this.taken.push(tile);
@@ -139,6 +155,13 @@ export class Town extends Phaser.Scene {
       // A stall's counter is wall on the map. Nobody walks in behind it either.
       if (name.startsWith(STALL)) {
         for (let i = 0; i < width / TILE; i++) this.taken.push({ x: tile.x + i, y: tile.y - 1 });
+      }
+      const centre = { x: x + width / 2, y: y + height / 2 };
+      if (name === MERCHANT_STALL) {
+        this.ways.push({ pointer: new Pointer(this, POINTS.merchant), to: centre });
+      }
+      if (type === "exit_gate") {
+        this.ways.push({ pointer: new Pointer(this, POINTS.gate), to: centre });
       }
       const hung = PLATES[name];
       if (hung) {
@@ -157,6 +180,11 @@ export class Town extends Phaser.Scene {
         }
       } else if (at) this.stations.push({ station: at.station, ...tile, reach: 1 });
     }
+    this.board = new PriceBoard(this, BOARD_AT.x * TILE, (BOARD_AT.y + 1) * TILE);
+    for (let i = 0; i < PriceBoard.tiles; i++) {
+      this.taken.push({ x: BOARD_AT.x + i, y: BOARD_AT.y });
+    }
+    this.browse();
     this.frame();
     this.ready = true;
   }
@@ -222,5 +250,8 @@ export class Town extends Phaser.Scene {
       (s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= s.reach,
     )?.station;
     this.usurers.forEach((usurer) => usurer.offer(this.station === "usurer"));
+    this.keepers.forEach((keeper) => keeper.notice(this.hero!.sprite));
+    this.board?.show(session.trade);
+    this.ways.forEach(({ pointer, to }) => pointer.point(to));
   }
 }

@@ -714,7 +714,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const banner = element("banner");
   const [shout, figure] = [...banner.firstElementChild!.children];
   const under = banner.lastElementChild!;
-  /** Two of them are drawn: `drawn` names the picture that stands for the word. */
+  /** Three of them are drawn: `drawn` names the picture that stands for the word. */
   type Turn = { has: () => boolean; says: () => [string, string]; colour: string; drawn?: string };
   const turns: Turn[] = [
     {
@@ -748,14 +748,24 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       colour: "var(--ember)",
     },
   ];
+  /** Time ran out on a hero who was still below: the one turn that ends the run it is shouted in. */
+  const locked: Turn = {
+    has: () => !!session.player && session.isInside(session.player),
+    says: () => ["Locked in", "The gate is shut, and you are still below"],
+    colour: "var(--ember)",
+    drawn: "locked",
+  };
   let came: boolean[] | undefined;
   let owedBefore = 0n;
   let lowered = 0;
-  const shoutTurns = (playing: boolean) => {
-    if (!playing) return void (came = undefined);
-    const now = turns.map((turn) => turn.has());
-    const news = came ? turns.find((_, i) => now[i] && !came![i]) : undefined;
+  const shoutTurns = () => {
+    const playing = session.stage === "playing";
+    // A run only ends over a hero still inside when its time is up.
+    const shut = !!came && session.stage === "leaving" && locked.has();
+    const now = playing ? turns.map((turn) => turn.has()) : undefined;
+    const before = came;
     came = now;
+    const news = shut ? locked : now && before && turns.find((_, i) => now[i] && !before[i]);
     if (!news) return;
     [shout.textContent, under.textContent] = news.says();
     banner.style.color = news.colour;
@@ -1078,7 +1088,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         write(abilityKey, rest > 0 ? `${Math.ceil(rest)} s` : "C");
         ability.classList.toggle("ready", rest === 0);
       }
-      shoutTurns(session.stage === "playing");
+      shoutTurns();
       const word = session.stage === "playing" ? news() : "";
       omen.hidden = word === "";
       write(omen, word);
@@ -1176,9 +1186,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       });
       ticket.hidden = !session.ticket;
       if (session.ticket) {
-        const { name, file, does } = GEAR[session.ticket.gear];
+        const { name, file, does, rarity } = GEAR[session.ticket.gear];
         const path = `/assets/tickets/${file}.png`;
         if (!ticketPicture.src.endsWith(path)) ticketPicture.src = path;
+        ticketPicture.parentElement!.dataset.rarity = rarity;
         write(ticketName, `Carried out: ${name}.`);
         write(ticketDoes, does);
         ticketLink.href = explorer(session.ticket.mint);

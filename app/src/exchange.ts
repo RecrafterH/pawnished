@@ -16,6 +16,7 @@ function tag<K extends keyof HTMLElementTagNameMap>(name: K, text = "", classNam
 /** One ticket on a tab: its picture, its name and a line, and on the right what there is to do. */
 function row(gear: Ticket["gear"], line: string, held: boolean, ...deal: HTMLElement[]) {
   const made = tag("li", "", held ? "lot" : "lot empty");
+  if (held) made.dataset.rarity = GEAR[gear].rarity;
   const image = tag("img");
   [image.src, image.alt] = [`/assets/tickets/${GEAR[gear].file}.png`, ""];
   const [about, right] = [tag("div"), tag("div", "", "deal")];

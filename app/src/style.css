@@ -115,6 +115,7 @@ body > div:not(#game, #touch, #title) {
 }
 
 #banner.escaped b,
+#banner.locked b,
 #banner.liquidated b {
   display: block;
   font-size: 0;
@@ -125,6 +126,12 @@ body > div:not(#game, #touch, #title) {
   width: min(720px, 92vw);
   aspect-ratio: 240 / 44;
   background: url("/assets/ui/banner_escaped_240x44.png") center / contain no-repeat;
+}
+
+#banner.locked b {
+  width: min(720px, 92vw);
+  aspect-ratio: 240 / 44;
+  background: url("/assets/ui/banner_locked_in_240x44.png") center / contain no-repeat;
 }
 
 /* The purse that got out, in the slot the banner leaves for it. */
@@ -1187,6 +1194,42 @@ h2 {
   animation: sealed 1.2s steps(6, jump-none);
 }
 
+/* A glow in the colour of its rarity behind the ticket a run brought home. */
+#ticket .sealed::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 144px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: url("/assets/fx/find_glow_96.png") 0 0 / 400% 500%;
+  image-rendering: pixelated;
+  animation: glowing 0.6s steps(4, jump-none) infinite;
+}
+
+#ticket .sealed > img {
+  position: relative;
+}
+
+#ticket .sealed[data-rarity="rare"]::before {
+  background-position-y: 25%;
+}
+
+#ticket .sealed[data-rarity="epic"]::before {
+  background-position-y: 50%;
+}
+
+#ticket .sealed[data-rarity="gold"]::before {
+  background-position-y: 100%;
+}
+
+@keyframes glowing {
+  to {
+    background-position-x: 100%;
+  }
+}
+
 /* Nothing of the seal until the ticket has turned. */
 @keyframes sealed {
   0%,
@@ -2056,6 +2099,30 @@ button:active {
   font-size: 13px;
 }
 
+/* A ticket that is here sits in the frame of its rarity: one picture, a frame to each. */
+.place[data-rarity] img,
+.lot[data-rarity] img {
+  box-sizing: border-box;
+  aspect-ratio: 112 / 156;
+  width: auto;
+  padding: 2.6%;
+  background: url("/assets/ui/rarity_frame_112x156.png") 0 0 / 500% 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+}
+
+:is(.place, .lot)[data-rarity="rare"] img {
+  background-position-x: 25%;
+}
+
+:is(.place, .lot)[data-rarity="epic"] img {
+  background-position-x: 50%;
+}
+
+:is(.place, .lot)[data-rarity="gold"] img {
+  background-position-x: 100%;
+}
+
 /* One that is not here yet is shown as it is, dimmed, in a frame of dashes. */
 .place.empty img {
   padding: 6px;
@@ -2626,6 +2693,7 @@ button:active {
   #banner b,
   #ticket img,
   .sealed::after,
+  #ticket .sealed::before,
   #debt.cracked .bar::after {
     animation: none;
   }
