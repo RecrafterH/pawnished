@@ -82,6 +82,12 @@ export const ESCAPE_SECONDS: bigint = 6n;
 
 export const ESCROW_SEED: ReadonlyUint8Array = new Uint8Array([101, 115, 99, 114, 111, 119]);
 
+export const EXCHANGE_FEE_PERCENT: bigint = 5n;
+
+export const EXCHANGE_SEED: ReadonlyUint8Array = new Uint8Array([
+  101, 120, 99, 104, 97, 110, 103, 101,
+]);
+
 export const FAUCET_FLOOR: bigint = 25000000n;
 
 export const FAUCET_HELLER: bigint = 50000000n;
@@ -172,6 +178,8 @@ export const LADEN_STEP_TICKS: number = 2;
 export const LINE_REACH: number = 2;
 
 export const LIQUIDATION_PERCENT: bigint = 85n;
+
+export const LISTING_SEED: ReadonlyUint8Array = new Uint8Array([108, 105, 115, 116, 105, 110, 103]);
 
 export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
 

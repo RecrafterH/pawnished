@@ -246,4 +246,19 @@ pub mod pawnished {
     pub fn repay(ctx: Context<Repay>, amount: u64) -> Result<()> {
         instructions::repay::handle_repay(ctx, amount)
     }
+
+    /// Offers a pawn ticket on the Pawn Exchange for a price in HELLER.
+    pub fn list_ticket(ctx: Context<ListTicket>, price: u64) -> Result<()> {
+        instructions::exchange::handle_list_ticket(ctx, price)
+    }
+
+    /// Takes a ticket off the Pawn Exchange again.
+    pub fn cancel_listing(ctx: Context<CancelListing>) -> Result<()> {
+        instructions::exchange::handle_cancel_listing(ctx)
+    }
+
+    /// Buys a listed ticket at the price the buyer saw. The fee is burned.
+    pub fn buy_ticket(ctx: Context<BuyTicket>, price: u64) -> Result<()> {
+        instructions::exchange::handle_buy_ticket(ctx, price)
+    }
 }

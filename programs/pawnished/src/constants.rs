@@ -870,6 +870,22 @@ pub const STUB_SEED: &[u8] = b"stub";
 #[constant]
 pub const STUB_HOLD_SLOTS: u64 = 216_000;
 
+/// A ticket offered on the Pawn Exchange: `[LISTING_SEED, mint, seller]`.
+#[constant]
+pub const LISTING_SEED: &[u8] = b"listing";
+
+/// The Pawn Exchange's record of its last sales: `[EXCHANGE_SEED]`.
+#[constant]
+pub const EXCHANGE_SEED: &[u8] = b"exchange";
+
+/// The exchange fee: this much of the price a buyer pays is burned, in
+/// percent, and the seller gets the rest.
+#[constant]
+pub const EXCHANGE_FEE_PERCENT: u64 = 5;
+
+/// How many sales the Pawn Exchange remembers.
+pub const SALES_KEPT: usize = 16;
+
 /// In this many runs of a hundred, a chest holds something to wear.
 #[constant]
 pub const FIND_PERCENT: u64 = 35;

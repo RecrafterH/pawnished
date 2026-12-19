@@ -104,4 +104,8 @@ pub enum PawnError {
     NotUsed,
     #[msg("A hero in another run is wearing that")]
     WornElsewhere,
+    #[msg("A listing needs a price")]
+    NoPrice,
+    #[msg("The price of that listing has changed")]
+    PriceChanged,
 }

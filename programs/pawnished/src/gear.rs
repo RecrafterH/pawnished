@@ -48,10 +48,7 @@ pub fn put_on<'info>(
         let place = stub.gear.slot().ok_or(PawnError::NotYours)?;
 
         require_keys_eq!(last.key(), stub.wearer, PawnError::WornElsewhere);
-        let free = stub.wearer == Pubkey::default()
-            || stub.wearer == player
-            || last.data_is_empty()
-            || slot > stub.worn_at_slot + STUB_HOLD_SLOTS;
+        let free = stub.wearer == player || stub.is_free(last, slot);
         require!(free, PawnError::WornElsewhere);
         stub.wearer = player;
         stub.worn_at_slot = slot;

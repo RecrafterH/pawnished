@@ -20,9 +20,9 @@ import {
   TICKET_SEED,
 } from "../generated";
 
-const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" as Address;
+export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" as Address;
 /** What a stub names as its wearer before anyone has worn the ticket. */
-const NOBODY = "11111111111111111111111111111111" as Address;
+export const NOBODY = "11111111111111111111111111111111" as Address;
 
 /** Where a hero wears a thing: on the hand or the belt, or as a pet at their heels. */
 export type Slot = 0 | 1;

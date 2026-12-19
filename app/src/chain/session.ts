@@ -107,6 +107,7 @@ import {
 import { ahead, type Floor } from "../game/floor";
 import { DEBTORS, reached, swingSlots } from "../heroes";
 import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
+import { buy, cancel, list, lots, trade, type Lot, type Trade } from "./exchange";
 import { GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
 import { WARE_LIMITS, WARE_PRICES } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
@@ -282,6 +283,11 @@ export class Session {
   ticket?: { mint: Address; gear: Ticket["gear"] };
   /** The pawn tickets in the wallet. */
   tickets: Ticket[] = [];
+  /** What is offered on the Pawn Exchange, and what it remembers of its sales. */
+  lots: Lot[] = [];
+  trade: Trade = { sales: [], lastPrice: [] };
+  /** Set while a listing or a sale is on its way. */
+  trading = false;
   /**
    * What the player has picked to wear, by slot: a ticket's mint, or null
    * for nothing. Left alone, a slot takes the first ticket that fits it.
@@ -607,7 +613,8 @@ export class Session {
     if (this.stage !== "idle") return;
     this.stage = "entering";
     await this.attempt(async () => {
-      await this.count();
+      // The Exchange is a comfort too: the way in never waits on it.
+      await Promise.all([this.count(), this.browse().catch(() => {})]);
       if (await this.pickUp()) return;
       await this.collectTickets();
       this.stage = "idle";
@@ -632,11 +639,63 @@ export class Session {
    * and the one of them the hero wears into the next run.
    */
   wardrobe(slot: Slot): { fits: Ticket[]; wears?: Ticket } {
-    const fits = this.tickets.filter(({ gear, worn }) => GEAR[gear].slot === slot && !worn);
+    // What is on the Exchange stays out of a run: its buyer could not wear it meanwhile.
+    const fits = this.tickets.filter(
+      (ticket) => GEAR[ticket.gear].slot === slot && !ticket.worn && !this.lotOf(ticket),
+    );
     const picked = this.picked[slot];
     const wears =
       picked === null ? undefined : (fits.find(({ mint }) => mint === picked) ?? fits[0]);
     return { fits, wears };
+  }
+
+  /** The wallet's own lot for a ticket, if it is on the Exchange. */
+  lotOf(ticket: Ticket): Lot | undefined {
+    return this.lots.find((lot) => lot.mint === ticket.mint && this.isMine(lot));
+  }
+
+  /** Whether a lot is the wallet's own. */
+  isMine(lot: Lot): boolean {
+    return lot.seller === this.owner;
+  }
+
+  /** Looks at the Pawn Exchange: what is offered and what was sold last. */
+  async browse(): Promise<void> {
+    [this.lots, this.trade] = await Promise.all([lots(this.solana), trade(this.solana)]);
+  }
+
+  /** Offers a ticket of the wallet's on the Exchange. `price` is what the buyer pays. */
+  listTicket(ticket: Ticket, price: bigint): Promise<void> {
+    return this.deal(({ payer, wallet }) => list(payer, wallet, ticket, price));
+  }
+
+  /** Takes the wallet's own lot down. */
+  takeDown(lot: Lot): Promise<void> {
+    return this.deal(async ({ wallet }) => cancel(wallet, lot));
+  }
+
+  /** Buys what someone offers, at the price shown. */
+  async buyTicket(lot: Lot): Promise<void> {
+    await this.deal(async ({ payer, wallet }) =>
+      buy(payer, wallet, lot, this.heller.mint, await this.heller.accountOf(this.owner)),
+    );
+    const gone = !this.lots.some(({ listing }) => listing === lot.listing);
+    if (this.note && gone) this.note = "Someone else was quicker. That one is gone.";
+  }
+
+  /** One thing done on the Exchange, signed by the wallet, and a fresh look at both afterwards. */
+  private async deal(build: (signers: Signers) => Promise<Instruction>): Promise<void> {
+    if (!this.canChoose() || this.trading) return;
+    this.trading = true;
+    try {
+      await this.pay(async (signers) => [await build(signers)]);
+    } catch (error) {
+      console.error(error);
+      this.note = error instanceof Error ? error.message : String(error);
+    }
+    // Refused or not, the Exchange may look different by now.
+    await Promise.all([this.count(), this.browse()]).catch(console.error);
+    this.trading = false;
   }
 
   /** Puts on the next thing that fits a slot, and after the last of them nothing. */

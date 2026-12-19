@@ -117,6 +117,10 @@ export const PAWNISHED_ERROR__NO_WARE = 0x17a0; // 6048
 export const PAWNISHED_ERROR__NOT_USED = 0x17a1; // 6049
 /** WornElsewhere: A hero in another run is wearing that */
 export const PAWNISHED_ERROR__WORN_ELSEWHERE = 0x17a2; // 6050
+/** NoPrice: A listing needs a price */
+export const PAWNISHED_ERROR__NO_PRICE = 0x17a3; // 6051
+/** PriceChanged: The price of that listing has changed */
+export const PAWNISHED_ERROR__PRICE_CHANGED = 0x17a4; // 6052
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -141,6 +145,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NO_MERCHANT
   | typeof PAWNISHED_ERROR__NO_MORE_POTIONS
   | typeof PAWNISHED_ERROR__NO_MORE_THROWS
+  | typeof PAWNISHED_ERROR__NO_PRICE
   | typeof PAWNISHED_ERROR__NO_STALL
   | typeof PAWNISHED_ERROR__NOT_AT_GATE
   | typeof PAWNISHED_ERROR__NOTHING_OWED
@@ -158,6 +163,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NOT_YOUR_SEAT
   | typeof PAWNISHED_ERROR__NO_WARE
   | typeof PAWNISHED_ERROR__OLD_ACTION
+  | typeof PAWNISHED_ERROR__PRICE_CHANGED
   | typeof PAWNISHED_ERROR__PURSE_CHANGED
   | typeof PAWNISHED_ERROR__ROOM_FULL
   | typeof PAWNISHED_ERROR__STALL_CLOSED
@@ -196,6 +202,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,
     [PAWNISHED_ERROR__NO_MORE_POTIONS]: `No more potions in this run`,
     [PAWNISHED_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
+    [PAWNISHED_ERROR__NO_PRICE]: `A listing needs a price`,
     [PAWNISHED_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNISHED_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
     [PAWNISHED_ERROR__NOTHING_OWED]: `This debtor owes the Usurer nothing more`,
@@ -213,6 +220,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NOT_YOUR_SEAT]: `This seat is not yours to give up`,
     [PAWNISHED_ERROR__NO_WARE]: `You have none of those`,
     [PAWNISHED_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
+    [PAWNISHED_ERROR__PRICE_CHANGED]: `The price of that listing has changed`,
     [PAWNISHED_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
     [PAWNISHED_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
     [PAWNISHED_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,

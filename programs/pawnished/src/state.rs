@@ -146,6 +146,9 @@ pub enum Gear {
 }
 
 impl Gear {
+    /// How many there are, counting none.
+    pub const KINDS: usize = 8;
+
     /// What a chest can hold.
     pub const FOUND: [Gear; 4] = [Gear::Ring, Gear::Purse, Gear::Hound, Gear::Ferret];
 
@@ -202,6 +205,59 @@ pub struct Stub {
     /// put it on at. It is theirs until that account is closed.
     pub wearer: Pubkey,
     pub worn_at_slot: u64,
+}
+
+impl Stub {
+    /// Whether nobody wears the ticket in a run right now. `last` is the
+    /// player account the stub names: it is gone once their run is paid out.
+    pub fn is_free(&self, last: &AccountInfo, slot: u64) -> bool {
+        self.wearer == Pubkey::default()
+            || last.data_is_empty()
+            || slot > self.worn_at_slot + STUB_HOLD_SLOTS
+    }
+}
+
+/// A pawn ticket offered on the Pawn Exchange. It may hand the ticket to
+/// whoever pays the price, and nothing else.
+#[account]
+#[derive(InitSpace)]
+pub struct Listing {
+    /// Whoever paid the rent, which goes back to them.
+    pub payer: Pubkey,
+    pub seller: Pubkey,
+    pub mint: Pubkey,
+    pub gear: Gear,
+    /// In HELLER, fee included: what the buyer pays.
+    pub price: u64,
+    pub bump: u8,
+}
+
+/// One ticket sold on the Pawn Exchange.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
+pub struct Sale {
+    pub gear: Gear,
+    pub price: u64,
+    pub buyer: Pubkey,
+    /// Solana's clock, in seconds.
+    pub at: i64,
+}
+
+/// What the Pawn Exchange remembers: its last sales, the newest written
+/// over the oldest, and what each kind of ticket went for last.
+#[account]
+#[derive(InitSpace)]
+pub struct Exchange {
+    pub sold: u64,
+    pub sales: [Sale; SALES_KEPT],
+    pub last_price: [u64; Gear::KINDS],
+}
+
+impl Exchange {
+    pub fn record(&mut self, sale: Sale) {
+        self.sales[self.sold as usize % SALES_KEPT] = sale;
+        self.last_price[sale.gear as usize] = sale.price;
+        self.sold += 1;
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]

@@ -38,6 +38,8 @@ import {
 import {
   getBankCodec,
   getContractCodec,
+  getExchangeCodec,
+  getListingCodec,
   getMonstersCodec,
   getPlayerStateCodec,
   getRunCodec,
@@ -46,6 +48,10 @@ import {
   type BankArgs,
   type Contract,
   type ContractArgs,
+  type Exchange,
+  type ExchangeArgs,
+  type Listing,
+  type ListingArgs,
   type Monsters,
   type MonstersArgs,
   type PlayerState,
@@ -61,7 +67,9 @@ import {
   getBeginRunInstruction,
   getBorrowInstruction,
   getBrewPotionInstruction,
+  getBuyTicketInstructionAsync,
   getBuyWareInstruction,
+  getCancelListingInstruction,
   getClaimHellerInstructionAsync,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
@@ -69,6 +77,7 @@ import {
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
+  getListTicketInstructionAsync,
   getLootChestInstruction,
   getMintTicketInstructionAsync,
   getMovePlayerInstruction,
@@ -91,7 +100,9 @@ import {
   parseBeginRunInstruction,
   parseBorrowInstruction,
   parseBrewPotionInstruction,
+  parseBuyTicketInstruction,
   parseBuyWareInstruction,
+  parseCancelListingInstruction,
   parseClaimHellerInstruction,
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
@@ -99,6 +110,7 @@ import {
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
+  parseListTicketInstruction,
   parseLootChestInstruction,
   parseMintTicketInstruction,
   parseMovePlayerInstruction,
@@ -121,7 +133,9 @@ import {
   type BeginRunInput,
   type BorrowInput,
   type BrewPotionInput,
+  type BuyTicketAsyncInput,
   type BuyWareInput,
+  type CancelListingInput,
   type ClaimHellerAsyncInput,
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
@@ -129,6 +143,7 @@ import {
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
+  type ListTicketAsyncInput,
   type LootChestInput,
   type MintTicketAsyncInput,
   type MovePlayerInput,
@@ -139,7 +154,9 @@ import {
   type ParsedBeginRunInstruction,
   type ParsedBorrowInstruction,
   type ParsedBrewPotionInstruction,
+  type ParsedBuyTicketInstruction,
   type ParsedBuyWareInstruction,
+  type ParsedCancelListingInstruction,
   type ParsedClaimHellerInstruction,
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
@@ -147,6 +164,7 @@ import {
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
+  type ParsedListTicketInstruction,
   type ParsedLootChestInstruction,
   type ParsedMintTicketInstruction,
   type ParsedMovePlayerInstruction,
@@ -189,7 +207,9 @@ import {
   findDelegationRecordPlayerPda,
   findDelegationRecordRunPda,
   findEscrowPda,
+  findExchangePda,
   findFaucetPda,
+  findListingPda,
   findMonstersPda,
   findPlayerPda,
   findRunPda,
@@ -203,6 +223,8 @@ export const PAWNISHED_PROGRAM_ADDRESS =
 export enum PawnishedAccount {
   Bank,
   Contract,
+  Exchange,
+  Listing,
   Monsters,
   PlayerState,
   Run,
@@ -234,6 +256,28 @@ export function identifyPawnishedAccount(
     )
   ) {
     return PawnishedAccount.Contract;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([30, 200, 220, 149, 3, 61, 104, 50]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Exchange;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([218, 32, 50, 73, 43, 134, 26, 58]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Listing;
   }
   if (
     containsBytes(
@@ -291,7 +335,9 @@ export enum PawnishedInstruction {
   BeginRun,
   Borrow,
   BrewPotion,
+  BuyTicket,
   BuyWare,
+  CancelListing,
   ClaimHeller,
   ClosePlayer,
   CreateRun,
@@ -299,6 +345,7 @@ export enum PawnishedInstruction {
   JoinRun,
   LeaveLobby,
   LeaveRun,
+  ListTicket,
   LootChest,
   MintTicket,
   MovePlayer,
@@ -381,12 +428,34 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([11, 24, 17, 193, 168, 116, 164, 169]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.BuyTicket;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([191, 16, 140, 116, 217, 104, 214, 242]),
       ),
       0,
     )
   ) {
     return PawnishedInstruction.BuyWare;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([41, 183, 50, 232, 230, 233, 157, 70]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.CancelListing;
   }
   if (
     containsBytes(
@@ -464,6 +533,17 @@ export function identifyPawnishedInstruction(
     )
   ) {
     return PawnishedInstruction.LeaveRun;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([11, 213, 240, 45, 246, 35, 44, 162]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.ListTicket;
   }
   if (
     containsBytes(
@@ -664,7 +744,11 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.BeginRun } & ParsedBeginRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.Borrow } & ParsedBorrowInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.BrewPotion } & ParsedBrewPotionInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.BuyTicket } & ParsedBuyTicketInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.BuyWare } & ParsedBuyWareInstruction<TProgram>)
+  | ({
+      instructionType: PawnishedInstruction.CancelListing;
+    } & ParsedCancelListingInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ClaimHeller } & ParsedClaimHellerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ClosePlayer } & ParsedClosePlayerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.CreateRun } & ParsedCreateRunInstruction<TProgram>)
@@ -674,6 +758,7 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.ListTicket } & ParsedListTicketInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LootChest } & ParsedLootChestInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.MintTicket } & ParsedMintTicketInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
@@ -736,11 +821,25 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseBrewPotionInstruction(instruction),
       };
     }
+    case PawnishedInstruction.BuyTicket: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.BuyTicket,
+        ...parseBuyTicketInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.BuyWare: {
       assertIsInstructionWithAccounts(instruction);
       return {
         instructionType: PawnishedInstruction.BuyWare,
         ...parseBuyWareInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.CancelListing: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.CancelListing,
+        ...parseCancelListingInstruction(instruction),
       };
     }
     case PawnishedInstruction.ClaimHeller: {
@@ -790,6 +889,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.LeaveRun,
         ...parseLeaveRunInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.ListTicket: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.ListTicket,
+        ...parseListTicketInstruction(instruction),
       };
     }
     case PawnishedInstruction.LootChest: {
@@ -928,6 +1034,8 @@ export type PawnishedPlugin = {
 export type PawnishedPluginAccounts = {
   bank: ReturnType<typeof getBankCodec> & SelfFetchFunctions<BankArgs, Bank>;
   contract: ReturnType<typeof getContractCodec> & SelfFetchFunctions<ContractArgs, Contract>;
+  exchange: ReturnType<typeof getExchangeCodec> & SelfFetchFunctions<ExchangeArgs, Exchange>;
+  listing: ReturnType<typeof getListingCodec> & SelfFetchFunctions<ListingArgs, Listing>;
   monsters: ReturnType<typeof getMonstersCodec> & SelfFetchFunctions<MonstersArgs, Monsters>;
   playerState: ReturnType<typeof getPlayerStateCodec> &
     SelfFetchFunctions<PlayerStateArgs, PlayerState>;
@@ -956,10 +1064,18 @@ export type PawnishedPluginInstructions = {
     input: BrewPotionInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getBrewPotionInstruction> & SelfPlanAndSendFunctions;
+  buyTicket: (
+    input: MakeOptional<BuyTicketAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getBuyTicketInstructionAsync> & SelfPlanAndSendFunctions;
   buyWare: (
     input: BuyWareInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getBuyWareInstruction> & SelfPlanAndSendFunctions;
+  cancelListing: (
+    input: MakeOptional<CancelListingInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCancelListingInstruction> & SelfPlanAndSendFunctions;
   claimHeller: (
     input: MakeOptional<ClaimHellerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -988,6 +1104,10 @@ export type PawnishedPluginInstructions = {
     input: LeaveRunInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getLeaveRunInstruction> & SelfPlanAndSendFunctions;
+  listTicket: (
+    input: MakeOptional<ListTicketAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getListTicketInstructionAsync> & SelfPlanAndSendFunctions;
   lootChest: (
     input: LootChestInput,
     config?: { programAddress?: Address | HasAddress },
@@ -1059,7 +1179,10 @@ export type PawnishedPluginInstructions = {
 };
 
 export type PawnishedPluginPdas = {
+  listing: typeof findListingPda;
+  stub: typeof findStubPda;
   bank: typeof findBankPda;
+  exchange: typeof findExchangePda;
   faucet: typeof findFaucetPda;
   monsters: typeof findMonstersPda;
   escrow: typeof findEscrowPda;
@@ -1069,7 +1192,6 @@ export type PawnishedPluginPdas = {
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
-  stub: typeof findStubPda;
   bufferRun: typeof findBufferRunPda;
   delegationRecordRun: typeof findDelegationRecordRunPda;
   delegationMetadataRun: typeof findDelegationMetadataRunPda;
@@ -1094,6 +1216,8 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
         accounts: {
           bank: addSelfFetchFunctions(client, getBankCodec()),
           contract: addSelfFetchFunctions(client, getContractCodec()),
+          exchange: addSelfFetchFunctions(client, getExchangeCodec()),
+          listing: addSelfFetchFunctions(client, getListingCodec()),
           monsters: addSelfFetchFunctions(client, getMonstersCodec()),
           playerState: addSelfFetchFunctions(client, getPlayerStateCodec()),
           run: addSelfFetchFunctions(client, getRunCodec()),
@@ -1136,12 +1260,28 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          buyTicket: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getBuyTicketInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           buyWare: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getBuyWareInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
+            ),
+          cancelListing: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCancelListingInstruction(
+                { ...input, payer: input.payer ?? client.payer.address },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
             ),
           claimHeller: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -1195,6 +1335,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
               getLeaveRunInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
+            ),
+          listTicket: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getListTicketInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
             ),
           lootChest: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -1323,8 +1471,18 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             ),
         },
         pdas: {
+          listing: (seeds, pdaConfig) =>
+            findListingPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          stub: (seeds, pdaConfig) =>
+            findStubPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
           bank: (pdaConfig) =>
             findBankPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          exchange: (pdaConfig) =>
+            findExchangePda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           faucet: (pdaConfig) =>
             findFaucetPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           monsters: (seeds, pdaConfig) =>
@@ -1355,10 +1513,6 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           delegationMetadataPlayer: (seeds, pdaConfig) =>
             findDelegationMetadataPlayerPda(seeds, {
-              programAddress: pdaConfig?.programAddress ?? config.programAddress,
-            }),
-          stub: (seeds, pdaConfig) =>
-            findStubPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferRun: (seeds, pdaConfig) =>

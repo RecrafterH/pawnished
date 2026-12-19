@@ -21,5 +21,6 @@ export * from "./phase";
 export * from "./potion";
 export * from "./region";
 export * from "./roomSize";
+export * from "./sale";
 export * from "./spell";
 export * from "./ware";

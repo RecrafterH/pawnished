@@ -1029,6 +1029,75 @@ impl World {
         ]
     }
 
+    /// Offers a wallet's pawn ticket on the Pawn Exchange.
+    pub fn list(&mut self, seller: &Keypair, mint: &Pubkey, price: u64) -> Result<(), String> {
+        self.send(
+            accounts::ListTicket {
+                payer: self.team.pubkey(),
+                seller: seller.pubkey(),
+                mint: *mint,
+                ticket: ticket_address(&seller.pubkey(), mint),
+                stub: stub_address(mint),
+                listing: listing_address(mint, &seller.pubkey()),
+                exchange: exchange_address(),
+                token_program: token_2022::ID,
+                system_program: system_program::ID,
+            },
+            ix::ListTicket { price },
+            seller,
+        )
+    }
+
+    pub fn cancel(&mut self, seller: &Keypair, mint: &Pubkey) -> Result<(), String> {
+        self.send(
+            accounts::CancelListing {
+                seller: seller.pubkey(),
+                payer: self.team.pubkey(),
+                listing: listing_address(mint, &seller.pubkey()),
+                ticket: ticket_address(&seller.pubkey(), mint),
+                token_program: token_2022::ID,
+            },
+            ix::CancelListing {},
+            seller,
+        )
+    }
+
+    /// Buys what a seller has listed, at the price the buyer saw.
+    pub fn buy_ticket(
+        &mut self,
+        buyer: &Keypair,
+        seller: &Pubkey,
+        mint: &Pubkey,
+        price: u64,
+    ) -> Result<(), String> {
+        let buyer_heller = self.stock(&buyer.pubkey());
+        self.send(
+            accounts::BuyTicket {
+                payer: self.team.pubkey(),
+                buyer: buyer.pubkey(),
+                seller: *seller,
+                listed_by: self.team.pubkey(),
+                listing: listing_address(mint, seller),
+                mint: *mint,
+                stub: stub_address(mint),
+                wearer: self.read::<Stub>(Base, &stub_address(mint)).wearer,
+                ticket: ticket_address(seller, mint),
+                bought: ticket_address(&buyer.pubkey(), mint),
+                bank: bank_address(),
+                heller: self.mint,
+                buyer_heller,
+                seller_heller: self.heller_address(seller),
+                exchange: exchange_address(),
+                token_program: token::ID,
+                ticket_program: token_2022::ID,
+                associated_token_program: associated_token::ID,
+                system_program: system_program::ID,
+            },
+            ix::BuyTicket { price },
+            buyer,
+        )
+    }
+
     /// Hands a wallet's pawn ticket to another wallet, as a sale would.
     pub fn hand_over(&mut self, mint: &Pubkey, from: &Pubkey, to: &Pubkey) {
         let mut account = self
@@ -1144,6 +1213,17 @@ impl World {
             .get_account_for(Base, address)
             .map_or(0, |a| a.lamports)
     }
+}
+
+/// A wallet that found this in a run, carried it out and has its pawn
+/// ticket. Returns the ticket's mint, which it shows at the door to wear it.
+pub fn found(w: &mut World, host: &Keypair, gear: Gear) -> Pubkey {
+    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+    w.set_player(run, host, |player| player.find = gear);
+    w.spirit_away(run, host);
+    w.run_out(run);
+    w.bring_home(run, &[host.pubkey()]);
+    w.mint_ticket(&host.pubkey()).unwrap()
 }
 
 pub fn humans<const N: usize>() -> [Keypair; N] {
@@ -1426,6 +1506,14 @@ pub fn ticket_address(wallet: &Pubkey, mint: &Pubkey) -> Pubkey {
 /// The Old Mint's first map for a size of room: the one the tests are played on.
 pub fn first_map(room: RoomSize) -> &'static Map {
     &Map::layouts(Dungeon::OldMint, room)[0]
+}
+
+pub fn listing_address(mint: &Pubkey, seller: &Pubkey) -> Pubkey {
+    address(&[pawnished::LISTING_SEED, mint.as_ref(), seller.as_ref()])
+}
+
+pub fn exchange_address() -> Pubkey {
+    address(&[pawnished::EXCHANGE_SEED])
 }
 
 pub fn stub_address(mint: &Pubkey) -> Pubkey {

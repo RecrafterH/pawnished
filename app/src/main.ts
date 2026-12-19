@@ -8,6 +8,7 @@ import { floorOf } from "./game/floors";
 import { Play } from "./game/play";
 import { Town } from "./game/town";
 import { showHud } from "./hud";
+import { showExchange } from "./exchange";
 import { showBook, showTitle } from "./pages";
 import { pageKey, reconnect } from "./wallet";
 
@@ -60,6 +61,7 @@ try {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
   showBook(session);
+  showExchange(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);
   if (cover) {
     const lift = setInterval(() => {

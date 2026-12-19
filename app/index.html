@@ -86,6 +86,8 @@
     <div id="town">
       <p class="wordmark"><span>Pawn</span>ished</p>
       <button id="book-open" class="quiet">B · Pawn Book</button>
+      <button id="exchange-open" class="quiet">X · Exchange</button>
+      <p id="held" class="panel" hidden></p>
       <div id="foot">
         <div id="debtor" class="panel">
           <div class="row">
@@ -179,7 +181,7 @@
         <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
       </div>
     </div>
-    <div id="book" role="dialog" aria-label="The Pawn Book" hidden>
+    <div id="book" class="leaves" role="dialog" aria-label="The Pawn Book" hidden>
       <section>
         <h2>Pawn tickets</h2>
         <p id="book-held"></p>
@@ -193,6 +195,32 @@
         <p>Pay a debtor's contract off and the Usurer hands theirs back.</p>
       </section>
       <button id="book-shut">Esc · Close the book</button>
+    </div>
+    <div id="exchange" class="leaves" role="dialog" aria-label="The Pawn Exchange" hidden>
+      <section>
+        <h2>The Pawn Exchange</h2>
+        <p id="exchange-purse"></p>
+        <div class="tabs" role="tablist">
+          <button id="exchange-buy" role="tab">Buy</button>
+          <button id="exchange-sell" role="tab">Sell</button>
+        </div>
+        <ul id="exchange-lots"></ul>
+        <p id="exchange-none">You hold no pawn tickets. Carry something out of a run.</p>
+        <p id="exchange-note" role="status"></p>
+      </section>
+      <section>
+        <h2>Sold lately</h2>
+        <ul id="exchange-sales"></ul>
+        <p id="exchange-quiet">Nothing has changed hands yet.</p>
+        <h2>House rules</h2>
+        <ul id="exchange-rules">
+          <li>Every price is in HELLER, and it is all a buyer pays.</li>
+          <li id="exchange-fee"></li>
+          <li>A ticket on offer stays in your wallet until it is sold, and out of your runs.</li>
+          <li>Take it down again whenever you like.</li>
+        </ul>
+      </section>
+      <button id="exchange-shut">Esc · Close the Exchange</button>
     </div>
     <div id="return" hidden><p class="panel">Back to your run…</p></div>
     <div id="title" hidden>

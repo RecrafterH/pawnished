@@ -18,17 +18,6 @@ const DROP: u64 = PURSE * SLIME_DROP_PERCENT / 100;
 /// Where `line_up` puts a chest on the squad map, and the floor below it.
 const BESIDE: (u8, u8) = (1, 2);
 
-/// A wallet that found this in a run, carried it out and has its pawn
-/// ticket. Returns the ticket's mint, which it shows at the door to wear it.
-fn found(w: &mut World, host: &Keypair, gear: Gear) -> Pubkey {
-    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
-    w.set_player(run, host, |player| player.find = gear);
-    w.spirit_away(run, host);
-    w.run_out(run);
-    w.bring_home(run, &[host.pubkey()]);
-    w.mint_ticket(&host.pubkey()).unwrap()
-}
-
 /// One hero alone on the squad map who wears this.
 fn wearing(gear: Gear) -> (World, Keypair, Pubkey) {
     let mut w = World::new();

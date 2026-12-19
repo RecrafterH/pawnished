@@ -590,6 +590,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   const [start, invite] = [element("start"), element("invite")];
   const roster = element("roster");
   let listed = "";
+  const purseOnSquare = element("held");
   const [hearts, time, purse, note, pocket, status] = [
     element("hearts"),
     element("time"),
@@ -973,6 +974,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       note.hidden = word === "";
       write(note, word);
       const held = session.pocket;
+      purseOnSquare.hidden = held === undefined;
+      if (held !== undefined) write(purseOnSquare, `${coins(held)} HELLER`);
       write(
         pocket,
         `${held === undefined ? "" : `${coins(held)} HELLER in your wallet. `}Whoever comes with none is fronted a purse.`,
