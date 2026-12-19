@@ -8,14 +8,23 @@ export const TILE = 32;
 
 /** The art is made for a screen this high and is only ever scaled in whole steps. */
 const NATIVE_HEIGHT = 270;
+/** A run is watched from closer on a large screen: there the hero is what matters, not the room. */
+export const RUN_HEIGHT = 225;
 
 /** Zooms a scene's camera in whole steps only, or the pixels turn to mush. */
-export function fitCamera(scene: Phaser.Scene): void {
-  scene.cameras.main.setZoom(Math.max(2, Math.round(scene.scale.height / NATIVE_HEIGHT)));
+export function fitCamera(scene: Phaser.Scene, native = NATIVE_HEIGHT): void {
+  scene.cameras.main.setZoom(Math.max(2, Math.round(scene.scale.height / native)));
 }
+
+/** A dungeon is this much darker than its file says, so that the light of a torch shows on its floor. */
+const DIM = 0.72;
 
 /** Depths: the floor, then everything standing on it by how far down it stands, then the light. */
 const FLOOR_DEPTH = -1;
+/** How a map file marks a tile as mirrored: the top bits of its number. */
+const FLIPPED_X = 0x80000000;
+const FLIPPED_Y = 0x40000000;
+const TURNED = 0xe0000000;
 const LIGHT_DEPTH = 1_000_000;
 
 /** The drawn map of the town above the dungeon. */
@@ -137,7 +146,8 @@ export class Dungeon {
     const moved = lights.lights.map((light) =>
       Math.hypot(light.x - from.x, light.y - from.y) < 0.1 ? { ...light, ...to } : light,
     );
-    const lit = { ...lights, lights: moved };
+    const dim = name === TOWN.name ? 1 : DIM;
+    const lit = { ...lights, ambient: lights.ambient * dim, lights: moved };
     return new Dungeon(scene, drawn, tilesets, markers, lit, sets[0], gates[stands]);
   }
 
@@ -209,9 +219,13 @@ export class Dungeon {
       // The collision layer is for the program, not for the eye.
       if (type !== "tilelayer" || name === "collision" || !data?.some(Boolean)) continue;
       const layer = map.createBlankLayer(name, sheets)!.setDepth(FLOOR_DEPTH);
-      data.forEach((gid, at) => {
-        if (gid === 0) return;
+      data.forEach((cell, at) => {
+        if (cell === 0) return;
+        // The top bits say which way the tile is turned.
+        const gid = cell & ~TURNED;
         const tile = layer.putTileAt(gid, at % drawn.width, Math.floor(at / drawn.width))!;
+        tile.flipX = (cell & FLIPPED_X) !== 0;
+        tile.flipY = (cell & FLIPPED_Y) !== 0;
         const frames = animated.get(gid);
         if (frames) this.flickers.push({ tile, frames, length: frames[frames.length - 1].until });
       });
@@ -270,6 +284,14 @@ export class Dungeon {
   isWall(x: number, y: number): boolean {
     const inside = x >= 0 && y >= 0 && x < this.width / TILE && y < this.height / TILE;
     return !inside || this.walls[y * (this.width / TILE) + x];
+  }
+
+  /** Light breaks out of the gate, over whoever steps through it. */
+  flare(key: string): void {
+    if (!this.gate) return;
+    const light = this.gate.scene.add.sprite(this.gate.x, this.gate.y, key).setOrigin(0);
+    light.setBlendMode(Phaser.BlendModes.ADD).setDepth(LIGHT_DEPTH).play(key);
+    light.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => light.destroy());
   }
 
   /** Shows the gate at one frame of its sheet: 0 is shut, `GATE_LIT` open. */

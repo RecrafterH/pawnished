@@ -23,6 +23,7 @@ export enum Region {
   Asia,
   Europe,
   America,
+  Private,
 }
 
 export type RegionArgs = Region;

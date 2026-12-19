@@ -110,6 +110,18 @@ const home = new Map<Address, Ended>();
 
 const nameOf = (region: Region) => Region[region].toLowerCase();
 
+/** Asks until there is an answer, so a bad minute on the network at the start is waited out. */
+async function firstAnswer<T>(from: string, ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await ask();
+    } catch (error) {
+      console.warn(`${from} does not answer:`, error);
+      await sleep(RETRY_MS.first);
+    }
+  }
+}
+
 /** One line for the log. */
 function say(charge: Charge, text: string): void {
   console.log(`${nameOf(charge.run.region)} ${charge.address} ${text}`);
@@ -191,17 +203,11 @@ class Watch {
 
   /** Opens the watch on a rollup, however long it takes to reach it. */
   static async open(region: Region): Promise<Watch> {
-    for (;;) {
-      try {
-        const watch = new Watch(region, await Rollup.open(ROLLUPS[region], key));
-        setInterval(() => watch.beat(), BEAT_MS);
-        void watch.keepLooking();
-        return watch;
-      } catch (error) {
-        console.warn(`${nameOf(region)} does not answer:`, error);
-        await sleep(RETRY_MS.first);
-      }
-    }
+    const rollup = await firstAnswer(nameOf(region), () => Rollup.open(ROLLUPS[region], key));
+    const watch = new Watch(region, rollup);
+    setInterval(() => watch.beat(), BEAT_MS);
+    void watch.keepLooking();
+    return watch;
   }
 
   /** Sends one player of an ended run home from this rollup. */
@@ -427,9 +433,9 @@ async function bringHome(
   say(charge, `wrote out a pawn ticket for ${wallet}`);
 }
 
-const heller = await Heller.find();
+const heller = await firstAnswer("Solana", () => Heller.find());
 const watches = new Map<Region, Watch>();
-for (const region of [Region.Asia, Region.Europe, Region.America]) {
+for (const region of [Region.Asia, Region.Europe, Region.America, Region.Private]) {
   void Watch.open(region).then((watch) => watches.set(region, watch));
 }
 console.log(`cranking as ${key.address}, paying through ${PAYER_URL}`);

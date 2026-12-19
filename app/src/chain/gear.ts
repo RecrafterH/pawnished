@@ -10,11 +10,17 @@ import {
   type SolanaRpcApi,
 } from "@solana/kit";
 import {
+  BOLT_FAR,
+  CROSSBOW_A_RUN,
+  fetchAllMaybeCharges,
   fetchAllMaybeStub,
+  findChargesPda,
   findStubPda,
   Gear,
   GLOW_TILES,
   PAWNISHED_PROGRAM_ADDRESS,
+  PIKE_A_RUN,
+  PIKE_FAR,
   RING_PERCENT,
   STUB_HOLD_SLOTS,
   TICKET_SEED,
@@ -24,8 +30,8 @@ export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" as Addre
 /** What a stub names as its wearer before anyone has worn the ticket. */
 export const NOBODY = "11111111111111111111111111111111" as Address;
 
-/** Where a hero wears a thing: on the hand or the belt, or as a pet at their heels. */
-export type Slot = 0 | 1;
+/** Where a hero wears a thing: on the hand or the belt, as a pet at their heels, or as an arm beside their own weapon. */
+export type Slot = 0 | 1 | 2;
 
 /** Where the things that are not trophies come from. */
 const CHEST = "From a chest, in any dungeon.";
@@ -81,6 +87,26 @@ export const GEAR: Record<
     from: CHEST,
     slot: 1,
   },
+  [Gear.Crossbow]: {
+    name: "Crossbow",
+    file: "ticket_crossbow",
+    does: `A bolt on F flies ${BOLT_FAR} tiles and hits the first thing in its way hard. ${CROSSBOW_A_RUN} bolts a run, until it is spent.`,
+    from: CHEST,
+    slot: 2,
+  },
+  [Gear.Pike]: {
+    name: "Pike",
+    file: "ticket_spear",
+    does: `A thrust on F reaches ${PIKE_FAR} tiles and throws a monster back. ${PIKE_A_RUN} thrusts a run, until it is spent.`,
+    from: CHEST,
+    slot: 2,
+  },
+};
+
+/** How far an arm reaches, in tiles. */
+export const ARM_FAR: Partial<Record<Gear, number>> = {
+  [Gear.Crossbow]: BOLT_FAR,
+  [Gear.Pike]: PIKE_FAR,
 };
 
 /**
@@ -95,6 +121,8 @@ export type Ticket = {
   wearer: Address;
   /** Whether a hero in another run still wears it, so nobody else can yet. */
   worn: boolean;
+  /** For an arm: the record of what is left in it, and how much that is. */
+  charges?: { record: Address; left: number };
 };
 
 /** Where the pawn ticket for a find is minted. Its address alone says what it is. */
@@ -149,7 +177,20 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
     ),
     rpc.getSlot({ commitment: "confirmed" }).send(),
   ]);
+  const arms = await Promise.all(
+    kept.map(({ mint, stub }) =>
+      ARM_FAR[stub.data.gear] ? findChargesPda({ mint }).then(([record]) => record) : undefined,
+    ),
+  );
+  const records = arms.filter((record) => record !== undefined);
+  const left = new Map(
+    (await fetchAllMaybeCharges(rpc, records, { commitment: "confirmed" })).map((charges) => [
+      charges.address,
+      charges.exists ? charges.data.left : 0,
+    ]),
+  );
   return kept.map(({ held, mint, stub }, i) => ({
+    charges: arms[i] && { record: arms[i], left: left.get(arms[i]) ?? 0 },
     gear: stub.data.gear as Ticket["gear"],
     mint,
     held,
@@ -165,13 +206,15 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
 /**
  * Adds what the program asks for with each ticket a wallet shows at the door
  * to the instruction that opens it: the wallet's token account, the ticket's
- * stub and the player account of its last wearer.
+ * stub and the player account of its last wearer, and for an arm the record
+ * of its charges.
  */
 export function showing<T extends Instruction>(instruction: T, worn: Ticket[]): T {
-  const shown = worn.flatMap(({ held, stub, wearer }) => [
+  const shown = worn.flatMap(({ held, stub, wearer, charges }) => [
     { address: held, role: AccountRole.READONLY },
     { address: stub, role: AccountRole.WRITABLE },
     { address: wearer, role: AccountRole.READONLY },
+    ...(charges ? [{ address: charges.record, role: AccountRole.WRITABLE }] : []),
   ]);
   return { ...instruction, accounts: [...(instruction.accounts ?? []), ...shown] };
 }

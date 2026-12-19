@@ -15,21 +15,31 @@ pub fn ticket_mint(gear: Gear, run: &Pubkey, finder: &Pubkey) -> (Pubkey, u8) {
     Pubkey::find_program_address(&seeds, &crate::ID)
 }
 
-/// Puts on what a hero wears into a run. Three accounts follow for each
-/// ticket the wallet shows: its own token account with the one token of the
-/// ticket's mint, the ticket's stub, and the player account the stub names
-/// as its last wearer. Whoever bought a ticket wears it like the one who
-/// found it, but nobody wears it while that last wearer is still in a run.
+/// Where the record of an arm's charges is kept.
+pub fn charges_of(mint: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[CHARGES_SEED, mint.as_ref()], &crate::ID).0
+}
+
+/// Puts on what a hero wears into a run, and returns it with the charges
+/// their arm has for this run. Three accounts follow for each ticket the
+/// wallet shows: its own token account with the one token of the ticket's
+/// mint, the ticket's stub, and the player account the stub names as its
+/// last wearer. An arm has a fourth, the record of its charges, and what
+/// the hero takes into the run comes off that for good. Whoever bought a
+/// ticket wears it like the one who found it, but nobody wears it while
+/// that last wearer is still in a run.
 pub fn put_on<'info>(
     wallet: &Pubkey,
     player: Pubkey,
     shown: &'info [AccountInfo<'info>],
-) -> Result<[Gear; 2]> {
-    let (tickets, rest) = shown.as_chunks::<3>();
-    require!(rest.is_empty(), PawnError::NotYours);
+) -> Result<([Gear; 3], u8)> {
     let slot = Clock::get()?.slot;
-    let mut worn = [Gear::None; 2];
-    for [held, stub, last] in tickets {
+    let mut worn = [Gear::None; 3];
+    let mut arm_left = 0;
+    let mut shown = shown.iter();
+    while let Some(held) = shown.next() {
+        let stub = shown.next().ok_or(PawnError::NotYours)?;
+        let last = shown.next().ok_or(PawnError::NotYours)?;
         require!(*held.owner == token_2022::ID, PawnError::NotYours);
         let mint = {
             let data = held.try_borrow_data()?;
@@ -54,6 +64,18 @@ pub fn put_on<'info>(
         stub.worn_at_slot = slot;
         stub.exit(&crate::ID)?;
         worn[place] = stub.gear;
+
+        let (_, a_run) = stub.gear.charges();
+        if a_run > 0 {
+            let record = shown.next().ok_or(PawnError::NotYours)?;
+            require_keys_eq!(record.key(), charges_of(&mint), PawnError::NotYours);
+            let mut charges =
+                Account::<Charges>::try_from(record).map_err(|_| PawnError::NotYours)?;
+            require!(charges.left > 0, PawnError::NoArm);
+            arm_left = a_run.min(charges.left.min(u8::MAX as u16) as u8);
+            charges.left -= arm_left as u16;
+            charges.exit(&crate::ID)?;
+        }
     }
-    Ok(worn)
+    Ok((worn, arm_left))
 }

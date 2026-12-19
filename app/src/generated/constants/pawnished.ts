@@ -12,7 +12,7 @@ export const ABILITY_SECONDS: bigint = 4n;
 
 export const ALCHEMIST_BREW_FRAGMENTS: number = 2;
 
-export const ALCHEMIST_MAX_POTIONS: number = 3;
+export const ALCHEMIST_MORE_POTIONS: number = 1;
 
 export const ALPHA_HIT: number = 15;
 
@@ -33,6 +33,10 @@ export const ARMOURED_SIGHT: number = 6;
 export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
+
+export const BOLT_FAR: number = 5;
+
+export const BOLT_HIT: number = 5;
 
 export const BOT_HEALTH: number = 7;
 
@@ -60,6 +64,8 @@ export const CALL_IN_PERCENT: bigint = 30n;
 
 export const CALM_TICKS: number = 12;
 
+export const CHARGES_SEED: ReadonlyUint8Array = new Uint8Array([99, 104, 97, 114, 103, 101, 115]);
+
 export const CHEST_FRAGMENTS: number = 2;
 
 export const CHEST_SLOTS: bigint = 150n;
@@ -73,6 +79,10 @@ export const COLLECTION_TICKS: number = 60;
 export const CONTRACT_SEED: ReadonlyUint8Array = new Uint8Array([100, 101, 98, 116, 111, 114]);
 
 export const CRACK_REACH: number = 3;
+
+export const CROSSBOW_A_RUN: number = 5;
+
+export const CROSSBOW_CHARGES: number = 15;
 
 export const CUT_PERCENT: bigint = 10n;
 
@@ -114,7 +124,7 @@ export const FAUCET_HELLER: bigint = 50000000n;
 
 export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99, 101, 116]);
 
-export const FIND_PERCENT: bigint = 35n;
+export const FIND_PERCENT: bigint = 65n;
 
 export const FLASK_FAR: number = 5;
 
@@ -209,6 +219,8 @@ export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
+export const LONG_RUN_HEALS: number = 3;
+
 export const MALLET_PUSH: number = 2;
 
 export const MASTER_DUST_PERCENT: bigint = 25n;
@@ -248,6 +260,14 @@ export const MOON_TICKS: number = 120;
 export const PANIC_REACH: number = 2;
 
 export const PANIC_TICKS: number = 4;
+
+export const PIKE_A_RUN: number = 6;
+
+export const PIKE_CHARGES: number = 18;
+
+export const PIKE_FAR: number = 2;
+
+export const PIKE_PUSH: number = 2;
 
 export const PINCHBAT_HEALTH: number = 2;
 

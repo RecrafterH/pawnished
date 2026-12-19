@@ -255,6 +255,25 @@ fn what_a_hero_earned_comes_home_with_them() {
 }
 
 #[test]
+fn nobody_is_settled_or_paid_a_second_time() {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+    w.spirit_away(run, &host);
+    w.run_out(run);
+    let team = w.team.pubkey();
+    w.settle(run).unwrap();
+    assert!(w.settle(run).is_err());
+    w.settle_player(run, &host.pubkey()).unwrap();
+    assert!(w.settle_player(run, &host.pubkey()).is_err());
+
+    w.close(run, &host.pubkey(), team).unwrap();
+    let paid = w.pocket(&host.pubkey());
+    assert!(w.close(run, &host.pubkey(), team).is_err());
+    assert_eq!(w.pocket(&host.pubkey()), paid);
+}
+
+#[test]
 fn a_hero_only_goes_home_with_their_own_run() {
     let mut w = World::new();
     let [first, second] = humans();

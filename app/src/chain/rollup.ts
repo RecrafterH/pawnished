@@ -1,9 +1,12 @@
 import {
   appendTransactionMessageInstructions,
+  createSignableMessage,
   createSolanaRpc,
   createSolanaRpcSubscriptions,
   createTransactionMessage,
+  getBase58Decoder,
   getBase64EncodedWireTransaction,
+  isMessagePartialSigner,
   parseBase64RpcAccount,
   pipe,
   setTransactionMessageFeePayerSigner,
@@ -17,6 +20,7 @@ import {
 } from "@solana/kit";
 import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
 import { SLOTS_PER_SECOND } from "../generated";
+import { SIGNED_IN_ONLY } from "./endpoints";
 import { refusal } from "./errors";
 
 /** A rollup blockhash is good for a minute; ours is never older than this. */
@@ -33,6 +37,30 @@ const COMPUTE_UNITS = 400_000;
 type Blockhash = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Signs a key in to the private rollup and returns its address with the
+ * token that says so: the rollup hands out a challenge, the key signs it,
+ * and the token it gets back goes on every request.
+ */
+async function signedIn(url: string, signer: TransactionSigner): Promise<string> {
+  if (!isMessagePartialSigner(signer)) throw new Error("This key cannot sign in to the rollup.");
+  const asked = await fetch(`${url}/auth/challenge?pubkey=${signer.address}`);
+  const { challenge } = (await asked.json()) as { challenge?: string };
+  if (!challenge) throw new Error(`The rollup does not answer (${asked.status}).`);
+  const [signed] = await signer.signMessages([
+    createSignableMessage(new TextEncoder().encode(challenge)),
+  ]);
+  const signature = getBase58Decoder().decode(signed[signer.address]);
+  const reply = await fetch(`${url}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pubkey: signer.address, challenge, signature }),
+  });
+  const { token } = (await reply.json()) as { token?: string };
+  if (!token) throw new Error(`The rollup does not answer (${reply.status}).`);
+  return `${url}?token=${token}`;
+}
 
 /**
  * One connection to the rollup a run is played on. Sending is a single
@@ -57,7 +85,7 @@ export class Rollup {
   }
 
   static async open(url: string, signer: TransactionSigner): Promise<Rollup> {
-    const rollup = new Rollup(url, signer);
+    const rollup = new Rollup(url === SIGNED_IN_ONLY ? await signedIn(url, signer) : url, signer);
     await Promise.all([rollup.renew(), rollup.setClock()]);
     rollup.timers.push(
       setInterval(() => rollup.renew().catch(() => {}), BLOCKHASH_MS),

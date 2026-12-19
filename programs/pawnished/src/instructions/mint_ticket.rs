@@ -66,6 +66,15 @@ pub struct MintTicket<'info> {
         bump
     )]
     pub stub: Box<Account<'info, Stub>>,
+    /// What is left in it. Only an arm has anything to count.
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + Charges::INIT_SPACE,
+        seeds = [CHARGES_SEED, mint.key().as_ref()],
+        bump
+    )]
+    pub charges: Box<Account<'info, Charges>>,
     pub token_program: Program<'info, Token2022>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
@@ -77,6 +86,7 @@ pub fn handle_mint_ticket(ctx: Context<MintTicket>) -> Result<()> {
     let gear = std::mem::take(&mut contract.ticket_gear);
     ctx.accounts.stub.mint = ctx.accounts.mint.key();
     ctx.accounts.stub.gear = gear;
+    ctx.accounts.charges.left = gear.charges().0;
     let found = [
         ("map", TICKET_MAP.to_string()),
         ("run", run.to_string()),

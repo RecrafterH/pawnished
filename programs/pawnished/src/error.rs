@@ -76,7 +76,7 @@ pub enum PawnError {
     AlreadyAsked,
     #[msg("Not enough fragments of that colour to brew the potion")]
     NoFragments,
-    #[msg("No more potions in this run")]
+    #[msg("No more potions of this kind in this run")]
     NoMorePotions,
     #[msg("There is nothing to heal")]
     Unhurt,
@@ -102,6 +102,8 @@ pub enum PawnError {
     NoWare,
     #[msg("That is not something to throw or drink")]
     NotUsed,
+    #[msg("No arm in hand, or nothing left in it")]
+    NoArm,
     #[msg("A hero in another run is wearing that")]
     WornElsewhere,
     #[msg("A listing needs a price")]

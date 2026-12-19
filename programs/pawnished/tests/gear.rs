@@ -117,10 +117,16 @@ fn a_found_ring_gets_a_ticket_of_its_own_and_a_stub() {
 #[test]
 fn a_hero_wears_what_their_wallet_holds_a_ticket_for() {
     let (w, host, run) = wearing(Gear::Ring);
-    assert_eq!(w.player(run, &host).worn, [Gear::Ring, Gear::None]);
+    assert_eq!(
+        w.player(run, &host).worn,
+        [Gear::Ring, Gear::None, Gear::None]
+    );
 
     let (w, host, run) = wearing(Gear::Hound);
-    assert_eq!(w.player(run, &host).worn, [Gear::None, Gear::Hound]);
+    assert_eq!(
+        w.player(run, &host).worn,
+        [Gear::None, Gear::Hound, Gear::None]
+    );
 }
 
 #[test]
@@ -254,7 +260,10 @@ fn its_hero_wears_it_run_after_run() {
     for _ in 0..2 {
         w.shown = vec![mint];
         let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
-        assert_eq!(w.player(run, &host).worn, [Gear::Purse, Gear::None]);
+        assert_eq!(
+            w.player(run, &host).worn,
+            [Gear::Purse, Gear::None, Gear::None]
+        );
         w.spirit_away(run, &host);
         w.run_out(run);
         w.bring_home(run, &[host.pubkey()]);

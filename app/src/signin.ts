@@ -20,6 +20,8 @@ export const canSignIn = !!APP_ID;
 
 /** Set while the player is signed in, so the next visit knows to look for them. */
 const SIGNED_IN = "pawnished.signedIn";
+/** Whether someone signed in on this browser and has not signed out since. */
+export const wasSignedIn = () => localStorage.getItem(SIGNED_IN) !== null;
 
 export type SignedIn = { email: string; wallet: TransactionModifyingSigner };
 

@@ -36,7 +36,7 @@ pub fn handle_brew_potion<'info>(
         PawnError::NoFragments
     );
     require!(
-        player.potions < player.hero.max_potions(),
+        player.potions[potion as usize] < player.hero.max_potions(potion, run.room),
         PawnError::NoMorePotions
     );
     match potion {
@@ -49,6 +49,6 @@ pub fn handle_brew_potion<'info>(
         Potion::Strength => player.strong_until_slot = slot + STRENGTH_SLOTS,
     }
     player.fragments[potion as usize] -= takes;
-    player.potions += 1;
+    player.potions[potion as usize] += 1;
     Ok(())
 }

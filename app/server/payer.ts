@@ -92,7 +92,16 @@ const rpc = createSolanaRpc(SOLANA);
 
 /** The sponsor's balance as last read. */
 let balance = 0n;
-await readBalance();
+// A bad minute on the network at the start is waited out.
+for (;;) {
+  try {
+    await readBalance();
+    break;
+  } catch (error) {
+    console.warn("Solana does not answer:", error);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+}
 setInterval(() => readBalance().catch(() => {}), BALANCE_MS);
 
 /** A request we turn down, with the HTTP status that says why. */

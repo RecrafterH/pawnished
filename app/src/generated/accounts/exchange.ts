@@ -70,7 +70,7 @@ export function getExchangeEncoder(): FixedSizeEncoder<ExchangeArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["sold", getU64Encoder()],
       ["sales", getArrayEncoder(getSaleEncoder(), { size: 16 })],
-      ["lastPrice", getArrayEncoder(getU64Encoder(), { size: 8 })],
+      ["lastPrice", getArrayEncoder(getU64Encoder(), { size: 24 })],
     ]),
     (value) => ({ ...value, discriminator: EXCHANGE_DISCRIMINATOR }),
   );
@@ -82,7 +82,7 @@ export function getExchangeDecoder(): FixedSizeDecoder<Exchange> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["sold", getU64Decoder()],
     ["sales", getArrayDecoder(getSaleDecoder(), { size: 16 })],
-    ["lastPrice", getArrayDecoder(getU64Decoder(), { size: 8 })],
+    ["lastPrice", getArrayDecoder(getU64Decoder(), { size: 24 })],
   ]);
 }
 
@@ -150,5 +150,5 @@ export async function fetchAllMaybeExchange(
 }
 
 export function getExchangeSize(): number {
-  return 864;
+  return 992;
 }

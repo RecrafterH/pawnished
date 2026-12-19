@@ -3,8 +3,9 @@ mod common;
 use {
     common::*,
     pawnished::{
-        ALCHEMIST_BREW_FRAGMENTS, ALCHEMIST_MAX_POTIONS, BREW_FRAGMENTS, HASTE_SLOTS,
-        HASTE_STEP_SLOTS, MAX_POTIONS, POTION_HEAL, SLIME_HEALTH, STEP_SLOTS, STRENGTH_SLOTS,
+        ALCHEMIST_BREW_FRAGMENTS, ALCHEMIST_MORE_POTIONS, BREW_FRAGMENTS, HASTE_SLOTS,
+        HASTE_STEP_SLOTS, LONG_RUN_HEALS, MAX_POTIONS, POTION_HEAL, SLIME_HEALTH, STEP_SLOTS,
+        STRENGTH_SLOTS,
     },
     Potion::{Haste, Healing, Strength},
 };
@@ -28,7 +29,7 @@ fn three_fragments_of_a_colour_brew_its_potion() {
         player.fragments,
         [1, BREW_FRAGMENTS + 1, BREW_FRAGMENTS + 1]
     );
-    assert_eq!(player.potions, 1);
+    assert_eq!(player.potions, [1, 0, 0]);
     assert_eq!(w.monsters(run).damage[0], 35 - POTION_HEAL);
     // It is not money: nothing else about the hero changed.
     assert_eq!((player.heller, player.dust), (0, 0));
@@ -127,33 +128,58 @@ fn strength_does_nothing_to_another_hero() {
     assert_eq!(w.monsters(run).damage[1], plain);
 }
 
-#[test]
-fn a_run_has_room_for_two_potions_of_whatever_kind() {
-    let (mut w, host, run) = carrying(BREW_FRAGMENTS, 45);
-    w.brew(run, &host, Healing).unwrap();
-    w.brew(run, &host, Haste).unwrap();
-    fails_with(w.brew(run, &host, Strength), "NoMorePotions");
-    let player = w.player(run, &host);
-    assert_eq!(
-        (player.fragments, player.potions),
-        ([0, 0, BREW_FRAGMENTS], MAX_POTIONS)
-    );
+/// The same in a run of three minutes.
+fn carrying_briefly(fragments: u8, wounds: u16) -> (World, Keypair, Pubkey) {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let run = w.play(RoomSize::Solo, &[host.insecure_clone()]);
+    w.set_player(run, &host, |player| player.fragments = [fragments; 3]);
+    w.set_monsters(run, |monsters| monsters.damage[0] = wounds);
+    (w, host, run)
 }
 
 #[test]
-fn the_alchemist_brews_with_less_and_once_more() {
-    let (mut w, host, run) = carrying(ALCHEMIST_BREW_FRAGMENTS, 49);
-    w.set_player(run, &host, |player| player.hero = Hero::Oswin);
+fn a_short_run_has_room_for_two_potions_of_each_kind() {
+    let (mut w, host, run) = carrying_briefly(3 * BREW_FRAGMENTS, 45);
     for potion in Potion::ALL {
         w.brew(run, &host, potion).unwrap();
+        w.brew(run, &host, potion).unwrap();
+        fails_with(w.brew(run, &host, potion), "NoMorePotions");
     }
     let player = w.player(run, &host);
     assert_eq!(
         (player.fragments, player.potions),
-        ([0; 3], ALCHEMIST_MAX_POTIONS)
+        ([BREW_FRAGMENTS; 3], [MAX_POTIONS; 3])
     );
-    w.set_player(run, &host, |player| player.fragments = [9; 3]);
+}
+
+#[test]
+fn a_long_run_has_room_for_a_third_healing_and_no_more_of_the_rest() {
+    let (mut w, host, run) = carrying(4 * BREW_FRAGMENTS, 45);
+    for _ in 0..LONG_RUN_HEALS {
+        w.brew(run, &host, Healing).unwrap();
+    }
+    fails_with(w.brew(run, &host, Healing), "NoMorePotions");
+    for _ in 0..MAX_POTIONS {
+        w.brew(run, &host, Haste).unwrap();
+    }
     fails_with(w.brew(run, &host, Haste), "NoMorePotions");
+}
+
+#[test]
+fn the_alchemist_brews_with_less_and_once_more_of_each() {
+    let (mut w, host, run) = carrying_briefly(4 * ALCHEMIST_BREW_FRAGMENTS, 45);
+    w.set_player(run, &host, |player| player.hero = Hero::Oswin);
+    for potion in Potion::ALL {
+        for _ in 0..MAX_POTIONS + ALCHEMIST_MORE_POTIONS {
+            w.brew(run, &host, potion).unwrap();
+        }
+        fails_with(w.brew(run, &host, potion), "NoMorePotions");
+    }
+    assert_eq!(
+        w.player(run, &host).fragments,
+        [ALCHEMIST_BREW_FRAGMENTS; 3]
+    );
 }
 
 #[test]

@@ -63,7 +63,7 @@ function plain(receipt: Receipt): Story {
   }
   if (ending === "out") {
     const won = home > purse;
-    const headline = { headline: "Extracted", colour: "var(--verdigris)" };
+    const headline = { headline: "Escaped", colour: "var(--verdigris)" };
     if (borrowed === 0n) {
       return {
         ...headline,
@@ -100,9 +100,10 @@ function plain(receipt: Receipt): Story {
   }
   if (ending === "shut") {
     return {
-      ...headline,
+      headline: "The gate shut",
+      colour: "var(--ember)",
       title: "The Loiterer",
-      lines: ["The gate shut and you were still inside. I count that as fallen.", kept],
+      lines: ["The gate shut and you were still inside. That costs the same as falling.", kept],
     };
   }
   return {

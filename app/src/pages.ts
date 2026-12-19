@@ -7,6 +7,8 @@ import type { Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
 import { element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
+import { askToSignIn } from "./account";
+import { canSignIn, wasSignedIn } from "./signin";
 
 /** Lays the title over the page until the player goes in, and returns it. */
 export function showTitle(): HTMLElement {
@@ -15,7 +17,17 @@ export function showTitle(): HTMLElement {
     title.hidden = true;
   };
   title.hidden = false;
-  element("play").addEventListener("click", enter);
+  // Whoever signed in before is brought back without asking.
+  const back = wasSignedIn();
+  const play = element("play");
+  if (back) play.textContent = "Play";
+  play.addEventListener("click", enter);
+  const signIn = element("title-signin");
+  signIn.hidden = !canSignIn || back;
+  signIn.addEventListener("click", () => {
+    enter();
+    askToSignIn();
+  });
   takeKeys(title, (key) => {
     if (key === "Enter" || key === " ") enter();
   });
@@ -106,13 +118,23 @@ function rank(session: Session, list: HTMLElement, score: (record: WalletRecord)
 function fillStandings(session: Session): void {
   const record = session.record();
   const profit = record ? profitOf(record) : 0n;
-  const times = (count: number) =>
-    count === 0 ? "never" : count === 1 ? "once" : `${count} times`;
-  element("book-record").textContent = record
-    ? `${record.runs} ${record.runs === 1 ? "run" : "runs"}, ${record.escapes} walked out of. ` +
-      `The Usurer collected ${times(record.collected)}. ` +
-      `${coins(profit < 0n ? -profit : profit)} HELLER ${profit < 0n ? "down" : "up"}.`
-    : "No run behind you yet.";
+  // The wallet's own record, a figure to a tile.
+  const tile = (about: string, figure: string | number) => {
+    const made = document.createElement("p");
+    const [big, small] = [document.createElement("b"), document.createElement("span")];
+    [big.textContent, small.textContent] = [String(figure), about];
+    made.append(big, small);
+    return made;
+  };
+  const tiles = record
+    ? [
+        tile("Runs", record.runs),
+        tile("Walked out", record.escapes),
+        tile("Collected", record.collected),
+        tile("HELLER", `${profit < 0n ? "▼" : "▲"} ${coins(profit < 0n ? -profit : profit)}`),
+      ]
+    : ["No run behind you yet."];
+  element("book-record").replaceChildren(...tiles);
   rank(session, element("book-profit"), profitOf);
   rank(session, element("book-loans"), (record) => record.biggestLoan);
 }

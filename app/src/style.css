@@ -32,6 +32,20 @@ svg {
   inset: 0;
 }
 
+/* The edge of the screen falls away into the dark. */
+#game::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, #05090bb0 100%);
+  pointer-events: none;
+}
+
+/* Everything the page lays over the game grows with the window. */
+body > div:not(#game, #touch) {
+  zoom: var(--ui, 1);
+}
+
 #hud {
   position: fixed;
   inset: 16px 16px auto;
@@ -43,8 +57,8 @@ svg {
 
 #town[hidden],
 #note[hidden],
-#wallet[hidden],
-#rooms[hidden],
+#descend[hidden],
+#held[hidden],
 #door[hidden],
 #hud[hidden],
 #status[hidden],
@@ -57,11 +71,128 @@ svg {
   display: none;
 }
 
-/* What is going on once the run has ended, under the middle of the screen. */
+/* A turn of the run, shouted across the screen for a moment. */
+#banner {
+  position: fixed;
+  top: 30%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 18px 0 20px;
+  background: linear-gradient(90deg, transparent, #0b1418e6 25%, #0b1418e6 75%, transparent);
+  text-shadow: 0 4px 0 var(--ink);
+  animation: banner 1.8s both;
+}
+
+#banner[hidden] {
+  display: none;
+}
+
+#banner p {
+  position: relative;
+  margin: 0;
+}
+
+#banner b {
+  font:
+    700 clamp(40px, 8vw, 96px) / 1 "Pixelify Sans",
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Two turns are drawn: the picture stands for the word, which stays for whoever cannot see it. */
+#banner.escaped,
+#banner.liquidated {
+  background: none;
+}
+
+#banner.escaped b,
+#banner.liquidated b {
+  display: block;
+  font-size: 0;
+  image-rendering: pixelated;
+}
+
+#banner.escaped b {
+  width: min(720px, 92vw);
+  aspect-ratio: 240 / 44;
+  background: url("/assets/ui/banner_escaped_240x44.png") center / contain no-repeat;
+}
+
+/* The purse that got out, in the slot the banner leaves for it. */
+#banner i {
+  display: none;
+}
+
+#banner.escaped i {
+  position: absolute;
+  top: 27%;
+  left: 72%;
+  display: grid;
+  place-items: center;
+  width: 22%;
+  height: 41%;
+  color: var(--bone);
+  font-size: clamp(10px, 2.2vw, 20px);
+  font-style: normal;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+/* The stamp comes down in four frames and stays. */
+#banner.liquidated b {
+  width: min(682px, 92vw);
+  aspect-ratio: 341 / 149;
+  background: url("/assets/fx/stamp_liquidated_land_4.png") 100% 0 / 400% 100%;
+  animation: frames 0.28s steps(4, jump-none);
+}
+
+@keyframes frames {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 100% 0;
+  }
+}
+
+#banner span {
+  color: var(--bone);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+@keyframes banner {
+  0% {
+    opacity: 0;
+    scale: 1.4;
+  }
+
+  12% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* What is going on once the run has ended, over the item bar. */
 #status {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: 112px;
   margin: 0;
   transform: translateX(-50%);
   font-size: 16px;
@@ -93,8 +224,31 @@ svg {
   line-height: 1;
 }
 
+/* What the hero carries and their hearts, and under them the debt, if there is one. */
 .purse {
+  flex-direction: column;
+  align-items: stretch;
   min-width: 262px;
+}
+
+.held {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A small key cap, wherever a key is named. */
+kbd {
+  display: inline-block;
+  min-width: 10px;
+  margin: 0 2px;
+  padding: 1px 5px;
+  background: var(--slate);
+  color: var(--bone);
+  font:
+    700 11px "JetBrains Mono",
+    monospace;
+  text-align: center;
 }
 
 .clock {
@@ -133,17 +287,171 @@ svg {
   background: none;
 }
 
-.carried {
+/*
+ * The item bar: one plate of fixed slots at the foot of a run. The hero's
+ * own weapon and ability, the fragments of the three potions, the
+ * Merchant's wares, the dust with its price, and the pact. A slot with
+ * nothing in it stays, dim, so its key is learned before it is needed.
+ */
+#carry {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
+  height: 80px;
+  padding: 0 24px;
+  /* The plate is drawn: its two ends, and the middle repeated between them. */
+  background:
+    url("/assets/ui/bar_plate_left_12x40.png") left / 24px 80px no-repeat,
+    url("/assets/ui/bar_plate_right_12x40.png") right / 24px 80px no-repeat,
+    url("/assets/ui/bar_plate_mid_8x40.png") left / 16px 80px repeat-x content-box;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 5px 0 rgb(0 0 0 / 40%));
+  transform: translateX(-50%);
+  font-weight: 700;
 }
 
-/* Violet is the colour of debt: the bar is the share of the coins carried that is owed. */
-/* The dust in the pouch and the Merchant's price for it. */
+#brew,
+#belt,
 #pouch {
-  justify-content: space-between;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 80px;
+  padding-left: 20px;
+  background: url("/assets/ui/bar_plate_divider_6x40.png") left / 12px 80px no-repeat;
+}
+
+#carry span[hidden] {
+  display: none;
+}
+
+/* A slot is one frame of a strip: ready, empty, in use, cooling. */
+.slot,
+#brew > span,
+#belt > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  background: url("/assets/ui/bar_slot_32.png") 0 0 / 256px 64px;
+}
+
+.slot.none,
+#brew > .none,
+#belt > .none {
+  background-position-x: -64px;
+}
+
+#ability.ready,
+#brew .ready {
+  background-position-x: -128px;
+}
+
+#ability:not(.ready, .none) {
+  background-position-x: -192px;
+}
+
+.slot.none i,
+#carry .none img {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+#carry img,
+#carry .slot i {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+#ability-icon,
+#arm-icon,
+#owing i {
+  background: center / contain no-repeat;
+}
+
+/* The hero as they stand, weapon in hand: the first cell of their sheet. */
+#weapon-icon {
+  background-position: -8px -10px;
+  background-repeat: no-repeat;
+}
+
+/* The pact: grey for a hero who owes nothing, his violet for one who does. */
+#owing i {
+  background-image: url("/assets/icons/loot_contract_32.png");
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+#owing.owes {
+  background: url("/assets/ui/bar_slot_pact_32.png") 0 0 / 128px 64px;
+  animation: owes 1.2s steps(1) infinite;
+}
+
+@keyframes owes {
+  50% {
+    background-position-x: -64px;
+  }
+}
+
+#owing.owes i {
+  filter: none;
+  opacity: 1;
+}
+
+/* The key that uses a slot, the seconds until it can be used again, or how many there are: a key cap. */
+.key,
+#brew > span span,
+#belt > span span {
+  position: absolute;
+  top: -10px;
+  left: -6px;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 1px;
+  border: 0 solid transparent;
+  border-width: 4px 6px 8px;
+  border-image: url("/assets/ui/key_cap_12.png") 2 3 4 fill / 4px 6px 8px;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#brew > span span:empty {
+  display: none;
+}
+
+/* Its name stands over the plate. */
+#ability-name {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: -2px;
+  padding: 2px 6px;
+  background: var(--ink);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+#ability.none #ability-name {
+  display: none;
+}
+
+/* What the dust in the pouch sells for, which way its price goes, and what the next kill leaves. */
+#pouch {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 10px;
+  align-content: center;
+  padding-right: 4px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 #dust {
@@ -152,57 +460,11 @@ svg {
 
 /* What the next kill leaves. It only ever falls. */
 #drop {
-  color: var(--bone);
-  opacity: 0.7;
+  grid-column: 1 / -1;
+  color: var(--mist);
 }
 
-#brew {
-  gap: 12px;
-  font-weight: 700;
-}
-
-#brew span[hidden] {
-  display: none;
-}
-
-#brew > span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#brew img {
-  width: 28px;
-  height: 28px;
-  image-rendering: pixelated;
-}
-
-/* The hero's ability: its picture out of a row of eight, its name, and its key or the seconds it rests. */
-/* What the hero carries of the Merchant's wares, each with the key that uses it. */
-#belt {
-  display: flex;
-  gap: 10px;
-  font-weight: 700;
-}
-
-#belt[hidden],
-#belt span[hidden] {
-  display: none;
-}
-
-#belt > span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#belt img,
-#wares img {
-  width: 24px;
-  image-rendering: pixelated;
-}
-
-/* His shelf, under the price he pays for dust. */
+/* The Merchant's shelf, under the price he pays for dust. */
 #wares {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -218,33 +480,8 @@ svg {
   text-align: left;
 }
 
-#ability {
-  font-weight: 700;
-}
-
-#ability-icon {
-  width: 28px;
-  height: 28px;
-  background: url("/assets/ui/abilities_64.png") 0 0 / 800% 100%;
-  image-rendering: pixelated;
-}
-
-#ability-key {
-  min-width: 2.5ch;
-  text-align: right;
-}
-
-#ability.ready #ability-key {
-  color: var(--verdigris);
-}
-
-#ability:not(.ready) {
-  opacity: 0.7;
-}
-
-/* A potion that can be brewed shows its key. */
-#brew .ready {
-  color: var(--verdigris);
+#wares img {
+  width: 24px;
 }
 
 /* The wait for the gate, running out. Violet once it is gone. */
@@ -288,18 +525,13 @@ svg {
   background: var(--amber);
 }
 
-#price.falling {
-  color: var(--ember);
-}
-
-#price.rising {
-  color: var(--verdigris);
-}
-
+/* Violet is the colour of debt: the bar is the share of the coins carried that is owed. */
 #debt {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
+  gap: 4px;
   color: var(--violet);
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -322,6 +554,16 @@ svg {
 #debt-next {
   background: var(--violet);
   opacity: 0.35;
+}
+
+/* A debt that has just doubled cracks the bar, and the cracks stay a moment. */
+#debt.cracked .bar::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background: url("/assets/ui/bar_debt_crack_overlay_128x12.png") 100% 0 / 400% 100%;
+  image-rendering: pixelated;
+  animation: frames 0.28s steps(4, jump-none);
 }
 
 /* The red line: a debt that reaches it brings the Usurer out. */
@@ -351,7 +593,7 @@ svg {
 .counter {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: 112px;
   transform: translateX(-50%);
   align-items: flex-start;
   gap: 14px;
@@ -361,18 +603,6 @@ svg {
 .counter img {
   width: 128px;
   flex-shrink: 0;
-}
-
-/*
- * The Merchant's face is taken from the figure who stands in the square, four
- * times its size, so that the one who speaks is the one the player walked up to.
- */
-.merchant {
-  flex-shrink: 0;
-  width: 128px;
-  height: 128px;
-  background: url("/assets/sprites/merchant_48.png") -32px -64px / 3840px 768px;
-  image-rendering: pixelated;
 }
 
 .counter p {
@@ -413,8 +643,8 @@ svg {
 }
 
 .coin {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
 }
 
@@ -457,6 +687,115 @@ svg {
   pointer-events: none;
 }
 
+/*
+ * The bar on top of the square: the game's name, its pages, what the wallet
+ * holds and who plays.
+ */
+#bar {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 3px solid var(--slate);
+  background: rgb(11 20 24 / 94%);
+  pointer-events: auto;
+}
+
+#bar > img {
+  height: 38px;
+}
+
+#bar nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+/* A page of the bar: plain until the pointer is on it. */
+button.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--bone);
+  font-size: 15px;
+}
+
+button.tab:hover,
+button.tab:focus-visible {
+  border-color: var(--ink);
+  background: var(--slate);
+}
+
+button.tab:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* What the wallet holds, with the coin in front of it. */
+#held {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+  color: var(--amber);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#held::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: url("/assets/logo/heller_token_32.png") center / contain;
+  image-rendering: pixelated;
+}
+
+/* A phone held upright has room for the pages, the sum and a face, and no more. */
+@media (max-width: 600px) {
+  #bar > img,
+  #held::before {
+    display: none;
+  }
+
+  #bar {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  #bar button.tab {
+    padding: 0 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  #held {
+    font-size: 13px;
+  }
+}
+
+#bar #account-open {
+  border-color: var(--slate);
+  background: var(--night);
+}
+
+#held[hidden] + #account-open {
+  margin-left: auto;
+}
+
+#account-face {
+  width: 30px;
+  height: 30px;
+}
+
 /* The contract on the left, and beside it whatever there is to say or do right now. */
 #foot {
   display: flex;
@@ -486,25 +825,10 @@ svg {
   transform: none;
 }
 
-/*
- * The game's name in the corner. What is pawned stands out, so the word is
- * read as it is meant.
- */
-.wordmark {
-  position: fixed;
-  top: 12px;
-  right: 16px;
-  margin: 0;
-  font:
-    700 34px "Pixelify Sans",
-    sans-serif;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  text-shadow: 0 3px 0 var(--ink);
-}
-
-.wordmark span {
-  color: var(--amber);
+/* The game's name in the corner. */
+#bar > img.wordmark {
+  height: 27px;
+  image-rendering: pixelated;
 }
 
 #note {
@@ -517,6 +841,137 @@ svg {
   color: var(--mist);
   font-size: 12px;
   text-shadow: 0 1px 0 var(--ink);
+}
+
+h2 {
+  margin: 0;
+  font:
+    700 26px "Pixelify Sans",
+    sans-serif;
+}
+
+.caption {
+  margin: 0;
+  color: var(--mist);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/*
+ * The run setup at the gate: a dungeon to pick, and under it the rooms.
+ * Picking a room goes down.
+ */
+#descend {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: min(820px, 100%);
+  padding: 14px 16px 18px;
+}
+
+#descend .head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+#descend h2 {
+  white-space: nowrap;
+}
+
+#stake {
+  margin: 0;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#ways,
+#rooms {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+#rooms {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* A dungeon: its picture, who lives there and what is special about it. */
+#ways button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: auto;
+  padding: 0 0 10px;
+  background: var(--night);
+  box-shadow: 0 0 0 3px var(--slate);
+  color: var(--mist);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+
+#ways button:hover,
+#ways button:focus-visible {
+  box-shadow: 0 0 0 3px var(--mist);
+}
+
+#ways button.chosen {
+  box-shadow: 0 0 0 3px var(--verdigris);
+  background: #16262c;
+}
+
+#ways button:active {
+  transform: none;
+}
+
+#ways img {
+  width: 100%;
+  height: 92px;
+  margin-bottom: 6px;
+  object-fit: cover;
+  filter: brightness(0.75);
+}
+
+#ways .chosen img {
+  filter: none;
+}
+
+#ways b,
+#ways span,
+#ways i {
+  padding: 0 10px;
+}
+
+#ways b {
+  color: var(--bone);
+  font:
+    700 18px "Pixelify Sans",
+    sans-serif;
+}
+
+#ways i {
+  color: var(--amber);
+  font-style: normal;
+}
+
+#rooms button {
+  height: 56px;
+  padding: 0 10px;
+  font-size: 16px;
+  text-align: left;
+}
+
+#rooms kbd {
+  margin-right: 6px;
+  background: var(--ink);
+}
+
+#rooms small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 /* Who goes down: the debtor's contract, in the corner of the square. */
@@ -535,9 +990,20 @@ svg {
 }
 
 #debtor .row {
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+}
+
+#debtor .row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+#debtor-face {
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--ink);
 }
 
 #debtor button {
@@ -549,7 +1015,9 @@ svg {
 
 #debtor #debtor-name {
   color: inherit;
-  font-size: 16px;
+  font:
+    700 20px / 1.1 "Pixelify Sans",
+    sans-serif;
 }
 
 /* What the debtor left with the Usurer, and how much of the debt is paid off. */
@@ -631,9 +1099,49 @@ svg {
   display: none;
 }
 
+/* The ticket turns over as it comes into view, and then the seal comes down on it. */
 #ticket img {
+  display: block;
   width: 104px;
+  animation: turned 0.7s both;
+}
+
+@keyframes turned {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateY(180deg) scale(0.6);
+  }
+}
+
+.sealed {
+  position: relative;
+}
+
+.sealed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/assets/fx/ticket_seal_68x92.png") 100% 0 / 600% 100%;
   image-rendering: pixelated;
+  animation: sealed 1.2s steps(6, jump-none);
+}
+
+/* Nothing of the seal until the ticket has turned. */
+@keyframes sealed {
+  0%,
+  58% {
+    background-position: 0 0;
+    opacity: 0;
+  }
+
+  59% {
+    background-position: 0 0;
+    opacity: 1;
+  }
+
+  100% {
+    background-position: 100% 0;
+  }
 }
 
 #ticket p {
@@ -646,8 +1154,24 @@ svg {
   font-weight: 700;
 }
 
-#ticket a {
-  color: var(--amber);
+/* The plate under it is the link to the ticket on Solana. */
+#ticket a.plate {
+  position: relative;
+  display: block;
+  width: 264px;
+  aspect-ratio: 176 / 44;
+  background: url("/assets/ui/plate_solana_176x44.png") center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+#ticket a.plate span {
+  position: absolute;
+  top: 55%;
+  left: 6%;
+  color: var(--verdigris);
+  font-size: 11px;
+  line-height: 14px;
+  text-decoration: underline;
 }
 
 #debtor #debtor-says {
@@ -658,6 +1182,10 @@ svg {
 /* On a narrow screen the contract shows who and how many hearts, and no more. */
 @media (max-width: 900px) {
   .wordmark,
+  #bar kbd,
+  #ways img,
+  #ways span,
+  #rooms small,
   #debtor-debt,
   #debtor-contract,
   #debtor-worn,
@@ -674,42 +1202,6 @@ svg {
 
 #pocket {
   color: var(--amber);
-}
-
-#wallet {
-  align-items: center;
-  justify-content: flex-start;
-  color: var(--mist);
-}
-
-/* Smaller than the rooms: the wallet is a side matter. */
-#wallet button {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-
-/* Where an address or a code is typed in. */
-#wallet input {
-  box-sizing: border-box;
-  width: 220px;
-  height: 34px;
-  padding: 0 10px;
-  border: 3px solid var(--ink);
-  background: var(--bone);
-  color: var(--ink);
-  font:
-    700 13px "JetBrains Mono",
-    monospace;
-}
-
-#ways,
-#rooms {
-  justify-content: flex-start;
-}
-
-#ways {
-  margin-bottom: 14px;
 }
 
 .row {
@@ -771,11 +1263,13 @@ button:active {
     0 2px 0 var(--ink);
 }
 
-/* What lies over the game: the title, the Pawn Book and the story of a run. */
+/* What lies over the game: the title, the pages of the bar and the story of a run. */
 #title,
 #return,
 #book,
 #exchange,
+#cast,
+#account,
 #story {
   position: fixed;
   inset: 0;
@@ -786,29 +1280,295 @@ button:active {
 #return[hidden],
 #book[hidden],
 #exchange[hidden],
+#cast[hidden],
+#account[hidden],
 #story[hidden] {
   display: none;
 }
 
-#book-open,
-#exchange-open {
-  position: fixed;
-  top: 16px;
-  left: 16px;
+/* The eight debtors, each on a sheet of the Usurer's paper. */
+#cast {
+  box-sizing: border-box;
+  padding: 24px 32px;
+  overflow-y: auto;
+  background: var(--night);
 }
 
-#exchange-open {
-  top: 80px;
+#cast header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 20px;
 }
 
-/* What the wallet holds, under the two buttons for as long as the square is up. */
-#held {
-  position: fixed;
-  top: 148px;
-  left: 16px;
+#cast h2 {
+  font-size: 32px;
+}
+
+#cast header p {
   margin: 0;
-  color: var(--amber);
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#cast-shut {
+  height: 44px;
+  margin-left: auto;
+  font-size: 15px;
+}
+
+#cast-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px 16px;
+}
+
+.contract {
+  --inked: #3a2a1c;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: auto;
+  padding: 14px;
+  background: #e6dcc3;
+  box-shadow: 0 6px 0 rgb(0 0 0 / 45%);
+  color: var(--inked);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.contract:hover,
+.contract:focus-visible {
+  background: #f1e9d4;
+}
+
+.contract:active {
+  transform: none;
+  box-shadow: 0 6px 0 rgb(0 0 0 / 45%);
+}
+
+.contract.chosen {
+  outline: 4px solid var(--verdigris);
+  outline-offset: 3px;
+}
+
+/* Stamped across the corner: who goes down next, and who is free of him. */
+.stamp {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  padding: 2px 8px;
+  border: 2px solid var(--ink);
+  background: var(--verdigris);
+  color: var(--ink);
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stamp:empty {
+  display: none;
+}
+
+.redeemed .stamp {
+  background: #cfe3b8;
+  rotate: 3deg;
+}
+
+.contract .kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.contract .who {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.contract .who img {
+  width: 64px;
+  height: 64px;
+  border: 2px solid var(--ink);
+  background: var(--night);
+}
+
+/* The debtor as they stand in the dungeon: the first cell of their sheet, twice its size. */
+.contract .who .figure {
+  flex: none;
+  width: 64px;
+  height: 72px;
+  margin-left: auto;
+  background: -16px -16px / 1920px 384px no-repeat;
+  image-rendering: pixelated;
+}
+
+.contract .who b,
+.contract .who span,
+.contract .who i {
+  display: block;
+}
+
+.contract .who b {
+  font:
+    700 22px / 1.1 "Pixelify Sans",
+    sans-serif;
+}
+
+.contract .how {
+  min-height: 2.7em;
+}
+
+.term {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding-top: 4px;
+  border-top: 2px dashed #3a2a1c40;
+}
+
+.term b {
+  text-align: right;
+}
+
+.contract .bar {
+  height: 6px;
+  border-color: var(--inked);
+  background: none;
+}
+
+.contract .bar div {
+  background: #8e5bd9;
+}
+
+/* Who plays: a panel over the dimmed square. */
+#account {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #0b1418cc;
+  z-index: 3;
+}
+
+#account .panel {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(460px, 100%);
+  padding: 24px 28px 28px;
+}
+
+#account-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#account p {
+  margin: 0;
+}
+
+#account .lead {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+#account .small,
+#account label {
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#account .error {
+  color: var(--ember);
+  font-weight: 700;
+}
+
+#account .row {
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+#account button {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* Where an address or a code is typed in. */
+#account input {
+  box-sizing: border-box;
+  height: 50px;
+  padding: 0 12px;
+  border: 3px solid var(--slate);
+  background: var(--ink);
+  color: var(--bone);
+  font:
+    700 18px "JetBrains Mono",
+    monospace;
+  outline: none;
+}
+
+#account input:focus {
+  border-color: var(--verdigris);
+}
+
+/* The code, a box to a digit. The field that takes it lies over them, unseen. */
+#account .code {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+#account .code i {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 50px;
+  border: 3px solid var(--slate);
+  background: var(--ink);
+  font:
+    700 26px "JetBrains Mono",
+    monospace;
+}
+
+#account .code:focus-within i.next {
+  border-color: var(--verdigris);
+}
+
+#account .code.wrong i {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+#account .code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+#account-shut,
+#story-shut {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  box-shadow: none;
 }
 
 /* Shown over the square while the page finds the run it was in. */
@@ -829,18 +1589,38 @@ button:active {
   image-rendering: pixelated;
 }
 
-#title h1 {
-  margin: 0;
-  font:
-    700 clamp(56px, 9vw, 120px) / 1 "Pixelify Sans",
-    sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  text-shadow: 0 4px 0 var(--ink);
+#title .mark {
+  display: flex;
+  align-items: center;
+  gap: 2vw;
 }
 
-#title h1 span {
-  color: var(--amber);
+#title .mark > img {
+  height: clamp(64px, 10vw, 136px);
+}
+
+#title .row {
+  justify-content: flex-start;
+  align-items: center;
+  margin-top: 28px;
+}
+
+#title-signin[hidden] {
+  display: none;
+}
+
+#title-signin {
+  height: 64px;
+  font-size: 20px;
+}
+
+#title h1 {
+  margin: 0;
+}
+
+#title h1 img {
+  display: block;
+  height: clamp(48px, 8vw, 108px);
 }
 
 #title p {
@@ -865,7 +1645,6 @@ button:active {
 
 #play {
   height: 64px;
-  margin-top: 28px;
   padding: 0 44px;
   font-size: 24px;
 }
@@ -928,10 +1707,6 @@ button:active {
 }
 
 .leaves h2 {
-  margin: 0;
-  font:
-    700 26px "Pixelify Sans",
-    sans-serif;
   text-transform: uppercase;
 }
 
@@ -971,11 +1746,11 @@ button:active {
   font-size: 13px;
 }
 
-/* One that is not here yet is only its outline, in a frame of dashes. */
+/* One that is not here yet is shown as it is, dimmed, in a frame of dashes. */
 .place.empty img {
   padding: 6px;
   border: 2px dashed #3a2a1c80;
-  filter: brightness(0) opacity(0.3);
+  filter: grayscale(0.7) brightness(0.55) opacity(0.6);
 }
 
 .place.empty b {
@@ -993,6 +1768,34 @@ button:active {
 .leaves h3 {
   margin: 14px 0 4px;
   font-size: 14px;
+}
+
+/* The wallet's own record: four figures side by side. */
+#book-record {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+
+#book-record p {
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid #3a2a1c60;
+}
+
+#book-record b {
+  display: block;
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+#book-record span {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 
 .ranks {
@@ -1072,7 +1875,7 @@ button:active {
 }
 
 .lot.empty img {
-  filter: brightness(0) opacity(0.3);
+  filter: grayscale(0.7) brightness(0.55) opacity(0.6);
 }
 
 .lot.empty b {
@@ -1180,32 +1983,86 @@ button:active {
   background: #0b1418cc;
 }
 
+/* On the left how he tells it, on the right what the chain paid and took. */
 #story .panel {
   position: relative;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: start;
+  gap: 18px 28px;
+  box-sizing: border-box;
+  width: min(900px, 100%);
+  padding: 28px 32px;
+}
+
+#story .told,
+#story .bill {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
   gap: 10px;
-  width: min(560px, 100%);
-  padding: 24px 28px;
+}
+
+#story .bill {
+  margin-top: 26px;
+  padding: 14px 16px;
+  border: 2px solid var(--slate);
+  background: var(--ink);
+}
+
+#story-receipt {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+#story-receipt dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+#story .sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 2px solid var(--slate);
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#story .sum .figure {
+  color: var(--bone);
+}
+
+#story-net {
+  margin-left: auto;
+  font-size: 16px;
+}
+
+.falling {
+  color: var(--ember);
+}
+
+.rising {
+  color: #9be15d;
+}
+
+@media (max-width: 760px) {
+  #story .panel {
+    grid-template-columns: 1fr;
+  }
 }
 
 #story p {
   margin: 0;
 }
 
-#story-shut {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  box-shadow: none;
-}
-
 #story-headline {
   font:
-    700 44px / 1 "Pixelify Sans",
+    700 56px / 1 "Pixelify Sans",
     sans-serif;
   text-transform: uppercase;
 }
@@ -1226,13 +2083,6 @@ button:active {
   image-rendering: pixelated;
 }
 
-#story .caption {
-  color: var(--mist);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 #story-account .caption {
   color: var(--violet);
 }
@@ -1248,14 +2098,10 @@ button:active {
   font-size: 15px;
 }
 
-#story-receipt {
-  color: var(--mist);
-  font-size: 13px;
-}
-
 #story .row {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
   gap: 10px;
-  margin-top: 8px;
 }
 
 #story .row .quiet {
@@ -1264,7 +2110,6 @@ button:active {
 }
 
 #story a {
-  align-self: center;
   color: var(--amber);
   font-size: 13px;
 }
@@ -1384,32 +2229,44 @@ button:active {
   font-size: 14px;
 }
 
-.touched #exchange-open {
-  top: 64px;
+.touched #bar {
+  height: 48px;
+  gap: 8px;
+  padding: 0 8px;
 }
 
-.touched #held {
-  top: 114px;
+.touched #bar nav {
+  margin-left: 0;
 }
 
 .touched #debtor {
   position: fixed;
-  top: 12px;
+  top: 58px;
   right: 12px;
   width: 230px;
 }
 
+/* There the thumbs have the foot of the screen, so the item bar goes under the purse. */
+.touched #carry {
+  top: 112px;
+  bottom: auto;
+  left: 0;
+  transform: none;
+}
+
 .touched .wordmark,
+.touched kbd,
+.touched #account-name,
+.touched #ways img,
+.touched #ways span,
+.touched #rooms small,
+.touched #debtor-calling,
 .touched #debtor-debt,
 .touched #debtor-contract,
 .touched #debtor-worn,
 .touched #debtor-weapon,
 .touched #debtor-says {
   display: none;
-}
-
-.touched #debtor .row {
-  flex-wrap: nowrap;
 }
 
 .touched #debtor .row button {
@@ -1449,13 +2306,17 @@ button:active {
 
 /* On the square there is only walking to do. */
 #hud[hidden] ~ #touch #thumbs,
-.touched #ability-key,
 .touched #keys {
   display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waiting {
+  .waiting,
+  #banner,
+  #banner b,
+  #ticket img,
+  .sealed::after,
+  #debt.cracked .bar::after {
     animation: none;
   }
 }

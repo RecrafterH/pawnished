@@ -89,7 +89,7 @@ export const PAWNISHED_ERROR__NOT_YOUR_SEAT = 0x1792; // 6034
 export const PAWNISHED_ERROR__ALREADY_ASKED = 0x1793; // 6035
 /** NoFragments: Not enough fragments of that colour to brew the potion */
 export const PAWNISHED_ERROR__NO_FRAGMENTS = 0x1794; // 6036
-/** NoMorePotions: No more potions in this run */
+/** NoMorePotions: No more potions of this kind in this run */
 export const PAWNISHED_ERROR__NO_MORE_POTIONS = 0x1795; // 6037
 /** Unhurt: There is nothing to heal */
 export const PAWNISHED_ERROR__UNHURT = 0x1796; // 6038
@@ -115,24 +115,26 @@ export const PAWNISHED_ERROR__TOO_DEAR = 0x179f; // 6047
 export const PAWNISHED_ERROR__NO_WARE = 0x17a0; // 6048
 /** NotUsed: That is not something to throw or drink */
 export const PAWNISHED_ERROR__NOT_USED = 0x17a1; // 6049
+/** NoArm: No arm in hand, or nothing left in it */
+export const PAWNISHED_ERROR__NO_ARM = 0x17a2; // 6050
 /** WornElsewhere: A hero in another run is wearing that */
-export const PAWNISHED_ERROR__WORN_ELSEWHERE = 0x17a2; // 6050
+export const PAWNISHED_ERROR__WORN_ELSEWHERE = 0x17a3; // 6051
 /** NoPrice: A listing needs a price */
-export const PAWNISHED_ERROR__NO_PRICE = 0x17a3; // 6051
+export const PAWNISHED_ERROR__NO_PRICE = 0x17a4; // 6052
 /** PriceChanged: The price of that listing has changed */
-export const PAWNISHED_ERROR__PRICE_CHANGED = 0x17a4; // 6052
+export const PAWNISHED_ERROR__PRICE_CHANGED = 0x17a5; // 6053
 /** NoBounties: A room this small has no bounties */
-export const PAWNISHED_ERROR__NO_BOUNTIES = 0x17a5; // 6053
+export const PAWNISHED_ERROR__NO_BOUNTIES = 0x17a6; // 6054
 /** NoSuchHead: That hero is not in the dungeon to be hunted */
-export const PAWNISHED_ERROR__NO_SUCH_HEAD = 0x17a6; // 6054
+export const PAWNISHED_ERROR__NO_SUCH_HEAD = 0x17a7; // 6055
 /** BountyInDebt: Borrowed HELLER goes on nobody's head */
-export const PAWNISHED_ERROR__BOUNTY_IN_DEBT = 0x17a7; // 6055
+export const PAWNISHED_ERROR__BOUNTY_IN_DEBT = 0x17a8; // 6056
 /** BountyFull: There is as much on that head as the room allows */
-export const PAWNISHED_ERROR__BOUNTY_FULL = 0x17a8; // 6056
+export const PAWNISHED_ERROR__BOUNTY_FULL = 0x17a9; // 6057
 /** NoRevenge: Only whoever struck you down can be avenged, and only once */
-export const PAWNISHED_ERROR__NO_REVENGE = 0x17a9; // 6057
+export const PAWNISHED_ERROR__NO_REVENGE = 0x17aa; // 6058
 /** Reeling: You are reeling from a blow */
-export const PAWNISHED_ERROR__REELING = 0x17aa; // 6058
+export const PAWNISHED_ERROR__REELING = 0x17ab; // 6059
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -153,6 +155,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__IN_DEBT
   | typeof PAWNISHED_ERROR__INTERRUPTED
   | typeof PAWNISHED_ERROR__MISSED
+  | typeof PAWNISHED_ERROR__NO_ARM
   | typeof PAWNISHED_ERROR__NO_BOUNTIES
   | typeof PAWNISHED_ERROR__NO_CHEST
   | typeof PAWNISHED_ERROR__NO_DUST
@@ -216,12 +219,13 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNISHED_ERROR__INTERRUPTED]: `A blow broke your hold on the chest`,
     [PAWNISHED_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNISHED_ERROR__NO_ARM]: `No arm in hand, or nothing left in it`,
     [PAWNISHED_ERROR__NO_BOUNTIES]: `A room this small has no bounties`,
     [PAWNISHED_ERROR__NO_CHEST]: `There is no shut chest next to you`,
     [PAWNISHED_ERROR__NO_DUST]: `There is no dust in the pouch`,
     [PAWNISHED_ERROR__NO_FRAGMENTS]: `Not enough fragments of that colour to brew the potion`,
     [PAWNISHED_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,
-    [PAWNISHED_ERROR__NO_MORE_POTIONS]: `No more potions in this run`,
+    [PAWNISHED_ERROR__NO_MORE_POTIONS]: `No more potions of this kind in this run`,
     [PAWNISHED_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
     [PAWNISHED_ERROR__NO_PRICE]: `A listing needs a price`,
     [PAWNISHED_ERROR__NO_REVENGE]: `Only whoever struck you down can be avenged, and only once`,

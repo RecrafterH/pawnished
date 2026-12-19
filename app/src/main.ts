@@ -10,9 +10,20 @@ import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { showExchange } from "./exchange";
 import { showBook, showTitle } from "./pages";
+import { showAccount } from "./account";
+import { showDebtorCards } from "./debtors";
 import { showTouchKeys } from "./touch";
 import { signedIn } from "./signin";
 import { pageKey, reconnect } from "./wallet";
+
+/** The page is laid out for a window of this size, and grows with a larger one. */
+const LAID_OUT = { width: 1280, height: 720 };
+const fit = () => {
+  const scale = Math.min(innerWidth / LAID_OUT.width, innerHeight / LAID_OUT.height);
+  document.documentElement.style.setProperty("--ui", String(Math.max(1, scale)));
+};
+fit();
+addEventListener("resize", fit);
 
 const RUN_KEY = "pawnished.run";
 const memory: Memory = {
@@ -61,9 +72,11 @@ try {
     render: { pixelArt: true },
     scene: [town, play],
   });
-  showHud(session, town, () => {
+  const pick = showHud(session, town, () => {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
+  showAccount(session);
+  showDebtorCards(session, pick);
   showBook(session);
   showTouchKeys();
   showExchange(session);

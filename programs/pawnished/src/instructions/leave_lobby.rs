@@ -1,10 +1,12 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Token, TokenAccount};
 
-use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, gear, heller, monsters::Monsters, state::*};
 
 /// Gives up a seat before the run starts and takes the purse back. The last
-/// one out closes the room.
+/// one out closes the room. Whoever brought an arm names its stub and the
+/// record of its charges after the accounts, and what they took of it for
+/// this run goes back in.
 #[derive(Accounts)]
 pub struct LeaveLobby<'info> {
     /// The key that plays the hero, or the wallet that owns it: a wallet
@@ -44,9 +46,27 @@ pub struct LeaveLobby<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handle_leave_lobby(ctx: Context<LeaveLobby>) -> Result<()> {
+pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Result<()> {
     let seat = ctx.accounts.player.seat;
     ctx.accounts.run.stand(seat)?;
+
+    let unused = ctx.accounts.player.arm_left;
+    if unused > 0 {
+        let [stub, record] = ctx.remaining_accounts else {
+            return err!(PawnError::NotYours);
+        };
+        let stub = Account::<Stub>::try_from(stub).map_err(|_| PawnError::NotYours)?;
+        let theirs = stub.wearer == ctx.accounts.player.key() && stub.gear.charges().1 > 0;
+        require!(theirs, PawnError::NotYours);
+        require_keys_eq!(
+            record.key(),
+            gear::charges_of(&stub.mint),
+            PawnError::NotYours
+        );
+        let mut charges = Account::<Charges>::try_from(record).map_err(|_| PawnError::NotYours)?;
+        charges.left += unused as u16;
+        charges.exit(&crate::ID)?;
+    }
 
     let run = &ctx.accounts.run;
     let token_program = &ctx.accounts.token_program;

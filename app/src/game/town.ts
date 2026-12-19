@@ -23,10 +23,21 @@ const STATIONS: Record<string, { station: Station; below?: number }> = {
   usurer_stall: { station: "usurer" },
   [MERCHANT_STALL]: { station: "merchant", below: 1 },
 };
+/**
+ * The name plates that hang in the square: the marker each hangs over, and
+ * how far above it, in pixels of the map. The Usurer needs none: he stands
+ * taller than his stall, and a plate would hang in his face.
+ */
+const PLATES: Record<string, { plate: string; above: number }> = {
+  [MERCHANT_STALL]: { plate: "merchant", above: 24 },
+  "npc:tollkeeper": { plate: "tollkeeper", above: 20 },
+};
+/** Over everything that stands in the square. */
+const PLATE_DEPTH = 900_000;
 /** How the stalls of the townsfolk are named, each after who keeps it. */
 const STALL = "prop:stall_";
 /** The Usurer stands taller than the wall behind him: the camera leaves this much above the square. */
-const HEADROOM = 16;
+const HEADROOM = 32;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 /** About the height of the card and the panels the page lays over the foot of the screen, in its pixels. */
 const FOOT = 230;
@@ -65,6 +76,9 @@ export class Town extends Phaser.Scene {
     loadWalking(this.load);
     loadRun(this.load);
     this.load.audio(MUSIC.key, `assets/sound/${MUSIC.key}.ogg`);
+    for (const { plate } of Object.values(PLATES)) {
+      this.load.image(`plate_${plate}`, `assets/ui/stall_plate_${plate}.png`);
+    }
   }
 
   create(): void {
@@ -122,6 +136,11 @@ export class Town extends Phaser.Scene {
       // A stall's counter is wall on the map. Nobody walks in behind it either.
       if (name.startsWith(STALL)) {
         for (let i = 0; i < width / TILE; i++) this.taken.push({ x: tile.x + i, y: tile.y - 1 });
+      }
+      const hung = PLATES[name];
+      if (hung) {
+        const plate = this.add.image(x + width / 2, y - hung.above, `plate_${hung.plate}`);
+        plate.setOrigin(0.5, 1).setDepth(PLATE_DEPTH);
       }
       if (type === "player_spawn") this.tile = tile;
       const at = STATIONS[name];

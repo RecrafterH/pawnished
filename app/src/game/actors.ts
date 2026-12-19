@@ -162,7 +162,7 @@ const HASTE = { sheet: "haste_trail", frames: 4, ms: 80 };
 const STRENGTH = { sheet: "strength_aura", frames: 4, ms: 120 };
 
 /** Those who stand about in town. They are drawn like heroes, and only ever stand. */
-const TOWNSFOLK = ["merchant", "tollkeeper"];
+const TOWNSFOLK = ["merchant", "tollkeeper", "cosmetics"];
 
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   const sheet = (key: string, size: number) =>

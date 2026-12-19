@@ -113,8 +113,8 @@ export type PlayerState = {
    * brews. They are worth nothing outside the run.
    */
   fragments: ReadonlyUint8Array;
-  /** Potions brewed and drunk in this run. */
-  potions: number;
+  /** Potions drunk in this run, of each kind. */
+  potions: ReadonlyUint8Array;
   /** The rollup slot until which a potion of haste works. */
   hastedUntilSlot: bigint;
   /** The rollup slot until which a potion of strength works. */
@@ -147,6 +147,8 @@ export type PlayerState = {
   find: Gear;
   /** What they wear, by `Gear::slot`. */
   worn: Array<Gear>;
+  /** The bolts or thrusts left in their arm for this run. */
+  armLeft: number;
   /**
    * What they carry of the Merchant's wares, in the order of `Ware`, and
    * the HELLER they have spent on them.
@@ -207,8 +209,8 @@ export type PlayerStateArgs = {
    * brews. They are worth nothing outside the run.
    */
   fragments: ReadonlyUint8Array;
-  /** Potions brewed and drunk in this run. */
-  potions: number;
+  /** Potions drunk in this run, of each kind. */
+  potions: ReadonlyUint8Array;
   /** The rollup slot until which a potion of haste works. */
   hastedUntilSlot: number | bigint;
   /** The rollup slot until which a potion of strength works. */
@@ -241,6 +243,8 @@ export type PlayerStateArgs = {
   find: GearArgs;
   /** What they wear, by `Gear::slot`. */
   worn: Array<GearArgs>;
+  /** The bolts or thrusts left in their arm for this run. */
+  armLeft: number;
   /**
    * What they carry of the Merchant's wares, in the order of `Ware`, and
    * the HELLER they have spent on them.
@@ -277,7 +281,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["borrowed", getU64Encoder()],
       ["borrowedAtSlot", getU64Encoder()],
       ["fragments", fixEncoderSize(getBytesEncoder(), 3)],
-      ["potions", getU8Encoder()],
+      ["potions", fixEncoderSize(getBytesEncoder(), 3)],
       ["hastedUntilSlot", getU64Encoder()],
       ["strongUntilSlot", getU64Encoder()],
       ["nextHeartSlot", getU64Encoder()],
@@ -286,7 +290,8 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["chestWounds", getU16Encoder()],
       ["leftAtSlot", getU64Encoder()],
       ["find", getGearEncoder()],
-      ["worn", getArrayEncoder(getGearEncoder(), { size: 2 })],
+      ["worn", getArrayEncoder(getGearEncoder(), { size: 3 })],
+      ["armLeft", getU8Encoder()],
       ["wares", fixEncoderSize(getBytesEncoder(), 4)],
       ["spent", getU64Encoder()],
       ["pledged", getU64Encoder()],
@@ -317,7 +322,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["borrowed", getU64Decoder()],
     ["borrowedAtSlot", getU64Decoder()],
     ["fragments", fixDecoderSize(getBytesDecoder(), 3)],
-    ["potions", getU8Decoder()],
+    ["potions", fixDecoderSize(getBytesDecoder(), 3)],
     ["hastedUntilSlot", getU64Decoder()],
     ["strongUntilSlot", getU64Decoder()],
     ["nextHeartSlot", getU64Decoder()],
@@ -326,7 +331,8 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["chestWounds", getU16Decoder()],
     ["leftAtSlot", getU64Decoder()],
     ["find", getGearDecoder()],
-    ["worn", getArrayDecoder(getGearDecoder(), { size: 2 })],
+    ["worn", getArrayDecoder(getGearDecoder(), { size: 3 })],
+    ["armLeft", getU8Decoder()],
     ["wares", fixDecoderSize(getBytesDecoder(), 4)],
     ["spent", getU64Decoder()],
     ["pledged", getU64Decoder()],
@@ -399,5 +405,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 278;
+  return 282;
 }

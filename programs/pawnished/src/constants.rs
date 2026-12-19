@@ -160,12 +160,18 @@ pub const BREW_FRAGMENTS: u8 = 3;
 #[constant]
 pub const ALCHEMIST_BREW_FRAGMENTS: u8 = 2;
 
-/// Potions a hero may drink in one run, and the Alchemist.
+/// Potions of one kind a hero may drink in one run. Each kind is counted
+/// by itself, so a draught of haste never costs anybody their healing.
 #[constant]
 pub const MAX_POTIONS: u8 = 2;
 
+/// A run of five minutes leaves room for this much healing.
 #[constant]
-pub const ALCHEMIST_MAX_POTIONS: u8 = 3;
+pub const LONG_RUN_HEALS: u8 = 3;
+
+/// The Alchemist drinks this many more of every kind.
+#[constant]
+pub const ALCHEMIST_MORE_POTIONS: u8 = 1;
 
 /// A potion of healing gives two hearts back.
 #[constant]
@@ -919,6 +925,32 @@ pub const TOKEN_PERCENT: u64 = 20;
 #[constant]
 pub const TICKET_SEED: &[u8] = b"ticket";
 
+/// What is left in an arm: `[CHARGES_SEED, mint]`.
+#[constant]
+pub const CHARGES_SEED: &[u8] = b"charges";
+
+/// A crossbow has this many bolts in all, and a hero takes this many into
+/// a run. A bolt flies this far and takes half a heart off a hero.
+#[constant]
+pub const CROSSBOW_CHARGES: u16 = 15;
+#[constant]
+pub const CROSSBOW_A_RUN: u8 = 5;
+#[constant]
+pub const BOLT_FAR: u8 = 5;
+#[constant]
+pub const BOLT_HIT: u16 = HEART / 2;
+
+/// A pike the same, in thrusts. It reaches this far and throws a monster
+/// back this many tiles.
+#[constant]
+pub const PIKE_CHARGES: u16 = 18;
+#[constant]
+pub const PIKE_A_RUN: u8 = 6;
+#[constant]
+pub const PIKE_FAR: u8 = 2;
+#[constant]
+pub const PIKE_PUSH: u8 = 2;
+
 /// The stub the Usurer keeps of a pawn ticket: `[STUB_SEED, mint]`.
 #[constant]
 pub const STUB_SEED: &[u8] = b"stub";
@@ -947,7 +979,7 @@ pub const SALES_KEPT: usize = 16;
 
 /// In this many runs of a hundred, a chest holds something to wear.
 #[constant]
-pub const FIND_PERCENT: u64 = 35;
+pub const FIND_PERCENT: u64 = 65;
 
 /// The Ring of Greed makes kills leave this much more, in percent, and
 /// monsters notice its wearer from this many tiles further away. The

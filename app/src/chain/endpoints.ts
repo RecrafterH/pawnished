@@ -12,7 +12,11 @@ export const ROLLUPS: Record<Region, string> = {
   [Region.Asia]: "https://devnet-as.magicblock.app",
   [Region.Europe]: "https://devnet-eu.magicblock.app",
   [Region.America]: "https://devnet-us.magicblock.app",
+  [Region.Private]: "https://devnet-tee.magicblock.app",
 };
+
+/** The private rollup takes nothing from a key that has not signed in to it. */
+export const SIGNED_IN_ONLY = ROLLUPS[Region.Private];
 
 /** How long one request to a rollup takes, in milliseconds. */
 async function ping(url: string): Promise<number> {
@@ -38,6 +42,7 @@ let nearest: Promise<Region> | undefined;
 /**
  * The region whose rollup answers fastest from here. It is measured once
  * and kept: the page asks ahead of time, and no way down waits for it again.
+ * The private rollup stands in one place, so nobody is sent there unasked.
  */
 export function nearestRegion(): Promise<Region> {
   return (nearest ??= (async () => {

@@ -9,8 +9,6 @@ import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
 import { card, post, tell, type Receipt, type Story } from "./story";
 import { WARES } from "./wares";
-import { canSignIn, sendCode, signedInAs, signIn, signOut } from "./signin";
-import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
@@ -60,14 +58,37 @@ const HERO_KEY = "pawnished.hero";
 const DUNGEON_KEY = "pawnished.dungeon";
 
 /** The ways down, as the buttons name them. Each has its number key at the gate. */
-const ROOMS: [RoomSize, string][] = [
-  [RoomSize.Solo, "Alone"],
-  [RoomSize.Duel, "Duel"],
-  [RoomSize.Squad, "Squad of 4"],
-  [RoomSize.Full, "Room of 8"],
+const ROOMS: [RoomSize, string, string][] = [
+  [RoomSize.Solo, "Alone", "Monsters only · 3 minutes"],
+  [RoomSize.Duel, "Duel", "2 debtors · 3 minutes"],
+  [RoomSize.Squad, "Squad", "4 debtors · 5 minutes"],
+  [RoomSize.Full, "Full room", "8 debtors · 5 minutes"],
 ];
 
+/** What the run setup says of each dungeon: who lives there, and what is special about it. */
+const WAYS: Record<Dungeon, { meets: string; twist: string }> = {
+  [Dungeon.OldMint]: {
+    meets: "Gilded Slimes, Pinchbats, Safebacks",
+    twist: "The plain way down. A Pinchbat steals your coin.",
+  },
+  [Dungeon.Blackwood]: {
+    meets: "Thornlings, Werewolves, Will-o'-wisps",
+    twist: "The moon rises, and the Werewolves go mad under it.",
+  },
+  [Dungeon.Hoard]: {
+    meets: "Wyrmlings, Armoured Imps, Gold Golems",
+    twist: "Lava and molten gold, and a gate that moves.",
+  },
+};
+
 export const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** A new element with its text and its class. */
+export function tag<K extends keyof HTMLElementTagNameMap>(name: K, text = "", className = "") {
+  const made = document.createElement(name);
+  [made.textContent, made.className] = [text, className];
+  return made;
+}
 
 /**
  * Gives a page the keys for as long as it is up: the game under it hears
@@ -108,30 +129,38 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-/** How the last run ended, in coins. */
-function verdict(session: Session): string {
-  const { broughtHome: home, paid, run, player } = session;
-  if (home === undefined || !run) return "";
-  if (run.endsAtSlot === 0n) return "The room never got down. Your purse is back in your wallet.";
-  const fees = session.fees();
-  const imps = fees > 0n ? ` His imps took ${coins(fees)} in fees.` : "";
+/** What is said of a room that never got down. A run that did is told as a story. */
+function calledOff(session: Session): string {
+  const { broughtHome: home, run } = session;
+  const never = home !== undefined && run?.endsAtSlot === 0n;
+  return never ? "The room never got down. Your purse is back in your wallet." : "";
+}
+
+/** The last run's sums, line by line, as the chain settled them. */
+function settlement(session: Session): [string, string][] {
+  const { broughtHome: home, paid, run, player, cut, standings } = session;
+  if (home === undefined || !run || !player) return [];
+  const less = (sum: bigint) => `−${coins(sum)}`;
+  const { name } = DEBTORS[player.hero];
+  const lines: [string, string][] = [["Purse staked", coins(run.purse)]];
+  // What a hero made and spent below only counts for one who got out with it.
   if (paid) {
-    const loan = paid.loan > 0n ? ` and the loan ${coins(paid.loan)}` : "";
-    return `You walked out with ${coins(home)} HELLER. The toll cost you ${coins(paid.toll)}${loan}.${imps}${hisCut(session)}`;
+    if (player.heller > 0n) lines.push(["Made below, dust included", `+${coins(player.heller)}`]);
+    if (player.spent > 0n) lines.push(["Wares bought", less(player.spent)]);
+    if (player.thrown > 0n) lines.push(["Coins thrown at him", less(player.thrown)]);
+    if (player.pledged > 0n) lines.push(["Bounties placed", less(player.pledged)]);
+    lines.push(["Toll at the gate", less(paid.toll)]);
   }
-  const how = session.slain()
-    ? "A rival struck you down"
-    : session.health() > 0
-      ? "The gate shut on you"
-      : "You fell";
-  const collected = session.collected();
-  const usurer =
-    collected > 0n
-      ? ` The Usurer had collected ${coins(collected)}.`
-      : player && player.borrowed > 0n
-        ? " The Usurer was paid first."
-        : "";
-  return `${how}. ${coins(home)} of your ${coins(run.purse)} HELLER came back.${usurer}${imps}`;
+  if (paid && paid.loan > 0n) lines.push(["Loan repaid", less(paid.loan)]);
+  if (session.collected() > 0n) lines.push(["The Usurer collected", less(session.collected())]);
+  if (session.fees() > 0n) lines.push(["His imps' fees", less(session.fees())]);
+  if (cut) lines.push([`His cut, toward ${name}'s debt`, less(cut)]);
+  // Whoever does not walk out leaves a share of the purse below.
+  const taken = session.collected() + session.fees();
+  if (!paid && taken === 0n) lines.push(["Lost below", less(run.purse - home)]);
+  const standing = standings?.[player.hero];
+  if (cut && standing && owing(standing) === 0n) lines.push([`${name}'s contract`, "Redeemed"]);
+  return lines;
 }
 
 /** The last run as its story is told from: how it ended and what the chain paid and took. */
@@ -164,6 +193,8 @@ function storyCard(session: Session): () => boolean {
     element("story-lines"),
     element("story-receipt"),
   ];
+  const [home, net] = [element("story-home"), element("story-net")];
+  const face = element<HTMLImageElement>("story-face");
   const link = element<HTMLAnchorElement>("story-link");
   let told: Story | undefined;
   let toldOf = "";
@@ -210,6 +241,9 @@ function storyCard(session: Session): () => boolean {
       [told, toldOf] = [tell(bill), of];
       write(headline, told.headline);
       headline.style.color = told.colour;
+      // He does not like to see a debtor walk out.
+      const mood = bill.ending === "out" ? "annoyed_" : "";
+      face.src = `/assets/portraits/usurer_${mood}128.png`;
       write(title, told.title);
       lines.replaceChildren(
         ...told.lines.map((line) => {
@@ -219,20 +253,20 @@ function storyCard(session: Session): () => boolean {
         }),
       );
       if (session.address) link.href = explorer(session.address);
+      receipt.replaceChildren(
+        ...settlement(session).flatMap(([about, sum]) => [
+          Object.assign(document.createElement("dt"), { textContent: about }),
+          Object.assign(document.createElement("dd"), { textContent: sum }),
+        ]),
+      );
+      write(home, coins(bill.home));
+      // Up or down against the purse the run began with.
+      const won = bill.home - bill.purse;
+      write(net, won < 0n ? `▼ ${coins(-won)}` : `▲ ${coins(won)}`);
+      net.className = won < 0n ? "falling" : "rising";
     }
-    write(receipt, verdict(session));
     return true;
   };
-}
-
-/** What the Usurer took of the last run's profit toward the debtor's contract. */
-function hisCut(session: Session): string {
-  const { cut, player, standings } = session;
-  if (!cut || !player) return "";
-  const { name } = DEBTORS[player.hero];
-  const standing = standings?.[player.hero];
-  const redeemed = standing && owing(standing) === 0n ? ` ${name} is redeemed.` : "";
-  return ` The Usurer's cut was ${coins(cut)}, toward ${name}'s debt.${redeemed}`;
 }
 
 /** What the Usurer says at his stall in town about the chosen debtor's contract. */
@@ -271,7 +305,9 @@ function contractCard(session: Session): () => void {
       : "";
     write(
       owes,
-      redeemed ? `Redeemed. ${heirloom.back}` : `${heirloom.name} is with the Usurer.${paid}`,
+      redeemed
+        ? `Redeemed. ${heirloom.back}`
+        : `The Usurer holds ${heirloom.name[0].toLowerCase()}${heirloom.name.slice(1)}.${paid}`,
     );
     const share = standing ? Number((standing.repaid * 100n) / standing.debt) : 0;
     bar.style.width = `${share}%`;
@@ -285,7 +321,7 @@ function contractCard(session: Session): () => void {
  */
 function wardrobe(session: Session): (open: boolean) => void {
   const row = element("debtor-worn");
-  const empty = ["Nothing worn", "No pet"];
+  const empty = ["Nothing worn", "No pet", "No arm"];
   const slots = [...row.querySelectorAll("button")].map((button, i) => {
     const slot = i as Slot;
     button.addEventListener("click", () => session.change(slot));
@@ -310,7 +346,8 @@ function wardrobe(session: Session): (open: boolean) => void {
       const { name, file, does } = GEAR[wears.gear];
       const path = `/assets/tickets/${file}.png`;
       if (!picture.src.endsWith(path)) picture.src = path;
-      write(label, `${name}. ${does}`);
+      const left = wears.charges ? ` ${wears.charges.left} left in it.` : "";
+      write(label, `${name}. ${does}${left}`);
     }
     row.hidden = !open || !any;
   };
@@ -427,10 +464,9 @@ function shop(session: Session): () => void {
       write(label, `${number} · ${name} · ${coins(session.priceOf(ware))}`);
       button.disabled = !session.canBuy(ware);
       const held = session.carries(ware);
-      carried.hidden = held === 0;
-      write(count, key ? `${key.toUpperCase()} ×${held}` : "");
+      carried.classList.toggle("none", held === 0);
+      write(count, `${key ? `${key.toUpperCase()} ` : ""}×${held}`);
     }
-    belt.hidden = !session.inRun() || stock.every(({ carried }) => carried.hidden);
   };
 }
 
@@ -459,129 +495,21 @@ function chipText(session: Session, potion: Potion, key: string): string {
   const left = potion === Potion.Healing ? 0 : session.worksFor(potion);
   if (left > 0) return `${Math.ceil(left)}s`;
   if (session.canBrew(potion)) return key.toUpperCase();
-  return bag.potionsLeft > 0 && bag.held[potion] > 0 ? `${bag.held[potion]}/${bag.takes}` : "";
+  return `${bag.held[potion]}/${bag.takes}`;
 }
 
-const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+/** The icon of each arm on the item bar. */
+const ARM_ICONS: Partial<Record<Gear, string>> = {
+  [Gear.Crossbow]: "weapon_crossbow",
+  [Gear.Pike]: "weapon_spear",
+};
 
-/**
- * The line about whose coin is at stake: a guest's, kept in this browser, or
- * that of a wallet the player brought. It can only change between runs.
- */
-function showWallet(session: Session): void {
-  const row = element("wallet");
-  const quiet = (label: string, onClick: () => void) => {
-    const button = document.createElement("button");
-    button.className = "quiet";
-    button.textContent = label;
-    button.addEventListener("click", onClick);
-    return button;
-  };
-  const says = (text: string) =>
-    Object.assign(document.createElement("span"), { textContent: text });
+/** How long a banner stays over a run, in milliseconds. Its fading is in the stylesheet. */
+const BANNER_MS = 1800;
 
-  /** A field to type in. What is typed stays there: the game hears none of it. */
-  const field = (type: string, hint: string, length: number, onEnter: () => void) => {
-    const input = Object.assign(document.createElement("input"), { type, placeholder: hint });
-    input.maxLength = length;
-    input.autocomplete = type === "email" ? "email" : "one-time-code";
-    input.addEventListener("keydown", (event) => {
-      event.stopPropagation();
-      if (event.key === "Enter") onEnter();
-    });
-    input.addEventListener("keyup", (event) => event.stopPropagation());
-    return input;
-  };
-  /** Runs one step of signing in, and says why if it did not work. */
-  const attempt = async (step: () => Promise<void>, failed: string, back: () => void) => {
-    row.replaceChildren(says("One moment…"));
-    try {
-      await step();
-    } catch (error) {
-      console.warn(error);
-      row.replaceChildren(says(failed), quiet("Back", back));
-    }
-  };
-  /** Asks for an address, sends a code there, and signs in whoever types it in. */
-  const askEmail = () => {
-    const send = () => {
-      const address = email.value.trim();
-      if (!email.checkValidity() || address === "") return email.focus();
-      void attempt(
-        async () => {
-          await sendCode(address);
-          askCode(address);
-        },
-        "That address took no code.",
-        askEmail,
-      );
-    };
-    const email = field("email", "you@example.com", 254, send);
-    row.replaceChildren(email, quiet("Send me a code", send), quiet("Stay a guest", draw));
-    email.focus();
-  };
-  const askCode = (address: string) => {
-    const enter = () =>
-      void attempt(
-        async () => {
-          const { wallet } = await signIn(address, code.value.trim());
-          await session.use(wallet);
-          draw();
-        },
-        "That code did not work.",
-        () => askCode(address),
-      );
-    const code = field("text", "The code from the e-mail", 6, enter);
-    code.inputMode = "numeric";
-    row.replaceChildren(code, quiet("Sign in", enter), quiet("Stay a guest", draw));
-    code.focus();
-  };
-
-  const draw = () => {
-    const connected = session.connected();
-    const email = signedInAs();
-    if (connected && email) {
-      const leave = () =>
-        void signOut()
-          .catch(console.warn)
-          .then(() => session.use())
-          .then(draw);
-      return row.replaceChildren(says(`Signed in as ${email}`), quiet("Sign out", leave));
-    }
-    if (connected) {
-      // Whatever the wallet makes of the goodbye, the page lets go of it.
-      const leave = () =>
-        void disconnect()
-          .catch(console.warn)
-          .then(() => session.use())
-          .then(draw);
-      return row.replaceChildren(says(`Wallet ${short(connected)}`), quiet("Disconnect", leave));
-    }
-    const ways = canSignIn ? [quiet("Sign in", askEmail)] : [];
-    row.replaceChildren(says("Playing as a guest"), ...ways, quiet("Connect a wallet", choose));
-  };
-  /** Offers the wallets this browser has. They are looked up now, as they can turn up late. */
-  const choose = () => {
-    const found = wallets();
-    if (found.length === 0) return row.replaceChildren(says("No Solana wallet in this browser."));
-    row.replaceChildren(
-      says("Set it to devnet first:"),
-      ...found.map((wallet) =>
-        quiet(wallet.name, async () => {
-          try {
-            await session.use(await connect(wallet));
-          } catch (error) {
-            // Turned down in the wallet, most likely: still a guest.
-            console.warn(error);
-          }
-          draw();
-        }),
-      ),
-      quiet("Stay a guest", draw),
-    );
-  };
-  draw();
-}
+/** How long the purse on the banner of an escape counts up for, and the cracks stay on a doubled debt. */
+const COUNT_MS = 700;
+const CRACK_MS = 1200;
 
 /** The debt bar flashes for this long before a debt doubles. */
 const CALL_WARNING_SECONDS = 10;
@@ -620,9 +548,13 @@ function showHearts(row: HTMLElement, health: number, full: number): void {
  * Q and E, go through the cast while no run is on and no seat is taken. The
  * pick is kept for the next visit.
  */
-function showDebtors(session: Session): void {
-  const [name, hearts, debt, weapon, says] = [
-    element("debtor-name"),
+function showDebtors(session: Session, busy: () => boolean): (hero: Hero) => void {
+  const [name, calling] = [element("debtor-name"), element("debtor-calling")];
+  const faces = [
+    element<HTMLImageElement>("debtor-face"),
+    element<HTMLImageElement>("account-face"),
+  ];
+  const [hearts, debt, weapon, says] = [
     element("debtor-hearts"),
     element("debtor-debt"),
     element("debtor-weapon"),
@@ -633,7 +565,9 @@ function showDebtors(session: Session): void {
     const debtor = DEBTORS[hero];
     session.chosen = hero;
     localStorage.setItem(HERO_KEY, String(hero));
-    write(name, `${debtor.name}, ${debtor.calling}`);
+    write(name, debtor.name);
+    write(calling, debtor.calling);
+    for (const face of faces) face.src = `/assets/portraits/${debtor.sheet}_128.png`;
     showHearts(hearts, debtor.health, debtor.health);
     write(debt, debtor.debt);
     write(weapon, debtor.weapon);
@@ -642,7 +576,7 @@ function showDebtors(session: Session): void {
   };
   const cast = Object.keys(DEBTORS).length;
   const turn = (by: number) => {
-    if (session.canChoose()) pick((session.chosen + by + cast) % cast);
+    if (session.canChoose() && !busy()) pick((session.chosen + by + cast) % cast);
   };
   element("before").addEventListener("click", () => turn(-1));
   element("after").addEventListener("click", () => turn(1));
@@ -653,6 +587,7 @@ function showDebtors(session: Session): void {
   });
   const kept = Number(localStorage.getItem(HERO_KEY));
   pick(kept in DEBTORS ? kept : Hero.Garrick);
+  return pick;
 }
 
 /** Sets text only when it changed, so the page is not laid out every frame. */
@@ -668,7 +603,7 @@ function write(target: HTMLElement, text: string): void {
  * session. The town says where in it the hero stands, and `onEnter` is
  * called when the player picks a way down.
  */
-export function showHud(session: Session, town: Town, onEnter: () => void): void {
+export function showHud(session: Session, town: Town, onEnter: () => void): (hero: Hero) => void {
   const [hud, square, door] = [element("hud"), element("town"), element("door")];
   const [descend, ledger, stall] = [element("descend"), element("ledger"), element("stall")];
   const [before, after] = [element("before"), element("after")];
@@ -722,6 +657,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   const [brew, omen] = [element("brew"), element("omen")];
   const [boss, bossName, bossBar] = [element("boss"), element("boss-name"), element("boss-bar")];
   const [ability, abilityIcon] = [element("ability"), element("ability-icon")];
+  const [own, ownIcon] = [element("weapon"), element("weapon-icon")];
+  const pactSlot = element("owing");
+  const [armSlot, armIcon, armCount] = [element("arm"), element("arm-icon"), element("arm-count")];
   const [abilityName, abilityKey] = [element("ability-name"), element("ability-key")];
   let escaped = localStorage.getItem(ESCAPED_KEY) !== null;
   /** When the Hoarder that is about was first seen, on the page's clock. */
@@ -731,6 +669,78 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   /** When the dungeon's master was first seen awake. */
   let masterSince: number | undefined;
   let [found, dropped, foundSince] = [Gear.None, Gear.None, 0];
+
+  /**
+   * The turns of a run that are shouted across the screen for a moment, each
+   * with whether it has come to pass. A banner goes up when one of them
+   * turns true while the page watches, never for what it finds already so.
+   */
+  const banner = element("banner");
+  const [shout, figure] = [...banner.firstElementChild!.children];
+  const under = banner.lastElementChild!;
+  /** Two of them are drawn: `drawn` names the picture that stands for the word. */
+  type Turn = { has: () => boolean; says: () => [string, string]; colour: string; drawn?: string };
+  const turns: Turn[] = [
+    {
+      has: () => session.collected() > 0n,
+      says: () => ["Liquidated", `The Usurer took ${coins(session.collected())}`],
+      colour: "var(--violet)",
+      drawn: "liquidated",
+    },
+    {
+      has: () => !!session.player?.leftAtSlot,
+      says: () => ["Escaped", "You are out, and what you carry is yours"],
+      colour: "var(--amber)",
+      drawn: "escaped",
+    },
+    {
+      has: () => session.health() === 0 && !session.player?.leftAtSlot,
+      says: () => [session.slain() ? "Struck down" : "You fell", "Part of your purse stays below"],
+      colour: "var(--ember)",
+    },
+    {
+      has: () => session.gateOpensIn() === 0 && session.debt() > 0n,
+      says: () => ["Loans called in", "His imps are coming for your purse"],
+      colour: "var(--violet)",
+    },
+    {
+      has: () => session.master() !== undefined,
+      says: () => [
+        `${DUNGEONS[session.run!.dungeon].master} wakes`,
+        "Every blow knocks gold off him",
+      ],
+      colour: "var(--ember)",
+    },
+  ];
+  let came: boolean[] | undefined;
+  let owedBefore = 0n;
+  let lowered = 0;
+  const shoutTurns = (playing: boolean) => {
+    if (!playing) return void (came = undefined);
+    const now = turns.map((turn) => turn.has());
+    const news = came ? turns.find((_, i) => now[i] && !came![i]) : undefined;
+    came = now;
+    if (!news) return;
+    [shout.textContent, under.textContent] = news.says();
+    banner.style.color = news.colour;
+    banner.className = news.drawn ?? "";
+    if (news.drawn === "escaped") {
+      // The purse that got out counts up in the banner's slot.
+      const [out, began] = [Number(session.carried()), performance.now()];
+      const count = () => {
+        const part = Math.min(1, (performance.now() - began) / COUNT_MS);
+        figure.textContent = `+${coins(BigInt(Math.round(out * part)))}`;
+        if (part < 1) requestAnimationFrame(count);
+      };
+      count();
+    }
+    // Hidden and shown again, so that one banner after another starts its fading anew.
+    banner.hidden = true;
+    void banner.offsetWidth;
+    banner.hidden = false;
+    clearTimeout(lowered);
+    lowered = window.setTimeout(() => (banner.hidden = true), BANNER_MS);
+  };
   let offered = "";
   // A chip for each colour of fragment: its picture and what there is to say about it.
   const chips = POTIONS.map(({ potion, key, name, icon }) => {
@@ -746,16 +756,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     brew.append(chip);
     return { potion, key, chip, says };
   });
-  const spent = document.createElement("span");
-  spent.textContent = "no more potions";
-  brew.append(spent);
 
   // The dungeon the Tollkeeper lets the player down to: the one they chose last.
   let dungeon: Dungeon = Number(localStorage.getItem(DUNGEON_KEY));
   if (!(dungeon in DUNGEONS)) dungeon = Dungeon.OldMint;
   const ways = (Object.keys(DUNGEONS).map(Number) as Dungeon[]).map((way) => {
     const button = document.createElement("button");
-    button.textContent = DUNGEONS[way].name;
+    const picture = new Image();
+    [picture.src, picture.alt] = [`/assets/ui/maps/${DUNGEONS[way].files}.png`, ""];
+    const lines = [DUNGEONS[way].name, WAYS[way].meets, `Boss: ${DUNGEONS[way].master}`].map(
+      (line, i) => Object.assign(document.createElement(i ? "span" : "b"), { textContent: line }),
+    );
+    const twist = Object.assign(document.createElement("i"), { textContent: WAYS[way].twist });
+    button.append(picture, ...lines, twist);
     button.addEventListener("click", () => choose(way));
     return { way, button };
   });
@@ -763,7 +776,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     dungeon = chosen;
     localStorage.setItem(DUNGEON_KEY, String(chosen));
     for (const { way, button } of ways) {
-      button.classList.toggle("quiet", way !== chosen);
+      button.classList.toggle("chosen", way === chosen);
       button.setAttribute("aria-pressed", String(way === chosen));
     }
   };
@@ -775,9 +788,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     void session.enter(room, dungeon);
   };
   element("rooms").append(
-    ...ROOMS.map(([room, name], i) => {
+    ...ROOMS.map(([room, name, what], i) => {
       const button = document.createElement("button");
-      button.textContent = `${i + 1} · ${name}`;
+      const key = Object.assign(document.createElement("kbd"), { textContent: String(i + 1) });
+      const about = Object.assign(document.createElement("small"), { textContent: what });
+      button.append(key, name, about);
       button.addEventListener("click", () => enter(room));
       return button;
     }),
@@ -788,14 +803,20 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
   });
   write(
     element("stake"),
-    `Every run stakes ${coins(PURSE)} HELLER. In a duel, a squad or a room of 8 you meet whoever else is waiting.`,
+    `Every run stakes a purse of ${coins(PURSE)} HELLER. With others, you meet whoever else is waiting, and bots take the empty seats.`,
   );
   start.addEventListener("click", () => {
     onEnter();
     void session.start();
   });
-  showWallet(session);
-  showDebtors(session);
+  // At the Merchant's stall in town E is his, not the next debtor's.
+  const atMerchant = () => !session.inRun() && town.station === "merchant";
+  const pick = showDebtors(session, atMerchant);
+  const toExchange = () => element("exchange-open").click();
+  element("stall-exchange").addEventListener("click", toExchange);
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    if (!repeat && key.toLowerCase() === "e" && atMerchant()) toExchange();
+  });
   element("turn-back").addEventListener("click", () => void session.leaveLobby());
   invite.addEventListener("click", async () => {
     const link = new URL(location.href);
@@ -814,7 +835,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     if (key.toLowerCase() === "q") session.throwCoins();
     if (key.toLowerCase() === "b") session.placeBounty();
     const brews = POTIONS.find((potion) => potion.key === key.toLowerCase());
-    if (brews && escaped) session.brew(brews.potion);
+    if (brews) session.brew(brews.potion);
     if (key.toLowerCase() !== "e") return;
     session.walkOut();
     session.sell();
@@ -970,35 +991,59 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       const exact = `${coins(session.carried())} HELLER`;
       if (purse.title !== exact) purse.title = exact;
       const fetches = session.bid();
-      write(dust, fetches > 0n ? `dust ${running(fetches)}` : "no dust");
-      write(drop, `kill +${running(session.killPays())}`);
+      write(dust, fetches > 0n ? `Dust sells for ${running(fetches)}` : "No dust yet");
+      write(drop, `A kill pays ${running(session.killPays())}`);
       patience.style.width = `${Math.round(session.patience() * 100)}%`;
-      const brews = escaped && session.stage === "playing" && !out;
+      // Every slot of the bar is always there: one with nothing in it is dim.
+      const bag = playing ? session.fragments() : undefined;
       for (const { potion, key, chip: shownAs, says } of chips) {
-        const text = brews ? chipText(session, potion, key) : "";
-        shownAs.hidden = text === "";
-        write(says, text);
-        shownAs.classList.toggle("ready", brews && session.canBrew(potion));
+        const dry = bag?.potionsLeft[potion] === 0;
+        write(says, bag ? (dry ? "0 left" : chipText(session, potion, key)) : "");
+        shownAs.classList.toggle("ready", !!bag && session.canBrew(potion));
+        shownAs.classList.toggle("none", !bag || dry || bag.held[potion] === 0);
+        const left = bag ? `${bag.potionsLeft[potion]} more this run` : "";
+        if (shownAs.title !== left) shownAs.title = left;
       }
-      spent.hidden = !brews || (session.fragments()?.potionsLeft ?? 1) > 0;
-      brew.hidden = spent.hidden && chips.every(({ chip }) => chip.hidden);
-      ability.hidden = !playing || !session.player;
-      if (!ability.hidden) {
-        const { hero } = session.player!;
+      const carried = playing ? session.arm() : undefined;
+      armSlot.classList.toggle("none", !carried || carried.left === 0);
+      write(armCount, carried ? `F ×${carried.left}` : "F");
+      const picture = carried ? `url("/assets/icons/${ARM_ICONS[carried.gear]}_32.png")` : "";
+      if (armIcon.style.backgroundImage !== picture) armIcon.style.backgroundImage = picture;
+      own.classList.toggle("none", !playing);
+      ability.classList.toggle("none", !playing);
+      pactSlot.classList.toggle("owes", session.debt() > 0n);
+      pactSlot.title = session.debt() > 0n ? "You owe the Usurer" : "No loan";
+      if (session.player) {
+        const { hero } = session.player;
+        const sheet = `url("/assets/sprites/${DEBTORS[hero].sheet}_48.png")`;
+        if (ownIcon.style.backgroundImage !== sheet) ownIcon.style.backgroundImage = sheet;
         const rest = session.abilityRest();
-        // The pictures stand in a row, in the order of the heroes.
-        abilityIcon.style.backgroundPositionX = `${(hero * 100) / 7}%`;
+        // Its picture goes grey while it rests.
+        const icon = `ability_${DEBTORS[hero].sheet}${rest > 0 ? "_cooling" : ""}_64`;
+        if (abilityIcon.dataset.icon !== icon) {
+          abilityIcon.dataset.icon = icon;
+          abilityIcon.style.backgroundImage = `url("/assets/ui/${icon}.png")`;
+        }
         write(abilityName, DEBTORS[hero].ability.name);
         write(abilityKey, rest > 0 ? `${Math.ceil(rest)} s` : "C");
         ability.classList.toggle("ready", rest === 0);
       }
+      shoutTurns(session.stage === "playing");
       const word = session.stage === "playing" ? news() : "";
       omen.hidden = word === "";
       write(omen, word);
       const rising = session.rising();
-      write(price, `${percent(session.price())} ${rising ? "▲" : "▼"}`);
+      write(price, `${rising ? "▲" : "▼"} ${percent(session.price())}`);
       price.className = rising ? "rising" : "falling";
       const owes = session.debt();
+      // A debt that has just doubled cracks its bar.
+      if (owedBefore > 0n && owes >= 2n * owedBefore) {
+        debt.classList.remove("cracked");
+        void debt.offsetWidth;
+        debt.classList.add("cracked");
+        setTimeout(() => debt.classList.remove("cracked"), CRACK_MS);
+      }
+      owedBefore = owes;
       const hunted = session.hunted();
       debt.hidden = owes === 0n && !hunted;
       debt.classList.toggle("hunted", hunted);
@@ -1055,7 +1100,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
       const storied = showStory();
       const word =
         over && !storied
-          ? verdict(session)
+          ? calledOff(session)
           : waiting && !session.note
             ? atTheDoor(session)
             : session.note || (at || !free ? "" : wayDown);
@@ -1070,7 +1115,6 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
         pocket,
         `${held === undefined ? "" : `${coins(held)} HELLER in your wallet. `}Whoever comes with none is fronted a purse.`,
       );
-      element("wallet").hidden = !session.canChangeWallet();
       showContract();
       write(terms, contract(session));
       const standing = session.standings?.[session.chosen];
@@ -1093,4 +1137,5 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     requestAnimationFrame(draw);
   };
   draw();
+  return pick;
 }

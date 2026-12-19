@@ -7,6 +7,7 @@
  */
 
 export * from "./bank";
+export * from "./charges";
 export * from "./contract";
 export * from "./exchange";
 export * from "./listing";

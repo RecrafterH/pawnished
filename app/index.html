@@ -12,34 +12,13 @@
   <body>
     <div id="game"></div>
     <div id="hud" hidden>
-      <div class="carried">
-        <div class="panel purse">
-          <svg class="coin" viewBox="0 0 14 14" aria-hidden="true">
-            <circle cx="7" cy="7" r="6.5" fill="#B87A10" />
-            <circle cx="7" cy="6.5" r="6" fill="#FFB020" />
-            <path
-              d="M5 3.5V9.5M9 3.5V9.5M5 6.5H9"
-              stroke="#0B1418"
-              stroke-width="1.6"
-              fill="none"
-            />
-          </svg>
+      <div class="panel purse">
+        <div class="held">
+          <img class="coin" src="/assets/logo/heller_token_64.png" alt="HELLER" />
           <span id="heller" class="figure"></span>
           <div id="hearts" class="hearts" role="img"></div>
         </div>
-        <div id="pouch" class="panel">
-          <span id="dust"></span>
-          <span id="price"></span>
-          <span id="drop"></span>
-        </div>
-        <div id="brew" class="panel" hidden></div>
-        <div id="belt" class="panel" hidden></div>
-        <div id="ability" class="panel" hidden>
-          <span id="ability-icon"></span>
-          <span id="ability-name"></span>
-          <span id="ability-key"></span>
-        </div>
-        <div id="debt" class="panel" hidden>
+        <div id="debt" hidden>
           <div class="bar">
             <div id="debt-next"></div>
             <div id="debt-bar"></div>
@@ -60,6 +39,32 @@
         <div class="bar"><div id="boss-bar"></div></div>
       </div>
       <p id="status" class="panel" hidden></p>
+      <div id="banner" hidden>
+        <p><b></b><i></i></p>
+        <span></span>
+      </div>
+      <div id="carry">
+        <div id="weapon" class="slot" title="Your own weapon">
+          <i id="weapon-icon"></i>
+          <b class="key">Space</b>
+        </div>
+        <div id="ability" class="slot">
+          <i id="ability-icon"></i>
+          <b id="ability-key" class="key"></b>
+          <span id="ability-name"></span>
+        </div>
+        <div id="brew"></div>
+        <div id="belt"></div>
+        <div id="arm" class="slot" title="A found arm">
+          <i id="arm-icon"></i><b id="arm-count" class="key"></b>
+        </div>
+        <div id="pouch">
+          <span id="dust"></span>
+          <span id="price"></span>
+          <span id="drop"></span>
+        </div>
+        <div id="owing" class="slot"><i></i></div>
+      </div>
     </div>
     <div id="pact" class="panel counter" hidden>
       <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
@@ -69,7 +74,7 @@
       </div>
     </div>
     <div id="trade" class="panel counter" hidden>
-      <div class="merchant" role="img" aria-label="The Merchant"></div>
+      <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
       <div>
         <p id="trade-line"></p>
         <button id="sell">E · Sell the dust</button>
@@ -96,15 +101,29 @@
       </div>
     </div>
     <div id="town">
-      <p class="wordmark"><span>Pawn</span>ished</p>
-      <button id="book-open" class="quiet">B · Pawn Book</button>
-      <button id="exchange-open" class="quiet">X · Exchange</button>
-      <p id="held" class="panel" hidden></p>
+      <header id="bar">
+        <img src="/assets/logo/pawnished_crest_x2.png" alt="" />
+        <img class="wordmark" src="/assets/logo/pawnished_wordmark_x2.png" alt="Pawnished" />
+        <nav>
+          <button id="cast-open" class="tab">Debtors <kbd>Tab</kbd></button>
+          <button id="book-open" class="tab">Pawn Book <kbd>B</kbd></button>
+          <button id="exchange-open" class="tab">Exchange <kbd>X</kbd></button>
+        </nav>
+        <p id="held" hidden></p>
+        <button id="account-open" class="tab">
+          <img id="account-face" alt="" />
+          <span id="account-name"></span>
+        </button>
+      </header>
       <div id="foot">
         <div id="debtor" class="panel">
           <div class="row">
             <button id="before" class="quiet" aria-label="The debtor before">◀</button>
-            <p id="debtor-name"></p>
+            <img id="debtor-face" alt="" />
+            <div>
+              <p id="debtor-name"></p>
+              <p id="debtor-calling"></p>
+            </div>
             <button id="after" class="quiet" aria-label="The next debtor">▶</button>
           </div>
           <div id="debtor-hearts" class="hearts" role="img"></div>
@@ -119,6 +138,7 @@
           <div id="debtor-worn" hidden>
             <button class="quiet" title="Change what they wear"><img alt="" /><span></span></button>
             <button class="quiet" title="Change their pet"><img alt="" /><span></span></button>
+            <button class="quiet" title="Change their arm"><img alt="" /><span></span></button>
           </div>
           <p id="debtor-weapon"></p>
           <p id="debtor-ability"></p>
@@ -131,66 +151,80 @@
             <button id="invite" class="quiet">Copy invitation</button>
             <button id="turn-back" class="quiet">Leave</button>
           </div>
-          <div id="descend" class="panel counter" hidden>
-            <img src="/assets/portraits/tollkeeper_128.png" alt="The Tollkeeper" />
-            <div>
+          <div id="descend" class="panel" hidden>
+            <div class="head">
+              <h2>Set up the run</h2>
               <p id="stake"></p>
-              <div id="ways" class="row"></div>
-              <div id="rooms" class="row"></div>
             </div>
+            <div id="ways"></div>
+            <p class="caption">Room</p>
+            <div id="rooms"></div>
           </div>
           <div id="ledger" class="panel counter" hidden>
             <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
             <div>
               <p id="pocket"></p>
-              <div id="wallet" class="row"></div>
               <p id="contract"></p>
               <div id="repay" class="row"></div>
             </div>
           </div>
           <div id="ticket" class="panel" hidden>
-            <img id="ticket-picture" alt="A pawn ticket" />
+            <div class="sealed"><img id="ticket-picture" alt="A pawn ticket" /></div>
             <div>
               <p id="ticket-name"></p>
               <p id="ticket-does"></p>
               <p>Its pawn ticket is in your wallet. It is yours to keep or to trade.</p>
-              <a id="ticket-link" target="_blank" rel="noopener">See it on Solana</a>
+              <a id="ticket-link" class="plate" target="_blank" rel="noopener">
+                <span>See it on Solana</span>
+              </a>
             </div>
           </div>
           <div id="stall" class="panel counter" hidden>
-            <div class="merchant" role="img" aria-label="The Merchant"></div>
+            <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
             <div>
               <p>Bring me your dust down below. My price moves, so mind the hour you sell at.</p>
+              <button id="stall-exchange">E · See the Pawn Exchange</button>
             </div>
           </div>
         </div>
       </div>
       <p id="keys">
-        Arrows or WASD to walk · Q or E for another debtor · Down below: Space or J to strike, C for
-        your ability, B for a bounty on the nearest rival, R to throw a flask, V to drink shade, 1
-        or 2 to borrow at a stall, E to open a chest or pay the toll at the gate
+        <kbd>WASD</kbd> walk <kbd>Q</kbd><kbd>E</kbd> another debtor · down below
+        <kbd>Space</kbd> strike <kbd>C</kbd> ability <kbd>E</kbd> use <kbd>B</kbd> bounty
+        <kbd>R</kbd> flask <kbd>V</kbd> shade <kbd>1</kbd><kbd>2</kbd> borrow
       </p>
     </div>
     <div id="story" role="dialog" aria-label="How the run ended" hidden>
       <div class="panel">
         <button id="story-shut" class="quiet" aria-label="Close">✕</button>
-        <p id="story-headline"></p>
-        <div id="story-account">
-          <img src="/assets/portraits/usurer_128.png" alt="" />
-          <div>
-            <p class="caption">The Usurer's account</p>
-            <p id="story-title"></p>
-            <div id="story-lines"></div>
+        <div class="told">
+          <p class="caption">Run complete</p>
+          <p id="story-headline"></p>
+          <div id="story-account">
+            <img id="story-face" src="/assets/portraits/usurer_128.png" alt="" />
+            <div>
+              <p class="caption">The Usurer's account</p>
+              <p id="story-title"></p>
+              <div id="story-lines"></div>
+            </div>
           </div>
         </div>
-        <p class="caption">From the receipt</p>
-        <p id="story-receipt"></p>
+        <div class="bill">
+          <p class="caption">Settlement</p>
+          <dl id="story-receipt"></dl>
+          <div class="sum">
+            <img class="coin" src="/assets/logo/heller_token_64.png" alt="" />
+            <span id="story-home" class="figure"></span>
+            <span>HELLER<br />to your wallet</span>
+            <b id="story-net"></b>
+          </div>
+          <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
+        </div>
         <div class="row">
           <button id="story-done">Back to the square</button>
           <button id="story-post" class="quiet">Post on X</button>
           <button id="story-card" class="quiet">Save the card</button>
         </div>
-        <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
       </div>
     </div>
     <div id="book" class="leaves" role="dialog" aria-label="The Pawn Book" hidden>
@@ -206,7 +240,7 @@
         <div id="book-heirlooms"></div>
         <p>Pay a debtor's contract off and the Usurer hands theirs back.</p>
         <h2>Standings</h2>
-        <p id="book-record"></p>
+        <div id="book-record"></div>
         <h3>Most carried home</h3>
         <ol id="book-profit" class="ranks"></ol>
         <h3>Largest loan carried out</h3>
@@ -241,13 +275,35 @@
       </section>
       <button id="exchange-shut">Esc · Close the Exchange</button>
     </div>
+    <div id="cast" role="dialog" aria-label="Choose your debtor" hidden>
+      <header>
+        <h2>Choose your debtor</h2>
+        <p>Every hero is a loan. The Usurer takes a tenth of what a run makes, until it is paid.</p>
+        <p id="cast-redeemed"></p>
+        <button id="cast-shut">Esc · Back to the square</button>
+      </header>
+      <div id="cast-cards"></div>
+    </div>
+    <div id="account" role="dialog" aria-label="Your account" hidden>
+      <div class="panel">
+        <button id="account-shut" class="quiet" aria-label="Close">✕</button>
+        <h2>Your account</h2>
+        <div id="account-body"></div>
+      </div>
+    </div>
     <div id="return" hidden><p class="panel">Back to your run…</p></div>
     <div id="title" hidden>
       <div>
-        <h1><span>Pawn</span>ished</h1>
+        <div class="mark">
+          <img src="/assets/logo/pawnished_crest_x4.png" alt="" />
+          <h1><img src="/assets/logo/pawnished_wordmark_x8.png" alt="Pawnished" /></h1>
+        </div>
         <p id="motto">Borrow. Trade. Get liquidated.</p>
         <p id="owes">Everyone down here owes him.</p>
-        <button id="play">Play</button>
+        <div class="row">
+          <button id="play">Play as guest</button>
+          <button id="title-signin" class="quiet" hidden>Sign in</button>
+        </div>
         <p>No wallet needed. A run alone takes three minutes.</p>
         <ol>
           <li><b>Borrow</b> from the Usurer</li>

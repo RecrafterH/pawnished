@@ -322,6 +322,7 @@ impl World {
         );
         for mint in shown {
             create.accounts.extend(self.showing(&host.pubkey(), &mint));
+            create.accounts.extend(self.charges_shown(&mint));
         }
         let team = self.team.insecure_clone();
         self.send_to(Base, create, &[&team, host])?;
@@ -1058,6 +1059,51 @@ impl World {
         ]
     }
 
+    /// The fourth account an arm takes: the record of its charges.
+    pub fn charges_shown(&self, mint: &Pubkey) -> Option<AccountMeta> {
+        let gear = self.read::<Stub>(Base, &stub_address(mint)).gear;
+        (gear.charges().1 > 0).then(|| AccountMeta::new(charges_address(mint), false))
+    }
+
+    /// What is left in an arm.
+    pub fn charges(&self, mint: &Pubkey) -> u16 {
+        self.read::<pawnished::Charges>(Base, &charges_address(mint))
+            .left
+    }
+
+    /// Leaves the lobby with the arm this ticket is for.
+    pub fn leave_armed(&mut self, run: Pubkey, who: &Keypair, mint: &Pubkey) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        let leaving = self.leaving(run, &who.pubkey(), team.pubkey());
+        let mut leave = instruction(leaving, ix::LeaveLobby {});
+        leave.accounts.extend([
+            AccountMeta::new_readonly(stub_address(mint), false),
+            AccountMeta::new(charges_address(mint), false),
+        ]);
+        self.send_to(Base, leave, &[&team, who])
+    }
+
+    /// Looses a bolt or thrusts a pike.
+    pub fn use_arm(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        direction: Direction,
+        number: u32,
+    ) -> Result<(), String> {
+        let mut uses = instruction(
+            accounts::UseArm {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+            },
+            ix::UseArm { direction, number },
+        );
+        uses.accounts.extend(self.players_of(run));
+        self.send_to(Ephemeral, uses, &[who])
+    }
+
     /// Offers a wallet's pawn ticket on the Pawn Exchange.
     pub fn list(&mut self, seller: &Keypair, mint: &Pubkey, price: u64) -> Result<(), String> {
         self.send(
@@ -1155,6 +1201,7 @@ impl World {
             mint,
             ticket: ticket_address(wallet, &mint),
             stub: stub_address(&mint),
+            charges: charges_address(&mint),
             token_program: token_2022::ID,
             associated_token_program: associated_token::ID,
             system_program: system_program::ID,
@@ -1543,6 +1590,10 @@ pub fn listing_address(mint: &Pubkey, seller: &Pubkey) -> Pubkey {
 
 pub fn exchange_address() -> Pubkey {
     address(&[pawnished::EXCHANGE_SEED])
+}
+
+pub fn charges_address(mint: &Pubkey) -> Pubkey {
+    address(&[pawnished::CHARGES_SEED, mint.as_ref()])
 }
 
 pub fn stub_address(mint: &Pubkey) -> Pubkey {

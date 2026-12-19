@@ -107,6 +107,9 @@ pub enum Region {
     Asia,
     Europe,
     America,
+    /// MagicBlock's private rollup. A room is only opened here by someone
+    /// who asks for it: it stands in one place, far from most players.
+    Private,
 }
 
 impl Region {
@@ -116,6 +119,7 @@ impl Region {
             Region::Asia => pubkey!("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57"),
             Region::Europe => pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e"),
             Region::America => pubkey!("MUS3hc9TCw4cGC12vHNoYcCGzJG1txjgQLZWVoeNHNd"),
+            Region::Private => pubkey!("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo"),
         }
     }
 
@@ -143,14 +147,24 @@ pub enum Gear {
     Ferret,
     Fang,
     Scale,
+    Crossbow,
+    Pike,
 }
 
 impl Gear {
-    /// How many there are, counting none.
-    pub const KINDS: usize = 8;
+    /// How many kinds the Pawn Exchange keeps a last price for: more than
+    /// there are, so a new kind needs no room made for it.
+    pub const ROOM: usize = 24;
 
     /// What a chest can hold.
-    pub const FOUND: [Gear; 4] = [Gear::Ring, Gear::Purse, Gear::Hound, Gear::Ferret];
+    pub const FOUND: [Gear; 6] = [
+        Gear::Ring,
+        Gear::Purse,
+        Gear::Hound,
+        Gear::Ferret,
+        Gear::Crossbow,
+        Gear::Pike,
+    ];
 
     /// The name on its pawn ticket.
     pub const fn name(self) -> &'static str {
@@ -163,18 +177,40 @@ impl Gear {
             Gear::Ferret => "Ferret",
             Gear::Fang => "The Alpha's Fang",
             Gear::Scale => "The Dragon's Scale",
+            Gear::Crossbow => "Crossbow",
+            Gear::Pike => "Pike",
         }
     }
 
     /// Where a hero wears it: 0 for what goes on the hand or the belt, 1
-    /// for a pet at their heels. Nothing else is worn.
+    /// for a pet at their heels, 2 for an arm beside their own weapon.
+    /// Nothing else is worn.
     pub const fn slot(self) -> Option<usize> {
         match self {
             Gear::Ring | Gear::Purse => Some(0),
             Gear::Hound | Gear::Ferret => Some(1),
+            Gear::Crossbow | Gear::Pike => Some(2),
             Gear::None | Gear::Hammer | Gear::Fang | Gear::Scale => None,
         }
     }
+
+    /// What an arm holds when it is found, and what a hero takes of that
+    /// into one run. Nothing for what is no arm.
+    pub const fn charges(self) -> (u16, u8) {
+        match self {
+            Gear::Crossbow => (CROSSBOW_CHARGES, CROSSBOW_A_RUN),
+            Gear::Pike => (PIKE_CHARGES, PIKE_A_RUN),
+            _ => (0, 0),
+        }
+    }
+}
+
+/// What is left in an arm. It is kept with the ticket, like its stub, and
+/// only ever goes down: an arm with nothing left is a keepsake.
+#[account]
+#[derive(InitSpace)]
+pub struct Charges {
+    pub left: u16,
 }
 
 /// What the Merchant sells down in the dungeon. It is used up in the run
@@ -249,7 +285,7 @@ pub struct Sale {
 pub struct Exchange {
     pub sold: u64,
     pub sales: [Sale; SALES_KEPT],
-    pub last_price: [u64; Gear::KINDS],
+    pub last_price: [u64; Gear::ROOM],
 }
 
 impl Exchange {
@@ -353,11 +389,16 @@ impl Hero {
         }
     }
 
-    /// The potions this hero may drink in one run.
-    pub fn max_potions(self) -> u8 {
-        match self {
-            Hero::Oswin => ALCHEMIST_MAX_POTIONS,
+    /// The potions of one kind this hero may drink in a run in such a room.
+    pub fn max_potions(self, potion: Potion, room: RoomSize) -> u8 {
+        let long = matches!(room, RoomSize::Squad | RoomSize::Full);
+        let most = match potion {
+            Potion::Healing if long => LONG_RUN_HEALS,
             _ => MAX_POTIONS,
+        };
+        match self {
+            Hero::Oswin => most + ALCHEMIST_MORE_POTIONS,
+            _ => most,
         }
     }
 }
@@ -862,8 +903,8 @@ pub struct PlayerState {
     /// Fragments picked up from monsters, by the potion their colour
     /// brews. They are worth nothing outside the run.
     pub fragments: [u8; 3],
-    /// Potions brewed and drunk in this run.
-    pub potions: u8,
+    /// Potions drunk in this run, of each kind.
+    pub potions: [u8; 3],
     /// The rollup slot until which a potion of haste works.
     pub hasted_until_slot: u64,
     /// The rollup slot until which a potion of strength works.
@@ -887,7 +928,9 @@ pub struct PlayerState {
     /// the place of what a chest held, and nothing takes the hammer's.
     pub find: Gear,
     /// What they wear, by `Gear::slot`.
-    pub worn: [Gear; 2],
+    pub worn: [Gear; 3],
+    /// The bolts or thrusts left in their arm for this run.
+    pub arm_left: u8,
     /// What they carry of the Merchant's wares, in the order of `Ware`, and
     /// the HELLER they have spent on them.
     pub wares: [u8; 4],
@@ -926,7 +969,7 @@ impl PlayerState {
             borrowed: 0,
             borrowed_at_slot: 0,
             fragments: [0; 3],
-            potions: 0,
+            potions: [0; 3],
             hasted_until_slot: 0,
             strong_until_slot: 0,
             next_heart_slot: 0,
@@ -934,7 +977,8 @@ impl PlayerState {
             chest_slot: 0,
             chest_wounds: 0,
             find: Gear::None,
-            worn: [Gear::None; 2],
+            worn: [Gear::None; 3],
+            arm_left: 0,
             wares: [0; 4],
             spent: 0,
             pledged: 0,

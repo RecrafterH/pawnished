@@ -41,7 +41,9 @@ import {
   PURSE_FAR,
   SNARE_REACH,
   ALCHEMIST_BREW_FRAGMENTS,
-  ALCHEMIST_MAX_POTIONS,
+  ALCHEMIST_MORE_POTIONS,
+  LONG_RUN_HEALS,
+  getUseArmInstruction,
   BREW_FRAGMENTS,
   HASTE_STEP_SLOTS,
   Potion,
@@ -114,7 +116,7 @@ import { DEBTORS, reached, swingSlots } from "../heroes";
 import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
 import { records, type WalletRecord } from "./records";
 import { buy, cancel, list, lots, trade, type Lot, type Trade } from "./exchange";
-import { GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
+import { ARM_FAR, GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
 import { WARE_LIMITS, WARE_PRICES } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
@@ -300,7 +302,7 @@ export class Session {
    * What the player has picked to wear, by slot: a ticket's mint, or null
    * for nothing. Left alone, a slot takes the first ticket that fits it.
    */
-  private picked: (Address | null | undefined)[] = [undefined, undefined];
+  private picked: (Address | null | undefined)[] = [undefined, undefined, undefined];
 
   private readonly solana = createSolanaRpc(SOLANA);
   private rollup?: Rollup;
@@ -572,18 +574,28 @@ export class Session {
     this.signing = true;
     const { run, player } = this.at!;
     try {
-      const { rentPayer: playerRent } = (await fetchPlayerState(this.solana, player)).data;
+      const { rentPayer: playerRent, armLeft } = (await fetchPlayerState(this.solana, player)).data;
       const walletHeller = await this.heller.accountOf(this.owner);
-      await this.pay(async () => [
-        await getLeaveLobbyInstructionAsync({
-          leaver: this.key,
-          run,
-          player,
-          playerRent,
-          runRent: lobby.rentPayer,
-          walletHeller,
-        }),
-      ]);
+      // Whoever brought an arm names it, and what they took of it goes back
+      // in. It is looked up by who wears it: the wardrobe no longer offers a
+      // ticket that sits in a lobby.
+      const arm = armLeft
+        ? (await ticketsOf(this.solana, this.owner)).find(
+            (ticket) => ticket.charges && ticket.wearer === player,
+          )
+        : undefined;
+      const named = arm?.charges ? [arm.stub, arm.charges.record] : [];
+      const leave = await getLeaveLobbyInstructionAsync({
+        leaver: this.key,
+        run,
+        player,
+        playerRent,
+        runRent: lobby.rentPayer,
+        walletHeller,
+      });
+      const roles = [AccountRole.READONLY, AccountRole.WRITABLE];
+      const more = named.map((address, i) => ({ address, role: roles[i] }));
+      await this.pay(async () => [{ ...leave, accounts: [...leave.accounts, ...more] }]);
       await this.turnBack();
       return true;
     } catch (error) {
@@ -650,8 +662,13 @@ export class Session {
    */
   wardrobe(slot: Slot): { fits: Ticket[]; wears?: Ticket } {
     // What is on the Exchange stays out of a run: its buyer could not wear it meanwhile.
+    // Nor does an arm with nothing left in it go anywhere.
     const fits = this.tickets.filter(
-      (ticket) => GEAR[ticket.gear].slot === slot && !ticket.worn && !this.lotOf(ticket),
+      (ticket) =>
+        GEAR[ticket.gear].slot === slot &&
+        !ticket.worn &&
+        !this.lotOf(ticket) &&
+        ticket.charges?.left !== 0,
     );
     const picked = this.picked[slot];
     const wears =
@@ -732,7 +749,7 @@ export class Session {
 
   /** The tickets shown at the door of a run, to wear what they are for. */
   private worn(): Ticket[] {
-    return ([0, 1] as const).flatMap((slot) => this.wardrobe(slot).wears ?? []);
+    return ([0, 1, 2] as const).flatMap((slot) => this.wardrobe(slot).wears ?? []);
   }
 
   /**
@@ -1292,6 +1309,43 @@ export class Session {
     return burns;
   }
 
+  /** The arm the hero carries beside their own weapon, and what is left in it for this run. */
+  arm(): { gear: Gear; left: number } | undefined {
+    const gear = this.player?.worn[2] ?? Gear.None;
+    return gear === Gear.None ? undefined : { gear, left: this.player!.armLeft };
+  }
+
+  /**
+   * Looses a bolt or thrusts a pike the way the hero faces. Returns the tile
+   * it ends on: the first thing in its way, or as far as it goes. Undefined
+   * if the hero has no arm with anything left in it.
+   */
+  useArm(): Tile | undefined {
+    const arm = this.arm();
+    if (!arm || arm.left === 0 || !this.canAct() || this.reeling()) return undefined;
+    const direction = this.facing;
+    let at: Tile = this.hero;
+    for (let flown = 0; flown < (ARM_FAR[arm.gear] ?? 0); flown++) {
+      const next = ahead(at.x, at.y, direction);
+      if (this.floor!.isWall(next.x, next.y)) break;
+      at = next;
+      if (this.monsterAt(at.x, at.y) || this.rivalAt(at.x, at.y)) break;
+    }
+    const { run, monsters, player } = this.at!;
+    this.act(swingSlots(this.player!.hero), (number) => {
+      const use = getUseArmInstruction({
+        session: this.key,
+        run,
+        monsters,
+        player,
+        direction,
+        number,
+      });
+      return { ...use, accounts: [...use.accounts, ...this.players(AccountRole.READONLY)] };
+    });
+    return at;
+  }
+
   /**
    * The dust a slime killed now leaves a hero with this much at stake.
    * The monsters of a run have only so much to give, and every kill takes
@@ -1313,16 +1367,21 @@ export class Session {
 
   /**
    * The hero's fragments by the potion their colour brews, what a potion
-   * takes of them and how many the hero may still drink.
+   * takes of them and how many of each the hero may still drink. Each kind
+   * is counted by itself, and a long run has room for one more healing.
    */
-  fragments(): { held: number[]; takes: number; potionsLeft: number } | undefined {
-    const { player } = this;
-    if (!player) return undefined;
+  fragments(): { held: number[]; takes: number; potionsLeft: number[] } | undefined {
+    const { player, run } = this;
+    if (!player || !run) return undefined;
     const alchemist = player.hero === Hero.Oswin;
+    const long = run.room === RoomSize.Squad || run.room === RoomSize.Full;
+    const most = (potion: number) =>
+      (potion === Potion.Healing && long ? LONG_RUN_HEALS : MAX_POTIONS) +
+      (alchemist ? ALCHEMIST_MORE_POTIONS : 0);
     return {
       held: [...player.fragments],
       takes: alchemist ? ALCHEMIST_BREW_FRAGMENTS : BREW_FRAGMENTS,
-      potionsLeft: (alchemist ? ALCHEMIST_MAX_POTIONS : MAX_POTIONS) - player.potions,
+      potionsLeft: [...player.potions].map((drunk, potion) => most(potion) - drunk),
     };
   }
 
@@ -1331,7 +1390,8 @@ export class Session {
     const bag = this.fragments();
     const health = this.health();
     const inside = this.stage === "playing" && !this.player?.leftAtSlot && health > 0;
-    if (!bag || !inside || bag.held[potion] < bag.takes || bag.potionsLeft <= 0) return false;
+    if (!bag || !inside || bag.held[potion] < bag.takes || bag.potionsLeft[potion] <= 0)
+      return false;
     // Nor one that is still working.
     return potion === Potion.Healing ? health < this.fullHealth() : this.worksFor(potion) === 0;
   }

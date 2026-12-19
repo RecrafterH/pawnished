@@ -125,7 +125,9 @@ pub fn handle_create_run<'info>(
     );
     ctx.accounts.player.set_inner(player);
     let player = ctx.accounts.player.key();
-    ctx.accounts.player.worn = gear::put_on(&wallet, player, ctx.remaining_accounts)?;
+    let (worn, arm_left) = gear::put_on(&wallet, player, ctx.remaining_accounts)?;
+    ctx.accounts.player.worn = worn;
+    ctx.accounts.player.arm_left = arm_left;
     let contract = &mut ctx.accounts.contract;
     contract.wallet = wallet;
     contract.hero = hero;

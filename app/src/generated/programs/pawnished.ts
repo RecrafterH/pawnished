@@ -37,6 +37,7 @@ import {
 } from "@solana/program-client-core";
 import {
   getBankCodec,
+  getChargesCodec,
   getContractCodec,
   getExchangeCodec,
   getListingCodec,
@@ -47,6 +48,8 @@ import {
   getStubCodec,
   type Bank,
   type BankArgs,
+  type Charges,
+  type ChargesArgs,
   type Contract,
   type ContractArgs,
   type Exchange,
@@ -77,6 +80,7 @@ import {
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
+  getGrowExchangeInstructionAsync,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -98,6 +102,7 @@ import {
   getTickRunInstruction,
   getTurnTideInstruction,
   getUseAbilityInstruction,
+  getUseArmInstruction,
   getUseWareInstruction,
   parseAskTideInstruction,
   parseAttackInstruction,
@@ -111,6 +116,7 @@ import {
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
   parseDelegatePlayerInstruction,
+  parseGrowExchangeInstruction,
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
@@ -132,6 +138,7 @@ import {
   parseTickRunInstruction,
   parseTurnTideInstruction,
   parseUseAbilityInstruction,
+  parseUseArmInstruction,
   parseUseWareInstruction,
   type AskTideInput,
   type AttackInput,
@@ -145,6 +152,7 @@ import {
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
   type DelegatePlayerAsyncInput,
+  type GrowExchangeAsyncInput,
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
@@ -166,6 +174,7 @@ import {
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
   type ParsedDelegatePlayerInstruction,
+  type ParsedGrowExchangeInstruction,
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
@@ -187,6 +196,7 @@ import {
   type ParsedTickRunInstruction,
   type ParsedTurnTideInstruction,
   type ParsedUseAbilityInstruction,
+  type ParsedUseArmInstruction,
   type ParsedUseWareInstruction,
   type PlaceBountyInput,
   type ProcessUndelegationAsyncInput,
@@ -200,6 +210,7 @@ import {
   type TickRunInput,
   type TurnTideInput,
   type UseAbilityInput,
+  type UseArmInput,
   type UseWareInput,
 } from "../instructions";
 import {
@@ -207,6 +218,7 @@ import {
   findBufferMonstersPda,
   findBufferPlayerPda,
   findBufferRunPda,
+  findChargesPda,
   findDelegationMetadataMonstersPda,
   findDelegationMetadataPlayerPda,
   findDelegationMetadataRunPda,
@@ -230,6 +242,7 @@ export const PAWNISHED_PROGRAM_ADDRESS =
 
 export enum PawnishedAccount {
   Bank,
+  Charges,
   Contract,
   Exchange,
   Listing,
@@ -254,6 +267,17 @@ export function identifyPawnishedAccount(
     )
   ) {
     return PawnishedAccount.Bank;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([154, 62, 123, 73, 135, 197, 83, 61]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Charges;
   }
   if (
     containsBytes(
@@ -362,6 +386,7 @@ export enum PawnishedInstruction {
   ClosePlayer,
   CreateRun,
   DelegatePlayer,
+  GrowExchange,
   JoinRun,
   LeaveLobby,
   LeaveRun,
@@ -383,6 +408,7 @@ export enum PawnishedInstruction {
   TickRun,
   TurnTide,
   UseAbility,
+  UseArm,
   UseWare,
 }
 
@@ -521,6 +547,17 @@ export function identifyPawnishedInstruction(
     )
   ) {
     return PawnishedInstruction.DelegatePlayer;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([61, 56, 215, 225, 64, 116, 169, 140]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.GrowExchange;
   }
   if (
     containsBytes(
@@ -755,6 +792,17 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([103, 82, 23, 144, 230, 245, 124, 120]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.UseArm;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([150, 141, 155, 79, 113, 201, 249, 48]),
       ),
       0,
@@ -787,6 +835,9 @@ export type ParsedPawnishedInstruction<
   | ({
       instructionType: PawnishedInstruction.DelegatePlayer;
     } & ParsedDelegatePlayerInstruction<TProgram>)
+  | ({
+      instructionType: PawnishedInstruction.GrowExchange;
+    } & ParsedGrowExchangeInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
@@ -812,6 +863,7 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.TickRun } & ParsedTickRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.UseAbility } & ParsedUseAbilityInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.UseArm } & ParsedUseArmInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.UseWare } & ParsedUseWareInstruction<TProgram>);
 
 export function parsePawnishedInstruction<TProgram extends string>(
@@ -901,6 +953,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.DelegatePlayer,
         ...parseDelegatePlayerInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.GrowExchange: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.GrowExchange,
+        ...parseGrowExchangeInstruction(instruction),
       };
     }
     case PawnishedInstruction.JoinRun: {
@@ -1047,6 +1106,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseUseAbilityInstruction(instruction),
       };
     }
+    case PawnishedInstruction.UseArm: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.UseArm,
+        ...parseUseArmInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.UseWare: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -1073,6 +1139,7 @@ export type PawnishedPlugin = {
 
 export type PawnishedPluginAccounts = {
   bank: ReturnType<typeof getBankCodec> & SelfFetchFunctions<BankArgs, Bank>;
+  charges: ReturnType<typeof getChargesCodec> & SelfFetchFunctions<ChargesArgs, Charges>;
   contract: ReturnType<typeof getContractCodec> & SelfFetchFunctions<ContractArgs, Contract>;
   exchange: ReturnType<typeof getExchangeCodec> & SelfFetchFunctions<ExchangeArgs, Exchange>;
   listing: ReturnType<typeof getListingCodec> & SelfFetchFunctions<ListingArgs, Listing>;
@@ -1133,6 +1200,10 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<DelegatePlayerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getDelegatePlayerInstructionAsync> & SelfPlanAndSendFunctions;
+  growExchange: (
+    input: MakeOptional<GrowExchangeAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getGrowExchangeInstructionAsync> & SelfPlanAndSendFunctions;
   joinRun: (
     input: MakeOptional<JoinRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1217,6 +1288,10 @@ export type PawnishedPluginInstructions = {
     input: UseAbilityInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getUseAbilityInstruction> & SelfPlanAndSendFunctions;
+  useArm: (
+    input: UseArmInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getUseArmInstruction> & SelfPlanAndSendFunctions;
   useWare: (
     input: UseWareInput,
     config?: { programAddress?: Address | HasAddress },
@@ -1238,6 +1313,7 @@ export type PawnishedPluginPdas = {
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
+  charges: typeof findChargesPda;
   bufferRun: typeof findBufferRunPda;
   delegationRecordRun: typeof findDelegationRecordRunPda;
   delegationMetadataRun: typeof findDelegationMetadataRunPda;
@@ -1261,6 +1337,7 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
       pawnished: <PawnishedPlugin>{
         accounts: {
           bank: addSelfFetchFunctions(client, getBankCodec()),
+          charges: addSelfFetchFunctions(client, getChargesCodec()),
           contract: addSelfFetchFunctions(client, getContractCodec()),
           exchange: addSelfFetchFunctions(client, getExchangeCodec()),
           listing: addSelfFetchFunctions(client, getListingCodec()),
@@ -1357,6 +1434,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getDelegatePlayerInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
+          growExchange: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getGrowExchangeInstructionAsync(
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
@@ -1516,6 +1601,13 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          useArm: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getUseArmInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           useWare: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1571,6 +1663,10 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           delegationMetadataPlayer: (seeds, pdaConfig) =>
             findDelegationMetadataPlayerPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          charges: (seeds, pdaConfig) =>
+            findChargesPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferRun: (seeds, pdaConfig) =>

@@ -30,7 +30,7 @@ import {
   type MonsterEvent,
 } from "./actors";
 import { danger, ray } from "./danger";
-import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, TILE } from "./dungeon";
+import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, RUN_HEIGHT, TILE } from "./dungeon";
 import { Collector, Usurer } from "./usurer";
 import { Walking } from "./walking";
 
@@ -62,6 +62,7 @@ const WAKES = {
 const SOUNDS = [
   "swing_sword",
   "swing_spear",
+  "crossbow_fire",
   "swing_hammer",
   "sword_hit",
   "hero_hit",
@@ -118,6 +119,8 @@ const EFFECTS = {
   vial: { file: "fx/oswin_vial_16.png", size: 16, ms: 180 },
   splash: { file: "fx/oswin_splash_32.png", size: 32, ms: 240 },
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
+  bolt: { file: "fx/crossbow_bolt_48x16.png", size: 16, wide: 48, ms: 140 },
+  burst: { file: "gates/escape_burst_north.png", size: 96, ms: 480 },
   fissure: { file: "fx/crack_32.png", size: 32, ms: 400 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
   fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
@@ -140,6 +143,9 @@ const EFFECTS = {
   purse: { file: "fx/mags_purse_64.png", size: 64, ms: 480, turns: true },
 } satisfies Record<string, Effect>;
 type EffectKey = keyof typeof EFFECTS;
+/** The potions a hero has drunk in this run, of all kinds. */
+const drunk = (session: Session): number =>
+  [...(session.player?.potions ?? [])].reduce((sum, of) => sum + of, 0);
 /**
  * What a swing of each hero's weapon sounds and looks like. A weapon that
  * sweeps is drawn once from the hero's own tile outward, turned the way they
@@ -197,7 +203,7 @@ const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
  * two frames for every way it can fly, in the rows of a figure's sheet.
  */
 /** What a key asks the hero to do. */
-type Deed = "strike" | "open" | "ability" | "flask" | "draught";
+type Deed = "strike" | "open" | "ability" | "flask" | "draught" | "arm";
 /** How long a key pressed while the hero is busy still counts, in milliseconds. */
 const KEPT_MS = 250;
 
@@ -340,6 +346,7 @@ export class Play extends Phaser.Scene {
   private shaded = false;
   private flask?: Phaser.Input.Keyboard.Key;
   private draught?: Phaser.Input.Keyboard.Key;
+  private arm?: Phaser.Input.Keyboard.Key;
   private music?: Phaser.Sound.BaseSound;
   private health = 0;
   /** Where our last blow landed: what a kill leaves comes out of there. */
@@ -364,10 +371,11 @@ export class Play extends Phaser.Scene {
     this.ability = this.input.keyboard!.addKey("C", false);
     this.flask = this.input.keyboard!.addKey("R", false);
     this.draught = this.input.keyboard!.addKey("V", false);
+    this.arm = this.input.keyboard!.addKey("F", false);
 
     this.cameras.main.setRoundPixels(true);
-    this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this));
-    fitCamera(this);
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this, RUN_HEIGHT));
+    fitCamera(this, RUN_HEIGHT);
   }
 
   update(time: number): void {
@@ -690,7 +698,7 @@ export class Play extends Phaser.Scene {
     this.borrowed = this.session.player?.borrowed ?? 0n;
     this.dust = this.session.player?.dust ?? 0n;
     this.fragments = [...(this.session.player?.fragments ?? [])];
-    this.potions = this.session.player?.potions ?? 0;
+    this.potions = drunk(this.session);
     this.heartAt = this.session.player?.nextHeartSlot ?? 0n;
     this.thrown = this.session.player?.thrown ?? 0n;
     this.fees = this.session.fees();
@@ -744,7 +752,7 @@ export class Play extends Phaser.Scene {
     // A fragment bursts in its colour where the blow fell. A potion is
     // drunk the moment it is brewed: the fragments it took say which one.
     const fragments = [...(session.player?.fragments ?? [])];
-    const potions = session.player?.potions ?? 0;
+    const potions = drunk(session);
     const struck = this.struck;
     fragments.forEach((held, colour) => {
       const before = this.fragments[colour] ?? 0;
@@ -821,6 +829,7 @@ export class Play extends Phaser.Scene {
     if (!this.left && session.player?.leftAtSlot) {
       this.left = true;
       this.hero!.hide();
+      this.dungeon!.flare("burst");
       this.sound.play("extraction");
     }
   }
@@ -923,6 +932,7 @@ export class Play extends Phaser.Scene {
       ["ability", [this.ability]],
       ["flask", [this.flask]],
       ["draught", [this.draught]],
+      ["arm", [this.arm]],
     ];
     const [pressed] = keys.filter(([, held]) => held.filter(down).length > 0).map(([deed]) => deed);
     if (pressed) this.queued = { deed: pressed, until: time + KEPT_MS };
@@ -955,6 +965,28 @@ export class Play extends Phaser.Scene {
       this.hero!.swing();
       for (const { x, y } of burns) this.effect("fire", x, y);
       this.sound.play("ability_oswin");
+    } else if (deed === "arm") {
+      const { x, y } = session.hero;
+      const to = session.useArm();
+      if (!to) return;
+      this.hero!.swing();
+      if (session.arm()!.gear === Gear.Pike) {
+        const thrust = this.effect("glaive", x, y);
+        thrust.setOrigin(TILE / 2 / thrust.width, 0.5).setAngle(TURN[session.facing]);
+        this.sound.play("swing_spear");
+      } else {
+        // The bolt flies from the hero to where it stops.
+        const bolt = this.effect("bolt", x, y).setAngle(TURN[session.facing]);
+        this.tweens.add({
+          targets: bolt,
+          x: to.x * TILE + TILE / 2,
+          y: to.y * TILE + TILE / 2,
+          duration: EFFECTS.bolt.ms,
+          onComplete: () => this.effect("hit", to.x, to.y),
+        });
+        this.sound.play("crossbow_fire");
+      }
+      this.struck = to;
     } else if (session.useWare(Ware.Shade)) {
       this.sound.play("potion_brew");
     }
