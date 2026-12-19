@@ -29,7 +29,8 @@ pub struct LeaveLobby<'info> {
         has_one = run,
         constraint = [player.session, player.wallet].contains(leaver.key) @ PawnError::NotYourSeat
     )]
-    pub player: Account<'info, PlayerState>,
+    // On the heap as well, for the same reason.
+    pub player: Box<Account<'info, PlayerState>>,
     /// CHECK: only receives the rent it paid for the player account.
     #[account(mut, address = player.rent_payer @ PawnError::WrongRentPayer)]
     pub player_rent: UncheckedAccount<'info>,

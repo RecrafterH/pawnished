@@ -34,6 +34,26 @@ export const ATTACK_SLOTS: bigint = 40n;
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
 
+export const BOT_HEALTH: number = 7;
+
+export const BOT_HIT: number = 5;
+
+export const BOT_LEASH: number = 12;
+
+export const BOT_REST_TICKS: number = 3;
+
+export const BOT_ROAM_TICKS: number = 2;
+
+export const BOT_SIGHT: number = 8;
+
+export const BOT_STEP_TICKS: number = 1;
+
+export const BOT_WINDUP_TICKS: number = 1;
+
+export const BOUNTY_CAP_PERCENT: bigint = 50n;
+
+export const BOUNTY_PERCENT: bigint = 10n;
+
 export const BREW_FRAGMENTS: number = 3;
 
 export const CALL_IN_PERCENT: bigint = 30n;
@@ -258,6 +278,10 @@ export const PURSE_FAR: number = 3;
 export const PURSE_SIGHT: number = 4;
 
 export const PURSE_TICKS: number = 8;
+
+export const REEL_SPARED_TICKS: number = 6;
+
+export const REEL_TICKS: number = 2;
 
 export const RESPAWN_TICKS: number = 80;
 

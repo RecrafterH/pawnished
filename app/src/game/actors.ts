@@ -46,6 +46,26 @@ const BASH = {
   [Direction.Left]: { x: -6, y: 0 },
 };
 
+/** A word over a figure's head: small, outlined, and drawn finer than the tiles under it. */
+const TAG = {
+  fontFamily: '"JetBrains Mono", monospace',
+  fontSize: "8px",
+  fontStyle: "bold",
+  stroke: "#0b1418",
+  strokeThickness: 2,
+};
+const TAG_SHARPNESS = 4;
+const TAG_HEIGHT = 40;
+const TAG_LINE = 10;
+const SAY_MS = 1800;
+
+/** What a bot says, each once: going for a hero, after its first blow, and falling. */
+const BOT_LINES = {
+  windup: ["Your purse or mine.", "Nothing personal. I owe.", "He wants his coin."],
+  strike: ["Put it on my account.", "All in, baby."],
+  death: ["It was a good trade on paper.", "Tell the Usurer I tried."],
+};
+
 type Clip = { from: number; to: number; ms: number; loops?: boolean };
 const CLIPS: Record<string, Clip> = {
   idle: { from: 0, to: 3, ms: 250, loops: true },
@@ -96,7 +116,7 @@ const MINTMASTER = {
  * strikes on its own cells. A Werewolf under the moon is drawn on a sheet of
  * its own and attacks with the frames it always has.
  */
-type Pack = Exclude<Kind, Kind.Mintmaster>;
+type Pack = Exclude<Kind, Kind.Mintmaster | Kind.Bot>;
 type Sheet = { sheet: string; rise?: string; plain?: true; big?: BigCell; attacksAs?: string };
 const ENRAGED: Sheet = { sheet: "werewolf_enraged", attacksAs: "werewolf" };
 const MONSTERS: Record<Pack, Sheet> = {
@@ -115,8 +135,22 @@ const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Dragon]: { sheet: "dragon", big: DRAGON_CELL },
 };
 const SHEETS = [...Object.values(MONSTERS), ENRAGED];
-function sheetOf(kind: Kind, moon: boolean): string {
+
+/**
+ * A bot sits in a seat nobody took, and is drawn as a debtor: each seat's
+ * bot as another one, under a name that says what it is.
+ */
+export type Bot = { seat: number; hero: Hero; name: string };
+const BOT_NAMES = ["Bex", "Odo", "Hale", "Mira", "Tunk", "Vesper", "Quill", "Dross"];
+export const botOf = (seat: number): Bot => ({
+  seat,
+  hero: ((seat * 3 + 5) % Object.keys(DEBTORS).length) as Hero,
+  name: `BOT ${BOT_NAMES[seat]}`,
+});
+
+function sheetOf(kind: Kind, moon: boolean, bot?: Bot): string {
   if (kind === Kind.Mintmaster) return MINTMASTER.sheet;
+  if (kind === Kind.Bot) return DEBTORS[bot!.hero].sheet;
   return kind === Kind.Werewolf && moon ? ENRAGED.sheet : MONSTERS[kind].sheet;
 }
 /**
@@ -183,7 +217,11 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
       );
     }
   };
-  for (const { sheet } of Object.values(DEBTORS)) add(sheet, CLIPS, COLUMNS);
+  for (const { sheet } of Object.values(DEBTORS)) {
+    add(sheet, CLIPS, COLUMNS);
+    // A bot draws back and strikes on the frames a hero swings with.
+    add(sheet, PLAIN_ATTACK_CLIPS, COLUMNS);
+  }
   for (const one of TOWNSFOLK) add(one, { idle: CLIPS.idle }, COLUMNS);
   ROWS.forEach((facing, row) =>
     anims.create({
@@ -273,6 +311,10 @@ class Actor {
   readonly sprite: Phaser.GameObjects.Sprite;
   protected readonly shadow: Phaser.GameObjects.Image;
   protected tile: { x: number; y: number };
+  /** A word over the figure's head: who a bot is, or what is on a hero's head. */
+  private tag?: Phaser.GameObjects.Text;
+  /** What the figure says, for a moment, above that. */
+  private bubble?: Phaser.GameObjects.Text;
   /** Set while a clip plays that has to finish before the figure walks or stands again. */
   private busy = false;
   private after = () => {};
@@ -376,10 +418,39 @@ class Actor {
     this.sprite.play(clip);
   }
 
+  /** Writes a word over the figure's head, or with no word takes it away. */
+  label(word: string, colour = "#e8e0cf"): void {
+    if (word === (this.tag?.text ?? "")) return;
+    this.tag ??= this.scene.add.text(0, 0, "", TAG).setOrigin(0.5, 1).setResolution(TAG_SHARPNESS);
+    this.tag.setText(word).setColor(colour);
+    this.settle();
+  }
+
+  /** Has the figure say a line, which is gone again after a moment. */
+  protected say(line: string): void {
+    this.bubble?.destroy();
+    const bubble = this.scene.add
+      .text(0, 0, line, { ...TAG, color: "#ffb020" })
+      .setOrigin(0.5, 1)
+      .setResolution(TAG_SHARPNESS);
+    this.bubble = bubble;
+    this.settle();
+    this.scene.time.delayedCall(SAY_MS, () => {
+      bubble.destroy();
+      if (this.bubble === bubble) this.bubble = undefined;
+    });
+  }
+
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
   private settle(): void {
-    this.shadow.setPosition(this.sprite.x, this.sprite.y).setDepth(this.sprite.y - 1);
-    this.sprite.setDepth(this.sprite.y);
+    const { sprite } = this;
+    this.shadow.setPosition(sprite.x, sprite.y).setDepth(sprite.y - 1);
+    sprite.setDepth(sprite.y);
+    this.tag
+      ?.setPosition(sprite.x, sprite.y - TAG_HEIGHT)
+      .setDepth(sprite.y + 1)
+      .setVisible(sprite.visible && this.tag.text !== "");
+    this.bubble?.setPosition(sprite.x, sprite.y - TAG_HEIGHT - TAG_LINE).setDepth(sprite.y + 1);
   }
 
   /** Sheets differ in size, so the feet are put back on the ground with every frame. */
@@ -391,12 +462,15 @@ class Actor {
   hide(): void {
     this.sprite.setVisible(false);
     this.shadow.setVisible(false);
+    this.tag?.setVisible(false);
   }
 
   destroy(): void {
     this.scene.tweens.killTweensOf(this.sprite);
     this.sprite.destroy();
     this.shadow.destroy();
+    this.tag?.destroy();
+    this.bubble?.destroy();
   }
 }
 
@@ -573,18 +647,28 @@ export class MonsterActor extends Actor {
   private health: number;
   private aiming = false;
   private laden = false;
+  private readonly said = new Set<string>();
 
-  constructor(scene: Phaser.Scene, monster: Monster, moon: boolean) {
-    super(scene, sheetOf(monster.kind, moon), monster.x, monster.y);
+  /** `bot` is who it is drawn as, for the place in the list an empty seat's bot has. */
+  constructor(
+    scene: Phaser.Scene,
+    monster: Monster,
+    moon: boolean,
+    private readonly bot?: Bot,
+  ) {
+    super(scene, sheetOf(monster.kind, moon, bot), monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
     else this.cast(monster.kind);
   }
 
-  /** Gives the figure the shadow of what it is now. */
+  /** Gives the figure the shadow of what it is now, and a bot its seat's colour and its name. */
   private cast(kind: Kind): void {
-    if (kind === Kind.Mintmaster) this.shadow.setScale(MINTMASTER.shadow);
-    else this.shadow.setScale(MONSTERS[kind].big?.shadow ?? 1);
+    if (kind === Kind.Mintmaster) return void this.shadow.setScale(MINTMASTER.shadow);
+    if (kind !== Kind.Bot) return void this.shadow.setScale(MONSTERS[kind].big?.shadow ?? 1);
+    const colour = SEAT_COLOURS[this.bot!.seat];
+    this.shadow.setTint(colour).setTintMode(Phaser.TintModes.FILL).setAlpha(0.8).setScale(1.25);
+    this.label(this.bot!.name);
   }
 
   /** A pale glint: a blow that did nothing to it, or a hero who walked into it. */
@@ -597,7 +681,7 @@ export class MonsterActor extends Actor {
    * it. `moon` is whether the moon is up: a Werewolf changes under it.
    */
   update(monster: Monster, ms: number, moon: boolean): MonsterEvent | undefined {
-    const sheet = sheetOf(monster.kind, moon);
+    const sheet = sheetOf(monster.kind, moon, this.bot);
     if (this.health === 0) {
       if (monster.health === 0) return undefined;
       // Awake again, somewhere else.
@@ -619,6 +703,8 @@ export class MonsterActor extends Actor {
     this.aiming = isSome(monster.aim);
 
     if (monster.health === 0) {
+      this.label("");
+      this.speak("death");
       this.act("death", () => this.hide());
       return "death";
     }
@@ -657,6 +743,19 @@ export class MonsterActor extends Actor {
     }
     if (this.aiming) this.loop("windup");
     else this.rest();
+    if (event === "strike" || event === "windup") this.speak(event);
     return event;
+  }
+
+  /**
+   * A bot's line for what it just did, said the first time only: said every
+   * time, it is noise. Its seat picks which, so two bots do not echo each other.
+   */
+  private speak(at: keyof typeof BOT_LINES): void {
+    // The place in the list is a bot's or an imp's: only the bot is drawn as a debtor.
+    if (!this.bot || this.sheet !== DEBTORS[this.bot.hero].sheet || this.said.has(at)) return;
+    this.said.add(at);
+    const lines = BOT_LINES[at];
+    this.say(lines[this.bot.seat % lines.length]);
   }
 }

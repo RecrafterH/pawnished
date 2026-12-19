@@ -630,10 +630,12 @@ impl Run {
     /// The HELLER a player carries: the purse, what they have won and what
     /// is left of a loan after its fee, less what the Usurer and his
     /// imps collected, what they threw at him and what a Pinchbat has of
-    /// theirs. Dust is not HELLER until it is sold.
+    /// theirs, and what they put on other heads. Dust is not HELLER until
+    /// it is sold.
     pub fn carried(&self, player: &PlayerState, monsters: &Monsters) -> u64 {
         self.purse + player.heller + player.borrowed
             - player.spent
+            - player.pledged
             - player.loan_fee()
             - player.thrown
             - monsters.collected[player.seat as usize]
@@ -670,13 +672,20 @@ impl Run {
             Some(_) => KILL_BURN_PERCENT,
             None => DEATH_BURN_PERCENT,
         };
-        (kept, fee_burned + lost * burn / 100)
+        // A bounty on whoever struck them down comes out of what they kept.
+        let home = kept.saturating_sub(player.revenge);
+        (home, fee_burned + lost * burn / 100)
+    }
+
+    /// One bounty in this room.
+    pub fn bounty(&self) -> u64 {
+        self.purse * BOUNTY_PERCENT / 100
     }
 
     /// What a hero keeps and what they lose when they fall, or are still
     /// inside when time is up, which the Usurer treats the same. He is paid
     /// first, and a debt stops growing when the hero falls.
-    fn on_falling(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
+    pub fn on_falling(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
         let lost_at = match monsters.fell_at[player.seat as usize] {
             0 => self.ends_at_slot,
             ticks => self.slot_of_tick(ticks),
@@ -843,6 +852,10 @@ pub struct PlayerState {
     /// the HELLER they have spent on them.
     pub wares: [u8; 4],
     pub spent: u64,
+    /// The HELLER they have put on other heroes' heads while they stood,
+    /// and what they put on the head of whoever struck them down.
+    pub pledged: u64,
+    pub revenge: u64,
     pub bump: u8,
 }
 
@@ -884,6 +897,8 @@ impl PlayerState {
             worn: [Gear::None; 2],
             wares: [0; 4],
             spent: 0,
+            pledged: 0,
+            revenge: 0,
             left_at_slot: 0,
             bump,
         }

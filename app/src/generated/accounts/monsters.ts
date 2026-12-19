@@ -144,11 +144,18 @@ export type Monsters = {
    * them down.
    */
   slainBy: Array<Option<number>>;
+  /** The HELLER on each seat's head, for whoever strikes its hero down. */
+  bounties: Array<bigint>;
   /**
    * The tick until which no monster's blow lands on each seat's hero:
    * Garrick behind his shield, Wren in her dash.
    */
   guardedUntil: Array<number>;
+  /**
+   * The tick until which each seat's hero reels from a hero's blow or a
+   * bot's, and cannot swing.
+   */
+  reelingUntil: Array<number>;
   /**
    * What one chest of this run holds to wear, if any, and how many
    * chests are opened before the one that has it. It is no chest's own,
@@ -230,11 +237,18 @@ export type MonstersArgs = {
    * them down.
    */
   slainBy: Array<OptionOrNullable<number>>;
+  /** The HELLER on each seat's head, for whoever strikes its hero down. */
+  bounties: Array<number | bigint>;
   /**
    * The tick until which no monster's blow lands on each seat's hero:
    * Garrick behind his shield, Wren in her dash.
    */
   guardedUntil: Array<number>;
+  /**
+   * The tick until which each seat's hero reels from a hero's blow or a
+   * bot's, and cannot swing.
+   */
+  reelingUntil: Array<number>;
   /**
    * What one chest of this run holds to wear, if any, and how many
    * chests are opened before the one that has it. It is no chest's own,
@@ -286,7 +300,9 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["chased", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["fees", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["slainBy", getArrayEncoder(getOptionEncoder(getU8Encoder()), { size: 8 })],
+      ["bounties", getArrayEncoder(getU64Encoder(), { size: 8 })],
       ["guardedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
+      ["reelingUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["find", getGearEncoder()],
       ["openedBefore", getU8Encoder()],
       ["writs", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
@@ -320,7 +336,9 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["chased", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["fees", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["slainBy", getArrayDecoder(getOptionDecoder(getU8Decoder()), { size: 8 })],
+    ["bounties", getArrayDecoder(getU64Decoder(), { size: 8 })],
     ["guardedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
+    ["reelingUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["find", getGearDecoder()],
     ["openedBefore", getU8Decoder()],
     ["writs", getArrayDecoder(getBooleanDecoder(), { size: 8 })],

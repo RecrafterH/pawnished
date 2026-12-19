@@ -30,6 +30,7 @@ export enum Kind {
   Golem,
   Armoured,
   Dragon,
+  Bot,
 }
 
 export type KindArgs = Kind;

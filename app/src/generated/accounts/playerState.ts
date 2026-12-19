@@ -153,6 +153,12 @@ export type PlayerState = {
    */
   wares: ReadonlyUint8Array;
   spent: bigint;
+  /**
+   * The HELLER they have put on other heroes' heads while they stood,
+   * and what they put on the head of whoever struck them down.
+   */
+  pledged: bigint;
+  revenge: bigint;
   bump: number;
 };
 
@@ -241,6 +247,12 @@ export type PlayerStateArgs = {
    */
   wares: ReadonlyUint8Array;
   spent: number | bigint;
+  /**
+   * The HELLER they have put on other heroes' heads while they stood,
+   * and what they put on the head of whoever struck them down.
+   */
+  pledged: number | bigint;
+  revenge: number | bigint;
   bump: number;
 };
 
@@ -277,6 +289,8 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["worn", getArrayEncoder(getGearEncoder(), { size: 2 })],
       ["wares", fixEncoderSize(getBytesEncoder(), 4)],
       ["spent", getU64Encoder()],
+      ["pledged", getU64Encoder()],
+      ["revenge", getU64Encoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -315,6 +329,8 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["worn", getArrayDecoder(getGearDecoder(), { size: 2 })],
     ["wares", fixDecoderSize(getBytesDecoder(), 4)],
     ["spent", getU64Decoder()],
+    ["pledged", getU64Decoder()],
+    ["revenge", getU64Decoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -383,5 +399,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 262;
+  return 278;
 }

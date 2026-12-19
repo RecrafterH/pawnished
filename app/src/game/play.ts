@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
+import { coins } from "../chain/heller";
 import { DUNGEONS, type Drawn } from "../chain/lobbies";
 import { covers, isMaster, type Cast, type Session } from "../chain/session";
 import {
@@ -19,6 +20,7 @@ import {
   type Monster,
 } from "../generated";
 import {
+  botOf,
   Bystander,
   HeroActor,
   RivalActor,
@@ -36,6 +38,8 @@ const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 /** How quickly a hero is back on their tile after walking into a monster. */
 const SHOVE_MS = 80;
+/** What is on a hero's head, or wrong with them, is written over it in the colour of danger. */
+const ALARM = "#ff5c5c";
 
 /** How long the camera stays on a hero who is out before it goes with someone else. */
 const LINGER_MS = 2000;
@@ -406,6 +410,8 @@ export class Play extends Phaser.Scene {
     }
     this.health = health;
     this.hero!.under(session.worksFor(Potion.Haste) > 0, session.worksFor(Potion.Strength) > 0);
+    // Said over their head, so that a swing that does not come is no riddle.
+    this.hero!.label(session.reeling() ? "REELING" : "", ALARM);
     // In the shade the hero is half seen, by the player too.
     const shaded = session.shaded();
     if (shaded !== this.shaded) this.hero!.sprite.setAlpha(shaded ? SHADED : 1);
@@ -418,6 +424,8 @@ export class Play extends Phaser.Scene {
       let actor = this.rivals.get(rival.seat);
       if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
       const event = actor.see(rival, health, STEP_MS);
+      const bounty = session.isInside(rival) ? session.bountyOn(rival) : 0n;
+      actor.label(bounty > 0n ? `${coins(bounty)} on this head` : "", ALARM);
       actor.under(
         session.worksFor(Potion.Haste, rival) > 0,
         session.worksFor(Potion.Strength, rival) > 0,
@@ -435,10 +443,14 @@ export class Play extends Phaser.Scene {
     }
     this.watch(time);
 
-    session.monsters?.list.forEach((monster, index) => {
+    const seats = session.monsters?.bounties.length ?? 0;
+    session.monsters?.list.forEach((monster, index, list) => {
       const wasAimed = this.aims[index];
       this.aims[index] = isSome(monster.aim) ? monster.aim.value : undefined;
-      const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon));
+      // The last places before the Hoarder's are the seats' own: an imp's, or a bot's.
+      const seat = index - (list.length - 1 - seats);
+      const bot = seat >= 0 && seat < seats ? botOf(seat) : undefined;
+      const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon, bot));
       const event = actor.update(monster, TICK_MS, this.moon);
       if (this.aims[index] !== wasAimed) this.warn(index, monster);
       if (!event) return;

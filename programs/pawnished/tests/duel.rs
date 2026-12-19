@@ -4,7 +4,7 @@ use {
     common::*,
     pawnished::{
         CUT_PERCENT, KEPT_ON_DEATH_PERCENT, KILLER_PERCENT, KILL_BURN_PERCENT, LOAN_PURSES,
-        PLAYER_HIT, SLIME_SIGHT, TOLL_BURN_PERCENT,
+        PLAYER_HIT, REEL_SPARED_TICKS, REEL_TICKS, SLIME_SIGHT, TOLL_BURN_PERCENT,
     },
 };
 
@@ -48,9 +48,12 @@ fn a_blow_costs_another_hero_health() {
     assert!(!monsters.is_dead(1));
     assert_eq!(w.player(run, &a).heller, 0);
 
-    // It is answered in kind, and a swing at nobody still misses.
+    // It is answered in kind once the struck hero has their feet again,
+    // and a swing at nobody still misses.
+    w.ticks(run, REEL_TICKS);
     swing(&mut w, run, &b, Direction::Left).unwrap();
     assert_eq!(w.monsters(run).damage[0], PLAYER_HIT);
+    w.ticks(run, REEL_TICKS);
     fails_with(swing(&mut w, run, &a, Direction::Left), "Missed");
 }
 
@@ -178,4 +181,36 @@ fn nobody_strikes_a_hero_who_has_left() {
     w.spirit_away(run, &b);
     fails_with(swing(&mut w, run, &a, Direction::Right), "Missed");
     assert_eq!(w.monsters(run).damage[1], 0);
+}
+
+#[test]
+fn a_struck_hero_reels_and_cannot_swing_but_can_walk() {
+    let (mut w, [a, b], run) = face_to_face();
+    swing(&mut w, run, &a, Direction::Right).unwrap();
+    fails_with(swing(&mut w, run, &b, Direction::Left), "Reeling");
+    // Their legs are their own: they step out, and back in.
+    let stood = position(&w, run, &b);
+    step(&mut w, run, &b, Direction::Right);
+    assert_ne!(position(&w, run, &b), stood);
+    step(&mut w, run, &b, Direction::Left);
+
+    w.ticks(run, REEL_TICKS);
+    swing(&mut w, run, &b, Direction::Left).unwrap();
+    // And the blow they answer with leaves the other reeling.
+    fails_with(swing(&mut w, run, &a, Direction::Right), "Reeling");
+}
+
+#[test]
+fn nobody_reels_twice_in_a_row() {
+    let (mut w, [a, _], run) = face_to_face();
+    swing(&mut w, run, &a, Direction::Right).unwrap();
+    w.ticks(run, REEL_TICKS);
+    // The next blow hurts and no more.
+    swing(&mut w, run, &a, Direction::Right).unwrap();
+    assert_eq!(w.monsters(run).damage[1], 2 * PLAYER_HIT);
+    assert!(!w.monsters(run).is_reeling(1));
+
+    w.ticks(run, REEL_SPARED_TICKS);
+    swing(&mut w, run, &a, Direction::Right).unwrap();
+    assert!(w.monsters(run).is_reeling(1));
 }

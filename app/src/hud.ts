@@ -145,6 +145,7 @@ function receiptOf(session: Session): Receipt | undefined {
     home,
     borrowed: player.borrowed,
     collected: session.collected(),
+    bounties: player.pledged + player.revenge,
     trophy: ticket && GEAR[ticket.gear].name,
   };
 }
@@ -325,7 +326,23 @@ function atTheDoor(session: Session): string {
     : opensIn > 0
       ? `It goes down when it is full. Anyone may send it in ${clock(opensIn)}.`
       : "Going down…";
-  return `${here} of ${seats} at the door. ${next}`;
+  // A seat nobody takes is a bot's. A room for one has none to spare.
+  const bots = seats > 1 && here < seats ? " Bots take the seats left empty." : "";
+  return `${here} of ${seats} at the door. ${next}${bots}`;
+}
+
+/** What a hero with a bounty on their head is told. */
+function onYourHead(session: Session): string {
+  const bounty = session.bountyOn();
+  return bounty > 0n ? `${coins(bounty)} HELLER is on your head.` : "";
+}
+
+/** How to put a bounty on the one head the hero can put it on now, if there is one. */
+function bountyHint(session: Session): string {
+  const rival = session.bountyTarget();
+  if (!rival) return "";
+  const { name } = DEBTORS[rival.hero];
+  return `B · Put ${coins(session.bounty())} HELLER on ${name}'s head`;
 }
 
 /** What is said under the screen to a hero who is out while the others play on. */
@@ -720,13 +737,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     setTimeout(() => (invite.textContent = "Copy invitation"), 1500);
   });
   // A loan is signed with its number key or a click. E pays the toll at the
-  // gate and sells the dust at the Merchant's. Q throws coins at the Usurer
-  // and F, G and H brew the potions.
+  // gate and sells the dust at the Merchant's. Q throws coins at the Usurer,
+  // B puts a bounty on a rival's head and F, G and H brew the potions.
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (repeat) return;
     const offer = session.offers()[Number(key) - 1];
     if (offer) session.borrow(offer.amount);
     if (key.toLowerCase() === "q") session.throwCoins();
+    if (key.toLowerCase() === "b") session.placeBounty();
     const brews = POTIONS.find((potion) => potion.key === key.toLowerCase());
     if (brews && escaped) session.brew(brews.potion);
     if (key.toLowerCase() !== "e") return;
@@ -857,9 +875,13 @@ export function showHud(session: Session, town: Town, onEnter: () => void): void
     if (inRun) {
       const out = session.isWatching();
       const playing = session.stage === "playing" && !out;
-      const hint = playing && session.chest() && !session.picks() ? "E · Open the chest" : "";
+      const chest = playing && session.chest() && !session.picks() ? "E · Open the chest" : "";
+      // What is on the hero's own head, and the one head they can put a bounty on.
+      const heads = [playing ? onYourHead(session) : "", bountyHint(session)];
+      const bounties = heads.filter(Boolean).join(" ");
+      const hint = chest || bounties;
       status.hidden = playing && hint === "";
-      write(status, out ? watching(session) : hint || session.note);
+      write(status, out ? `${watching(session)} ${bounties}`.trim() : hint || session.note);
       // Whoever is out and watches sees how he fares, too.
       const master = session.stage === "playing" ? session.master() : undefined;
       boss.hidden = !master;

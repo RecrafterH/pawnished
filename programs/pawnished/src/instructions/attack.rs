@@ -41,6 +41,7 @@ pub fn handle_attack<'info>(
     let player = &mut ctx.accounts.player;
     let hero = player.hero;
     player.spend(monsters, number, slot, hero.swing_slots())?;
+    require!(!monsters.is_reeling(player.seat), PawnError::Reeling);
     monsters.unshade(player.seat);
     // Haste is for running: a swing ends it.
     player.hasted_until_slot = 0;
@@ -84,7 +85,8 @@ pub fn handle_attack<'info>(
             let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
             let tick = run.ticks_at(slot);
             if !blocked && monsters.strike(rival.seat, player.seat, hero.player_hit(), tick) {
-                player.heller += run.spoils(rival, monsters);
+                let bounty = std::mem::take(&mut monsters.bounties[rival.seat as usize]);
+                player.heller += run.spoils(rival, monsters) + bounty;
             }
         }
     }

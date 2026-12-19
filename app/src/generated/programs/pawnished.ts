@@ -83,6 +83,7 @@ import {
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getOpenChestInstruction,
+  getPlaceBountyInstruction,
   getProcessUndelegationInstructionAsync,
   getReadyRunInstruction,
   getRepayInstructionAsync,
@@ -116,6 +117,7 @@ import {
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseOpenChestInstruction,
+  parsePlaceBountyInstruction,
   parseProcessUndelegationInstruction,
   parseReadyRunInstruction,
   parseRepayInstruction,
@@ -170,6 +172,7 @@ import {
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedOpenChestInstruction,
+  type ParsedPlaceBountyInstruction,
   type ParsedProcessUndelegationInstruction,
   type ParsedReadyRunInstruction,
   type ParsedRepayInstruction,
@@ -182,6 +185,7 @@ import {
   type ParsedTurnTideInstruction,
   type ParsedUseAbilityInstruction,
   type ParsedUseWareInstruction,
+  type PlaceBountyInput,
   type ProcessUndelegationAsyncInput,
   type ReadyRunInput,
   type RepayAsyncInput,
@@ -351,6 +355,7 @@ export enum PawnishedInstruction {
   MovePlayer,
   OpenBank,
   OpenChest,
+  PlaceBounty,
   ProcessUndelegation,
   ReadyRun,
   Repay,
@@ -604,6 +609,17 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([229, 248, 50, 148, 1, 239, 56, 98]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.PlaceBounty;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([196, 28, 41, 206, 48, 37, 51, 167]),
       ),
       0,
@@ -764,6 +780,7 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.OpenChest } & ParsedOpenChestInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.PlaceBounty } & ParsedPlaceBountyInstruction<TProgram>)
   | ({
       instructionType: PawnishedInstruction.ProcessUndelegation;
     } & ParsedProcessUndelegationInstruction<TProgram>)
@@ -931,6 +948,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.OpenChest,
         ...parseOpenChestInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.PlaceBounty: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.PlaceBounty,
+        ...parsePlaceBountyInstruction(instruction),
       };
     }
     case PawnishedInstruction.ProcessUndelegation: {
@@ -1128,6 +1152,10 @@ export type PawnishedPluginInstructions = {
     input: OpenChestInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getOpenChestInstruction> & SelfPlanAndSendFunctions;
+  placeBounty: (
+    input: PlaceBountyInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getPlaceBountyInstruction> & SelfPlanAndSendFunctions;
   processUndelegation: (
     input: MakeOptional<ProcessUndelegationAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1377,6 +1405,13 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getOpenChestInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          placeBounty: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getPlaceBountyInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),

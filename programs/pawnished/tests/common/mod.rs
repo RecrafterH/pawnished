@@ -21,7 +21,10 @@ use {
         vrf::consts::VRF_PROGRAM_ID,
     },
     magicsvm::MagicSVM,
-    pawnished::{accounts, instruction as ix, oracle, CALM_TICKS, CONTRACT_SEED, PINCHBAT_SIGHT},
+    pawnished::{
+        accounts, instruction as ix, monsters::IMPS, oracle, CALM_TICKS, CONTRACT_SEED, MAX_SEATS,
+        PINCHBAT_SIGHT,
+    },
     solana_account::Account,
     solana_message::{Message, VersionedMessage},
     solana_transaction::versioned::VersionedTransaction,
@@ -526,8 +529,8 @@ impl World {
     /// Moves the slimes of a run to where the tests expect them, in this
     /// order, and has them stay there until a hero comes by. The oracle put
     /// them somewhere else, and left to themselves they would wander. The
-    /// chests go to the first places the map has for them, and the
-    /// Mintmaster sleeps until a test wakes him.
+    /// chests go to the first places the map has for them, the Mintmaster
+    /// sleeps until a test wakes him, and no bot sits in an empty seat.
     pub fn line_up(&mut self, run: Pubkey) {
         let state: Run = self.read(Ephemeral, &run);
         let lairs: &[(u8, u8)] = match state.room {
@@ -582,6 +585,10 @@ impl World {
                 (chest.x, chest.y) = (x, y);
             }
             monsters.master_at = 0;
+            // The bots of the empty seats are gone as well.
+            for bot in &mut monsters.list[IMPS..IMPS + MAX_SEATS] {
+                bot.health = 0;
+            }
         });
     }
 
@@ -824,6 +831,20 @@ impl World {
             ix::ThrowCoins {},
         );
         self.send_to(Ephemeral, throw, &[who])
+    }
+
+    pub fn place_bounty(&mut self, run: Pubkey, who: &Keypair, on: &Keypair) -> Result<(), String> {
+        let place = instruction(
+            accounts::PlaceBounty {
+                session: who.pubkey(),
+                run,
+                monsters: monsters_address(&run),
+                player: player_address(&run, &who.pubkey()),
+                rival: player_address(&run, &on.pubkey()),
+            },
+            ix::PlaceBounty {},
+        );
+        self.send_to(Ephemeral, place, &[who])
     }
 
     pub fn leave_run(&mut self, run: Pubkey, who: &Keypair, min_home: u64) -> Result<(), String> {

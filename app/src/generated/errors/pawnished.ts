@@ -121,6 +121,18 @@ export const PAWNISHED_ERROR__WORN_ELSEWHERE = 0x17a2; // 6050
 export const PAWNISHED_ERROR__NO_PRICE = 0x17a3; // 6051
 /** PriceChanged: The price of that listing has changed */
 export const PAWNISHED_ERROR__PRICE_CHANGED = 0x17a4; // 6052
+/** NoBounties: A room this small has no bounties */
+export const PAWNISHED_ERROR__NO_BOUNTIES = 0x17a5; // 6053
+/** NoSuchHead: That hero is not in the dungeon to be hunted */
+export const PAWNISHED_ERROR__NO_SUCH_HEAD = 0x17a6; // 6054
+/** BountyInDebt: Borrowed HELLER goes on nobody's head */
+export const PAWNISHED_ERROR__BOUNTY_IN_DEBT = 0x17a7; // 6055
+/** BountyFull: There is as much on that head as the room allows */
+export const PAWNISHED_ERROR__BOUNTY_FULL = 0x17a8; // 6056
+/** NoRevenge: Only whoever struck you down can be avenged, and only once */
+export const PAWNISHED_ERROR__NO_REVENGE = 0x17a9; // 6057
+/** Reeling: You are reeling from a blow */
+export const PAWNISHED_ERROR__REELING = 0x17aa; // 6058
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -130,6 +142,8 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__BAD_MINT
   | typeof PAWNISHED_ERROR__BAD_PURSE
   | typeof PAWNISHED_ERROR__BLOCKED
+  | typeof PAWNISHED_ERROR__BOUNTY_FULL
+  | typeof PAWNISHED_ERROR__BOUNTY_IN_DEBT
   | typeof PAWNISHED_ERROR__CANNOT_PAY
   | typeof PAWNISHED_ERROR__DEAD
   | typeof PAWNISHED_ERROR__FAUCET_EMPTY
@@ -139,6 +153,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__IN_DEBT
   | typeof PAWNISHED_ERROR__INTERRUPTED
   | typeof PAWNISHED_ERROR__MISSED
+  | typeof PAWNISHED_ERROR__NO_BOUNTIES
   | typeof PAWNISHED_ERROR__NO_CHEST
   | typeof PAWNISHED_ERROR__NO_DUST
   | typeof PAWNISHED_ERROR__NO_FRAGMENTS
@@ -146,7 +161,9 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NO_MORE_POTIONS
   | typeof PAWNISHED_ERROR__NO_MORE_THROWS
   | typeof PAWNISHED_ERROR__NO_PRICE
+  | typeof PAWNISHED_ERROR__NO_REVENGE
   | typeof PAWNISHED_ERROR__NO_STALL
+  | typeof PAWNISHED_ERROR__NO_SUCH_HEAD
   | typeof PAWNISHED_ERROR__NOT_AT_GATE
   | typeof PAWNISHED_ERROR__NOTHING_OWED
   | typeof PAWNISHED_ERROR__NOT_HUNTED
@@ -165,6 +182,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__OLD_ACTION
   | typeof PAWNISHED_ERROR__PRICE_CHANGED
   | typeof PAWNISHED_ERROR__PURSE_CHANGED
+  | typeof PAWNISHED_ERROR__REELING
   | typeof PAWNISHED_ERROR__ROOM_FULL
   | typeof PAWNISHED_ERROR__STALL_CLOSED
   | typeof PAWNISHED_ERROR__TICKS_BEHIND
@@ -187,6 +205,8 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
     [PAWNISHED_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
     [PAWNISHED_ERROR__BLOCKED]: `Something is in the way`,
+    [PAWNISHED_ERROR__BOUNTY_FULL]: `There is as much on that head as the room allows`,
+    [PAWNISHED_ERROR__BOUNTY_IN_DEBT]: `Borrowed HELLER goes on nobody's head`,
     [PAWNISHED_ERROR__CANNOT_PAY]: `What you carry does not cover the toll and your debt`,
     [PAWNISHED_ERROR__DEAD]: `This hero has fallen`,
     [PAWNISHED_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
@@ -196,6 +216,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNISHED_ERROR__INTERRUPTED]: `A blow broke your hold on the chest`,
     [PAWNISHED_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNISHED_ERROR__NO_BOUNTIES]: `A room this small has no bounties`,
     [PAWNISHED_ERROR__NO_CHEST]: `There is no shut chest next to you`,
     [PAWNISHED_ERROR__NO_DUST]: `There is no dust in the pouch`,
     [PAWNISHED_ERROR__NO_FRAGMENTS]: `Not enough fragments of that colour to brew the potion`,
@@ -203,7 +224,9 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NO_MORE_POTIONS]: `No more potions in this run`,
     [PAWNISHED_ERROR__NO_MORE_THROWS]: `He does not stop for coins any more`,
     [PAWNISHED_ERROR__NO_PRICE]: `A listing needs a price`,
+    [PAWNISHED_ERROR__NO_REVENGE]: `Only whoever struck you down can be avenged, and only once`,
     [PAWNISHED_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
+    [PAWNISHED_ERROR__NO_SUCH_HEAD]: `That hero is not in the dungeon to be hunted`,
     [PAWNISHED_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
     [PAWNISHED_ERROR__NOTHING_OWED]: `This debtor owes the Usurer nothing more`,
     [PAWNISHED_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
@@ -222,6 +245,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
     [PAWNISHED_ERROR__PRICE_CHANGED]: `The price of that listing has changed`,
     [PAWNISHED_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
+    [PAWNISHED_ERROR__REELING]: `You are reeling from a blow`,
     [PAWNISHED_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
     [PAWNISHED_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNISHED_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,

@@ -19,11 +19,12 @@ fn empty_room(room: RoomSize) -> (World, Pubkey) {
 }
 
 /// How far each living slime is from where it rose. The Mintmaster, who may
-/// have woken meanwhile, is not counted.
+/// have woken meanwhile, is not counted, and neither are the bots of the
+/// empty seats.
 fn strayed(w: &World, run: Pubkey) -> Vec<u8> {
     let alive = w.monsters(run).list.into_iter().filter(|m| m.health > 0);
     alive
-        .filter(|m| m.kind != Kind::Mintmaster)
+        .filter(|m| m.kind != Kind::Mintmaster && m.kind != Kind::Bot)
         .filter_map(|m| m.home.map(|[x, y]| m.x.abs_diff(x) + m.y.abs_diff(y)))
         .collect()
 }
@@ -62,7 +63,8 @@ fn a_slime_takes_a_step_every_two_seconds_at_most() {
         w.ticks(run, 1);
         let after = w.monsters(run);
         for (i, (was, is)) in before.list.iter().zip(after.list).enumerate() {
-            if (was.x, was.y) != (is.x, is.y) {
+            // A bot in an empty seat keeps its own pace.
+            if was.kind != Kind::Bot && (was.x, was.y) != (is.x, is.y) {
                 assert!((before.ticks + i as u32).is_multiple_of(ROAM_TICKS));
                 assert_eq!(was.x.abs_diff(is.x) + was.y.abs_diff(is.y), 1);
                 steps += 1;

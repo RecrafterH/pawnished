@@ -12,6 +12,8 @@ export type Receipt = {
   borrowed: bigint;
   /** What the Usurer took at the red line. */
   collected: bigint;
+  /** What the hero put on other heroes' heads. */
+  bounties: bigint;
   /** What the hero carried out as a pawn ticket. */
   trophy?: string;
 };
@@ -31,6 +33,14 @@ export type Story = {
  * does: every sum in a line is one the chain paid or took.
  */
 export function tell(receipt: Receipt): Story {
+  const story = plain(receipt);
+  if (receipt.bounties === 0n) return story;
+  const posted = `You put ${coins(receipt.bounties)} on other heads. I hope it was worth it.`;
+  return { ...story, lines: [...story.lines.slice(0, -1), posted, ...story.lines.slice(-1)] };
+}
+
+/** The story without what the hero spent on bounties. */
+function plain(receipt: Receipt): Story {
   const { ending, purse, home, borrowed, collected, trophy } = receipt;
   const [had, got, lent] = [coins(purse), coins(home), coins(borrowed)];
   const carried = trophy ? [`And you carried ${trophy} out past me. Keep it safe.`] : [];

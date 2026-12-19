@@ -80,7 +80,7 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute: the heaviest three ticks of a full room take about 150,000
+/// of compute: the heaviest three ticks of a full room take under 160,000
 /// units. That fits a call that asks for no more than the 200,000 every
 /// call gets, with room to spare, and the page and the crank ask for twice
 /// that. The next call does the rest.
@@ -401,6 +401,52 @@ pub const MASTER_DUST_PERCENT: u64 = 25;
 /// to this many dead slimes of the pack wake two steps from him. The Alpha
 /// howls, and as many dead Werewolves come.
 pub const MASTER_BLANKS: usize = 2;
+
+/// A bot sits in every seat a lobby closed with nobody in, and is nearly a
+/// match for a hero: it takes seven blows, one fewer than a hero with five
+/// hearts takes from another, and notices one from eight steps off, which
+/// is about as far as a hero sees it from.
+#[constant]
+pub const BOT_HEALTH: u8 = 7;
+
+#[constant]
+pub const BOT_SIGHT: u8 = 8;
+
+/// It walks four tiles a second, a step short of what a hero runs.
+#[constant]
+pub const BOT_STEP_TICKS: u32 = 1;
+
+/// It strikes the tile in front of it for half a heart, a little less
+/// than a hero takes off another, and a blow it takes does not stop it.
+#[constant]
+pub const BOT_HIT: u16 = HEART / 2;
+
+/// It draws back for a quarter of a second before it strikes. After, it
+/// stands a moment where a hero can hit back, takes a step away from
+/// whoever it struck and comes in again, which makes four blows in five
+/// seconds.
+#[constant]
+pub const BOT_WINDUP_TICKS: u8 = 1;
+
+#[constant]
+pub const BOT_REST_TICKS: u8 = 3;
+
+/// With nobody in sight it wanders a step every half second, and a good
+/// way from the seat it started in.
+#[constant]
+pub const BOT_ROAM_TICKS: u32 = 2;
+
+#[constant]
+pub const BOT_LEASH: u8 = 12;
+
+/// One bounty is this share of the room's purse, and all of them on one
+/// head together are never more than the second: the best hero of a room
+/// is not hunted by all of it.
+#[constant]
+pub const BOUNTY_PERCENT: u64 = 10;
+
+#[constant]
+pub const BOUNTY_CAP_PERCENT: u64 = 50;
 
 /// A Werewolf takes as many hits as a slime and notices a hero from a step
 /// further off.
@@ -743,6 +789,15 @@ pub const SNARE_SECONDS: u64 = 5;
 /// Kestrel's shadow step, Pell's pipes and Mags's false purse.
 #[constant]
 pub const ESCAPE_SECONDS: u64 = 6;
+
+/// A blow from another hero or from a bot leaves a hero reeling for half a
+/// second: they can walk, but not swing. For a second and a half after
+/// that the next blow only hurts, so nobody is held down.
+#[constant]
+pub const REEL_TICKS: u32 = 2;
+
+#[constant]
+pub const REEL_SPARED_TICKS: u32 = 6;
 
 /// Behind Garrick's shield and in Wren's dash no monster's blow lands for
 /// half a second. Garrick's shield stops another hero's blow as well.

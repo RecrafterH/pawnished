@@ -12,7 +12,9 @@ use {
 /// Where the living slimes of a run are.
 fn lairs_taken(w: &World, run: Pubkey) -> Vec<(u8, u8)> {
     let alive = w.monsters(run).list.into_iter().filter(|m| m.health > 0);
-    alive.map(|m| (m.x, m.y)).collect()
+    // A bot stands where its seat's hero would have, in no lair.
+    let pack = alive.filter(|m| m.kind != Kind::Bot);
+    pack.map(|m| (m.x, m.y)).collect()
 }
 
 #[test]
@@ -42,7 +44,10 @@ fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
             .iter()
             .all(|m| m.kind == Kind::Slime && m.health == SLIME_HEALTH));
         assert!(awake.iter().all(|m| m.health > 0));
-        assert!(unused.iter().all(|m| m.health == 0));
+        // Nothing else is awake but the bots of the seats nobody took.
+        let bots = unused.iter().filter(|m| m.health > 0);
+        assert!(bots.clone().all(|m| m.kind == Kind::Bot));
+        assert_eq!(bots.count(), room.seats() - 1);
         let mut taken = lairs_taken(&w, run);
         assert!(taken.iter().all(|lair| map.lairs().contains(lair)));
         taken.sort();

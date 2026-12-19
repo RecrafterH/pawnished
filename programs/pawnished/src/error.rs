@@ -108,4 +108,16 @@ pub enum PawnError {
     NoPrice,
     #[msg("The price of that listing has changed")]
     PriceChanged,
+    #[msg("A room this small has no bounties")]
+    NoBounties,
+    #[msg("That hero is not in the dungeon to be hunted")]
+    NoSuchHead,
+    #[msg("Borrowed HELLER goes on nobody's head")]
+    BountyInDebt,
+    #[msg("There is as much on that head as the room allows")]
+    BountyFull,
+    #[msg("Only whoever struck you down can be avenged, and only once")]
+    NoRevenge,
+    #[msg("You are reeling from a blow")]
+    Reeling,
 }

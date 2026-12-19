@@ -48,6 +48,10 @@ import {
   MAX_POTIONS,
   getSellDustInstruction,
   getThrowCoinsInstruction,
+  getPlaceBountyInstruction,
+  BOUNTY_PERCENT,
+  BOUNTY_CAP_PERCENT,
+  KEPT_ON_DEATH_PERCENT,
   MAX_THROWS,
   GATE_SALE_PERCENT,
   MERCHANT_FEE_PERCENT,
@@ -299,6 +303,8 @@ export class Session {
   /** Where the run's accounts are. `players` is everyone's, in seat order. */
   private at?: { run: Address; monsters: Address; player: Address; players: Address[] };
   private beat?: ReturnType<typeof setInterval>;
+  /** Set while a bounty is on its way, so that one press is one bounty. */
+  private pledging = false;
   /** The number of our last step or swing. */
   private action = 0;
   /** When the hero may act again, on the page's clock. */
@@ -882,8 +888,9 @@ export class Session {
     const { run, player } = this;
     if (!run || !player) return 0n;
     const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
-    const gone = player.thrown + player.spent + this.collected() + this.fees() + this.stolen();
-    return run.purse + player.heller + player.borrowed - fee - gone;
+    const gone = player.thrown + player.spent + player.pledged;
+    const taken = this.collected() + this.fees() + this.stolen();
+    return run.purse + player.heller + player.borrowed - fee - gone - taken;
   }
 
   /** What the hero owes the Usurer right now. */
@@ -1035,6 +1042,65 @@ export class Session {
       // If it did not land, the coins are still in the purse to throw again.
       .catch((error) => console.warn(error))
       .finally(() => (this.throwing -= 1));
+  }
+
+  /** Whether the hero reels from a rival's blow or a bot's: they can walk, but not swing. */
+  reeling(): boolean {
+    const { monsters, player } = this;
+    return !!monsters && !!player && monsters.ticks < monsters.reelingUntil[player.seat];
+  }
+
+  /** The HELLER on a hero's head, for whoever strikes them down. */
+  bountyOn(player = this.player): bigint {
+    return (player && this.monsters?.bounties[player.seat]) || 0n;
+  }
+
+  /** One bounty in this room. */
+  bounty(): bigint {
+    return ((this.run?.purse ?? 0n) * BOUNTY_PERCENT) / 100n;
+  }
+
+  /**
+   * Whose head the hero can put a bounty on now: the nearest rival still
+   * inside, or, once another hero has struck them down, that hero and
+   * nobody else, once. Nobody in a duel, with a loan out, without the coin
+   * for it, or when that head carries all a room allows. A bot is no
+   * rival: bounties are between heroes.
+   */
+  bountyTarget(): PlayerState | undefined {
+    const { run, player } = this;
+    if (this.stage !== "playing" || !run || !player || player.leftAtSlot > 0n) return undefined;
+    if (seatsOf(run.room) <= 2 || player.borrowed > 0n) return undefined;
+    const [sum, most] = [this.bounty(), (run.purse * BOUNTY_CAP_PERCENT) / 100n];
+    const open = (rival: PlayerState) => this.isInside(rival) && this.bountyOn(rival) + sum <= most;
+    if (this.health() > 0) {
+      if (this.carried() < sum) return undefined;
+      const gap = (rival: PlayerState) =>
+        Math.abs(rival.x - player.x) + Math.abs(rival.y - player.y);
+      return this.rivals()
+        .filter(open)
+        .sort((a, b) => gap(a) - gap(b))[0];
+    }
+    // The fallen keep a share of the purse at most, and it comes out of that.
+    const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
+    const kept = this.carried() < share ? this.carried() : share;
+    if (player.revenge > 0n || kept < sum) return undefined;
+    const slayer = this.slayerOf(player);
+    return this.rivals().find((rival) => rival.seat === slayer && open(rival));
+  }
+
+  /** Puts a bounty on that head. */
+  placeBounty(): void {
+    const rival = this.bountyTarget();
+    if (!rival || this.pledging) return;
+    this.pledging = true;
+    const { run, monsters, player, players } = this.at!;
+    const head = players[this.party.indexOf(rival)];
+    this.rollup!.send(
+      getPlaceBountyInstruction({ session: this.key, run, monsters, player, rival: head }),
+    )
+      .catch((error) => console.warn(error))
+      .finally(() => (this.pledging = false));
   }
 
   /** How long he will still be after them, in seconds. */
@@ -1525,7 +1591,7 @@ export class Session {
    * nothing if the hero was not free to swing.
    */
   swing(): { x: number; y: number }[] | undefined {
-    if (!this.canAct()) return undefined;
+    if (!this.canAct() || this.reeling()) return undefined;
     const { hero } = this.player!;
     const taken = ({ x, y }: { x: number; y: number }) =>
       !!this.monsterAt(x, y) || !!this.rivalAt(x, y);

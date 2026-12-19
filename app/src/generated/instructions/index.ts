@@ -27,6 +27,7 @@ export * from "./mintTicket";
 export * from "./movePlayer";
 export * from "./openBank";
 export * from "./openChest";
+export * from "./placeBounty";
 export * from "./processUndelegation";
 export * from "./readyRun";
 export * from "./repay";

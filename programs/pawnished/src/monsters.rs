@@ -45,6 +45,7 @@ pub enum Kind {
     Golem,
     Armoured,
     Dragon,
+    Bot,
 }
 
 /// The places in the list kept for the imps, one for each seat, just
@@ -111,6 +112,7 @@ impl Kind {
             Kind::Wyrmling => WYRMLING_HEALTH,
             Kind::Golem => GOLEM_HEALTH,
             Kind::Armoured => ARMOURED_HEALTH,
+            Kind::Bot => BOT_HEALTH,
             Kind::Mintmaster | Kind::Alpha | Kind::Dragon => room.master_health(),
         }
     }
@@ -131,6 +133,7 @@ impl Kind {
             Kind::Golem => GOLEM_SIGHT,
             Kind::Armoured => ARMOURED_SIGHT,
             Kind::Dragon => DRAGON_SIGHT,
+            Kind::Bot => BOT_SIGHT,
         }
     }
 
@@ -148,6 +151,7 @@ impl Kind {
             Kind::Mintmaster => MINTMASTER_WINDUP_TICKS,
             Kind::Werewolf | Kind::Alpha if moon => ENRAGED_WINDUP_TICKS,
             Kind::Werewolf | Kind::Alpha => WEREWOLF_WINDUP_TICKS,
+            Kind::Bot => BOT_WINDUP_TICKS,
         }
     }
 
@@ -179,6 +183,7 @@ impl Kind {
             Kind::Golem => GOLEM_REST_TICKS,
             Kind::Armoured => ARMOURED_REST_TICKS,
             Kind::Dragon => DRAGON_REST_TICKS,
+            Kind::Bot => BOT_REST_TICKS,
         }
     }
 
@@ -189,6 +194,15 @@ impl Kind {
             Kind::Werewolf => (WEREWOLF_REACH, WEREWOLF_HIT),
             Kind::Alpha => (ALPHA_REACH, ALPHA_HIT),
             _ => (SLIME_REACH, SLIME_HIT),
+        }
+    }
+
+    /// How many ticks lie between two steps of one that wanders, and how
+    /// far from where it rose that takes it.
+    fn wanders(self) -> (u32, u8) {
+        match self {
+            Kind::Bot => (BOT_ROAM_TICKS, BOT_LEASH),
+            _ => (ROAM_TICKS, ROAM_LEASH),
         }
     }
 
@@ -364,9 +378,14 @@ pub struct Monsters {
     /// For each seat whose hero fell to another hero, the seat that struck
     /// them down.
     pub slain_by: [Option<u8>; MAX_SEATS],
+    /// The HELLER on each seat's head, for whoever strikes its hero down.
+    pub bounties: [u64; MAX_SEATS],
     /// The tick until which no monster's blow lands on each seat's hero:
     /// Garrick behind his shield, Wren in her dash.
     pub guarded_until: [u32; MAX_SEATS],
+    /// The tick until which each seat's hero reels from a hero's blow or a
+    /// bot's, and cannot swing.
+    pub reeling_until: [u32; MAX_SEATS],
     /// What one chest of this run holds to wear, if any, and how many
     /// chests are opened before the one that has it. It is no chest's own,
     /// so there is no place to race to for whoever reads this.
@@ -407,6 +426,16 @@ impl Monsters {
         for chest in &mut self.chests[..map.chests()] {
             let (x, y) = spots.swap_remove(dice.below(spots.len() as u64) as usize);
             *chest = Chest { x, y, open: false };
+        }
+        // A seat the lobby closed with nobody in belongs to a bot. It stands
+        // where that seat's hero would have, in the place the list keeps for
+        // the seat's imp: a bot never borrows, so no imp ever comes for it.
+        // It carries no purse, and struck down it pays what any monster
+        // does and stays down.
+        for seat in 0..run.room.seats() {
+            if run.seats[seat] == Pubkey::default() {
+                self.list[IMPS + seat] = Monster::wakes(Kind::Bot, map.spawn(seat), run.room);
+            }
         }
         // What can be worn has a price outside the run, so the oracle's
         // draw decides it here, and no blow or lock picked later can.
@@ -502,6 +531,20 @@ impl Monsters {
     /// Whether no monster's blow lands on a seat's hero right now.
     pub fn is_guarded(&self, seat: u8) -> bool {
         self.ticks < self.guarded_until[seat as usize]
+    }
+
+    /// Whether a seat's hero still reels from a blow, and cannot swing.
+    pub fn is_reeling(&self, seat: u8) -> bool {
+        self.ticks < self.reeling_until[seat as usize]
+    }
+
+    /// Leaves a seat's hero reeling, unless they have only just got over
+    /// the last blow that did.
+    fn reel(&mut self, seat: u8) {
+        let until = self.reeling_until[seat as usize];
+        if until == 0 || self.ticks >= until + REEL_SPARED_TICKS {
+            self.reeling_until[seat as usize] = self.ticks + REEL_TICKS;
+        }
     }
 
     /// Keeps the monsters' blows off a seat's hero for a moment.
@@ -743,6 +786,7 @@ impl Monsters {
                 Kind::Alpha => ALPHA_STEP_TICKS,
                 Kind::Wyrmling => WYRMLING_STEP_TICKS,
                 Kind::Golem => GOLEM_STEP_TICKS,
+                Kind::Bot => BOT_STEP_TICKS,
             };
         // The Dragon stays on his gold, whoever he is after.
         let steps = kind != Kind::Dragon && self.ticks.is_multiple_of(pace);
@@ -757,6 +801,7 @@ impl Monsters {
                     Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => {
                         (monster.x, monster.y) = self.pounce(map, players, monster, direction)
                     }
+                    Kind::Bot => self.cut(players, monster, direction),
                     Kind::Pinchbat | Kind::Wisp | Kind::Armoured => {
                         self.pinch(run, map, players, &mut monster, direction)
                     }
@@ -778,7 +823,10 @@ impl Monsters {
             }
         } else if let Some(prey) = self.nearest(players, monster) {
             let to = (prey.x, prey.y);
-            if flees {
+            if kind == Kind::Bot && !flees && self.has_a_nearer_bot(prey, monster) {
+                // Another bot has them, and this one walks on.
+                self.wander(map, players, &mut monster, i);
+            } else if flees {
                 if steps {
                     (monster.x, monster.y) = self.flee(map, players, monster, to);
                 }
@@ -792,6 +840,11 @@ impl Monsters {
                     Some(direction) if ready => {
                         monster.aim = Some(direction);
                         monster.wait = kind.windup_ticks(run.room, moon);
+                    }
+                    // A bot does not stand in reach while it rests: it takes
+                    // a step back from whoever it struck, and comes in again.
+                    Some(_) if kind == Kind::Bot && steps && monster.wait == 1 => {
+                        (monster.x, monster.y) = self.flee(map, players, monster, to);
                     }
                     // A wisp walks up to nobody: it is gone, and there at
                     // their side.
@@ -811,13 +864,25 @@ impl Monsters {
                     _ => {}
                 }
             }
-        } else if let Some(home) = monster.home {
-            // Each has its own tick for it, so they do not all step at once.
-            if (self.ticks + i as u32).is_multiple_of(ROAM_TICKS) {
-                (monster.x, monster.y) = self.roam(map, players, monster, home);
-            }
+        } else {
+            self.wander(map, players, &mut monster, i);
         }
         self.list[i] = monster;
+    }
+
+    /// The turn of one with nobody to go after, if it has a home to wander
+    /// about. Each has its own tick for a step, so they do not all take
+    /// one at once. A bot looks the way it walks.
+    fn wander(&mut self, map: &Map, players: Players, monster: &mut Monster, i: usize) {
+        let Some(home) = monster.home else { return };
+        if !(self.ticks + i as u32).is_multiple_of(monster.kind.wanders().0) {
+            return;
+        }
+        let to = self.roam(map, players, *monster, home);
+        if monster.kind == Kind::Bot && to != (monster.x, monster.y) {
+            monster.facing = toward((monster.x, monster.y), to);
+        }
+        (monster.x, monster.y) = to;
     }
 
     /// The Pinchbat swoops at the tile it aimed at and takes a share of the
@@ -1017,15 +1082,24 @@ impl Monsters {
 
     /// One step of a slime that has nobody to go after. One a chase has led
     /// away goes back toward its home. Near it, the dice pick a direction,
-    /// and the slime takes the step only if that keeps it near. Returns the
-    /// tile it ends on.
+    /// and the slime takes the step only if that keeps it near. A bot keeps
+    /// to the way it is going for as long as that is open, as someone with
+    /// somewhere to be does. Returns the tile it ends on.
     fn roam(&mut self, map: &Map, players: Players, slime: Monster, home: [u8; 2]) -> (u8, u8) {
+        let (_, leash) = slime.kind.wanders();
         let from_home = |x: u8, y: u8| x.abs_diff(home[0]) + y.abs_diff(home[1]);
-        if from_home(slime.x, slime.y) > ROAM_LEASH {
+        if from_home(slime.x, slime.y) > leash {
             return self.approach(map, players, slime, (home[0], home[1]));
         }
+        let ahead = slime.facing.from(slime.x, slime.y);
+        let on = slime.kind == Kind::Bot
+            && from_home(ahead.0, ahead.1) <= leash
+            && self.is_free(map, players, ahead.0, ahead.1);
+        if on {
+            return ahead;
+        }
         let (x, y) = Direction::ALL[self.dice.below(4) as usize].from(slime.x, slime.y);
-        if from_home(x, y) <= ROAM_LEASH && self.is_free(map, players, x, y) {
+        if from_home(x, y) <= leash && self.is_free(map, players, x, y) {
             (x, y)
         } else {
             (slime.x, slime.y)
@@ -1060,6 +1134,32 @@ impl Monsters {
             }
         }
         nearest
+    }
+
+    /// Whether another bot is nearer to a hero than this one. Only the
+    /// nearest goes for them, so that a room of bots does not fall on one
+    /// hero together. Of two as near, the one further up and left goes.
+    fn has_a_nearer_bot(&self, hero: &PlayerState, bot: Monster) -> bool {
+        let gap = |x: u8, y: u8| x.abs_diff(hero.x) + y.abs_diff(hero.y);
+        let mine = (gap(bot.x, bot.y), bot.y, bot.x);
+        let bots = &self.list[IMPS..IMPS + MAX_SEATS];
+        bots.iter().any(|other| {
+            other.kind == Kind::Bot
+                && other.health > 0
+                && (gap(other.x, other.y), other.y, other.x) < mine
+        })
+    }
+
+    /// A bot strikes the tile in front of it, as a hero with a sword does,
+    /// and stays where it stands.
+    fn cut(&mut self, players: Players, bot: Monster, direction: Direction) {
+        let (x, y) = direction.from(bot.x, bot.y);
+        if let Some(seat) = self.player_at(players, x, y).map(|p| p.seat) {
+            self.wound(seat, BOT_HIT);
+            if !self.is_guarded(seat) {
+                self.reel(seat);
+            }
+        }
     }
 
     /// The slime leaps along its aim and hurts the first player in its way.
@@ -1129,6 +1229,7 @@ impl Monsters {
     pub fn strike(&mut self, victim: u8, by: u8, hit: u16, tick: u32) -> bool {
         let seat = victim as usize;
         self.damage[seat] += hit;
+        self.reel(victim);
         if !self.is_dead(victim) || self.reprieve(victim) {
             return false;
         }
@@ -1178,9 +1279,21 @@ impl Monsters {
                 }
             }
         } else if kind != Kind::Safeback && !kind.is_master() {
-            monster.aim = None;
-            monster.wait = monster.wait.max(SLIME_WINDUP_TICKS);
-            for _ in 0..swing.push {
+            // A blow stops what a monster was about to do and knocks it a
+            // tile back. A bot takes it as a hero does: it holds its ground
+            // and strikes all the same. Only what throws a monster further
+            // moves it, the mallet and the shield.
+            let stands = kind == Kind::Bot;
+            if !stands {
+                monster.aim = None;
+                monster.wait = monster.wait.max(SLIME_WINDUP_TICKS);
+            }
+            let push = if stands && swing.push == 1 {
+                0
+            } else {
+                swing.push
+            };
+            for _ in 0..push {
                 let (x, y) = swing.direction.from(monster.x, monster.y);
                 if !self.is_free(map, players, x, y) {
                     break;
@@ -1428,6 +1541,7 @@ fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
             return Direction::ALL.into_iter().find(burns);
         }
         Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => monster.kind.leap().0,
+        Kind::Bot => 1,
         Kind::Safeback => return beside(from, prey).then(|| toward(from, prey)),
         Kind::Mintmaster => {
             let gap = from.0.abs_diff(prey.0) + from.1.abs_diff(prey.1);
