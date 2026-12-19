@@ -6,9 +6,10 @@ use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*
 /// Pays a player out of the escrow once the run is over and back on Solana,
 /// and closes their account. The Usurer takes his cut of a debtor's profit
 /// first, toward their contract, which also notes a pawn ticket they have
-/// earned. The last one sends what is left to the vault and closes the
-/// room. Anyone may send this: the HELLER only ever goes to the player's
-/// own wallet, the rent to whoever paid it.
+/// earned, and the run goes on the wallet's record. The last one sends what
+/// is left to the vault and closes the room. Anyone may send this: the
+/// HELLER only ever goes to the player's own wallet, the rent to whoever
+/// paid it.
 #[derive(Accounts)]
 pub struct ClosePlayer<'info> {
     #[account(
@@ -22,17 +23,19 @@ pub struct ClosePlayer<'info> {
         seeds = [MONSTERS_SEED, run.key().as_ref()],
         bump = monsters.bump
     )]
-    // On the heap, like the three token accounts: together they would not
-    // fit this instruction's stack.
+    // On the heap, like most of what follows: together they would not fit
+    // this instruction's stack.
     pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, close = player_rent, has_one = run)]
-    pub player: Account<'info, PlayerState>,
+    pub player: Box<Account<'info, PlayerState>>,
     #[account(
         mut,
         seeds = [CONTRACT_SEED, player.wallet.as_ref(), &[player.hero as u8]],
         bump = contract.bump
     )]
-    pub contract: Account<'info, Contract>,
+    pub contract: Box<Account<'info, Contract>>,
+    #[account(mut, seeds = [RECORD_SEED, player.wallet.as_ref()], bump = record.bump)]
+    pub record: Box<Account<'info, Record>>,
     /// CHECK: only receives the rent it paid for the player account.
     #[account(mut, address = player.rent_payer @ PawnError::WrongRentPayer)]
     pub player_rent: UncheckedAccount<'info>,
@@ -73,6 +76,9 @@ pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         contract.ticket_run = run.key();
         contract.ticket_gear = player.find;
     }
+    ctx.accounts
+        .record
+        .note(run, player, &ctx.accounts.monsters, paid - cut);
     heller::send(
         token_program,
         escrow,

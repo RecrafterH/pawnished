@@ -12,5 +12,6 @@ export * from "./exchange";
 export * from "./listing";
 export * from "./monsters";
 export * from "./playerState";
+export * from "./record";
 export * from "./run";
 export * from "./stub";

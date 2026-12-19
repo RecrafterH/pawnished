@@ -10,6 +10,8 @@ import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { showExchange } from "./exchange";
 import { showBook, showTitle } from "./pages";
+import { showTouchKeys } from "./touch";
+import { signedIn } from "./signin";
 import { pageKey, reconnect } from "./wallet";
 
 const RUN_KEY = "pawnished.run";
@@ -38,11 +40,13 @@ const cover = memory.get() ? document.getElementById("return")! : undefined;
 if (cover) cover.hidden = false;
 
 try {
+  // Whoever signed in last time plays for that wallet again, and so does
+  // whoever brought a wallet of their own.
   const [key, sponsor, heller, wallet] = await Promise.all([
     pageKey(),
     Sponsor.find("/payer"),
     Heller.find(),
-    reconnect(),
+    signedIn().then((signed) => signed?.wallet ?? reconnect()),
   ]);
   const session = new Session(key, sponsor, heller, memory, floorOf);
   // Measured while the player looks around, so that the first way down does not wait for it.
@@ -61,6 +65,7 @@ try {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
   showBook(session);
+  showTouchKeys();
   showExchange(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);
   if (cover) {

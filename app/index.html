@@ -83,6 +83,18 @@
         <button id="pay">E · Pay and leave</button>
       </div>
     </div>
+    <div id="touch" aria-hidden="true">
+      <div id="stick"><i></i></div>
+      <div id="thumbs">
+        <button data-key="q" class="quiet small">Coins</button>
+        <button data-key="b" class="quiet small">Bounty</button>
+        <button data-key="r" class="quiet small">Flask</button>
+        <button data-key="v" class="quiet small">Shade</button>
+        <button data-key="e" class="quiet">Use</button>
+        <button data-key="c" class="quiet">Ability</button>
+        <button data-key=" ">Strike</button>
+      </div>
+    </div>
     <div id="town">
       <p class="wordmark"><span>Pawn</span>ished</p>
       <button id="book-open" class="quiet">B · Pawn Book</button>
@@ -193,6 +205,13 @@
         <p id="book-redeemed"></p>
         <div id="book-heirlooms"></div>
         <p>Pay a debtor's contract off and the Usurer hands theirs back.</p>
+        <h2>Standings</h2>
+        <p id="book-record"></p>
+        <h3>Most carried home</h3>
+        <ol id="book-profit" class="ranks"></ol>
+        <h3>Largest loan carried out</h3>
+        <ol id="book-loans" class="ranks"></ol>
+        <p>The chain writes a line when a run pays out. Nobody else can.</p>
       </section>
       <button id="book-shut">Esc · Close the book</button>
     </div>

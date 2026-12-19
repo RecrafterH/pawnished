@@ -46,6 +46,15 @@ pub struct CreateRun<'info> {
         bump
     )]
     pub contract: Account<'info, Contract>,
+    /// Opened the first time a wallet goes down at all.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Record::INIT_SPACE,
+        seeds = [RECORD_SEED, wallet.key().as_ref()],
+        bump
+    )]
+    pub record: Box<Account<'info, Record>>,
     #[account(seeds = [BANK_SEED], bump = bank.bump, has_one = mint)]
     pub bank: Account<'info, Bank>,
     pub mint: Account<'info, Mint>,
@@ -121,6 +130,9 @@ pub fn handle_create_run<'info>(
     contract.wallet = wallet;
     contract.hero = hero;
     contract.bump = ctx.bumps.contract;
+    let record = &mut ctx.accounts.record;
+    record.wallet = wallet;
+    record.bump = ctx.bumps.record;
 
     heller::send(
         &ctx.accounts.token_program,

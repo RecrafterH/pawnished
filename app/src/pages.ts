@@ -2,6 +2,7 @@ import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
 import { GEAR } from "./chain/gear";
 import { coins } from "./chain/heller";
+import { profitOf, ranked, type WalletRecord } from "./chain/records";
 import type { Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
 import { element, takeKeys } from "./hud";
@@ -77,6 +78,45 @@ function fillBook(session: Session): void {
   element("book-redeemed").textContent = `${redeemed} of ${heroes.length} redeemed`;
 }
 
+/** How many wallets each ranking names. */
+const PLACES = 5;
+
+/** One ranking: who, and the HELLER they stand there with. The player's own line stands out. */
+function rank(session: Session, list: HTMLElement, score: (record: WalletRecord) => bigint): void {
+  const lines = ranked(session.records, score, PLACES).map(({ wallet, score: stands }) => {
+    const line = document.createElement("li");
+    const mine = session.isMe(wallet);
+    line.classList.toggle("mine", mine);
+    const who = document.createElement("span");
+    who.textContent = mine ? "You" : `${wallet.slice(0, 4)}…${wallet.slice(-4)}`;
+    const sum = document.createElement("b");
+    sum.textContent = `${coins(stands)} HELLER`;
+    line.append(who, sum);
+    return line;
+  });
+  if (lines.length === 0) {
+    const nobody = document.createElement("li");
+    nobody.textContent = "Nobody yet.";
+    lines.push(nobody);
+  }
+  list.replaceChildren(...lines);
+}
+
+/** Fills in the wallet's own record and the rankings from what the session last read. */
+function fillStandings(session: Session): void {
+  const record = session.record();
+  const profit = record ? profitOf(record) : 0n;
+  const times = (count: number) =>
+    count === 0 ? "never" : count === 1 ? "once" : `${count} times`;
+  element("book-record").textContent = record
+    ? `${record.runs} ${record.runs === 1 ? "run" : "runs"}, ${record.escapes} walked out of. ` +
+      `The Usurer collected ${times(record.collected)}. ` +
+      `${coins(profit < 0n ? -profit : profit)} HELLER ${profit < 0n ? "down" : "up"}.`
+    : "No run behind you yet.";
+  rank(session, element("book-profit"), profitOf);
+  rank(session, element("book-loans"), (record) => record.biggestLoan);
+}
+
 /**
  * Opens the Pawn Book from the square on B or its button, and shuts it on
  * B, Esc or its own. It is filled in as it opens, from what the session
@@ -88,7 +128,10 @@ export function showBook(session: Session): void {
     // Only from the square: down below the book would hide the run.
     if (session.inRun()) return;
     fillBook(session);
+    fillStandings(session);
     book.hidden = false;
+    // The rankings are read as the book opens, and written in when they are there.
+    session.readRecords().then(() => fillStandings(session), console.error);
   };
   const shut = () => {
     book.hidden = true;

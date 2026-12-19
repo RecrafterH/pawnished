@@ -22,6 +22,7 @@ export * from "./faucet";
 export * from "./listing";
 export * from "./monsters";
 export * from "./player";
+export * from "./record";
 export * from "./run";
 export * from "./stub";
 export * from "./vault";

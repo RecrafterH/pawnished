@@ -478,6 +478,46 @@ impl Contract {
     }
 }
 
+/// What a wallet has done down there, over all its runs and debtors. It is
+/// written when a run pays out and by nothing else, so it cannot be dressed
+/// up. Nothing is paid on it: it is a record, and what the rankings read.
+#[account]
+#[derive(InitSpace)]
+pub struct Record {
+    pub wallet: Pubkey,
+    pub runs: u32,
+    /// Runs they walked out of through the gate.
+    pub escapes: u32,
+    /// Runs in which the Usurer collected from them.
+    pub collected: u32,
+    /// HELLER that came home above the purses, and purses that did not.
+    pub won: u64,
+    pub lost: u64,
+    /// The largest loan they carried out through the gate.
+    pub biggest_loan: u64,
+    pub bump: u8,
+}
+
+impl Record {
+    /// Notes one run that has just paid `home` to the wallet. A room called
+    /// off before it began was no run.
+    pub fn note(&mut self, run: &Run, player: &PlayerState, monsters: &Monsters, home: u64) {
+        if run.ends_at_slot == 0 {
+            return;
+        }
+        self.runs += 1;
+        self.won += home.saturating_sub(run.purse);
+        self.lost += run.purse.saturating_sub(home);
+        if monsters.collected[player.seat as usize] > 0 {
+            self.collected += 1;
+        }
+        if player.left_at_slot != 0 {
+            self.escapes += 1;
+            self.biggest_loan = self.biggest_loan.max(player.borrowed);
+        }
+    }
+}
+
 /// One descent into the dungeon: first a lobby, then the run itself.
 /// Holds only shared, rarely changing facts.
 #[account]

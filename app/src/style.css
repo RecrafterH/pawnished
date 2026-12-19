@@ -689,6 +689,20 @@ svg {
   font-size: 13px;
 }
 
+/* Where an address or a code is typed in. */
+#wallet input {
+  box-sizing: border-box;
+  width: 220px;
+  height: 34px;
+  padding: 0 10px;
+  border: 3px solid var(--ink);
+  background: var(--bone);
+  color: var(--ink);
+  font:
+    700 13px "JetBrains Mono",
+    monospace;
+}
+
 #ways,
 #rooms {
   justify-content: flex-start;
@@ -975,6 +989,31 @@ button:active {
   order: 1;
 }
 
+/* A ranking: place, who, and on the right what they stand there with. */
+.leaves h3 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+}
+
+.ranks {
+  margin: 0;
+  padding-left: 26px;
+  font-size: 13px;
+}
+
+.ranks li {
+  padding: 3px 0;
+}
+
+.ranks li b {
+  float: right;
+}
+
+.ranks .mine {
+  color: #7a2e12;
+  font-weight: 700;
+}
+
 #book-shut,
 #exchange-shut {
   order: 2;
@@ -1103,6 +1142,7 @@ button:active {
   opacity: 0.75;
 }
 
+#book-heirlooms ~ h2,
 #exchange-sales ~ h2 {
   margin-top: 28px;
 }
@@ -1238,6 +1278,180 @@ button:active {
   to {
     opacity: 0.55;
   }
+}
+
+/* The keys of a screen that is touched: a stick under the left thumb, and
+   what a hero does under the right. */
+#touch {
+  display: none;
+}
+
+.touched #touch {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A finger on the game or its keys neither scrolls nor zooms the page. The
+   book and the Exchange still scroll. */
+.touched {
+  touch-action: manipulation;
+}
+
+.touched #game,
+.touched #touch * {
+  touch-action: none;
+}
+
+#stick {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: rgb(43 64 70 / 55%);
+  pointer-events: auto;
+}
+
+/* The knob leans the way it is pushed. */
+#stick i {
+  position: absolute;
+  inset: 36px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--mist);
+  transition: translate 60ms;
+}
+
+#stick[data-way="ArrowLeft"] i {
+  translate: -26px 0;
+}
+
+#stick[data-way="ArrowRight"] i {
+  translate: 26px 0;
+}
+
+#stick[data-way="ArrowUp"] i {
+  translate: 0 -26px;
+}
+
+#stick[data-way="ArrowDown"] i {
+  translate: 0 26px;
+}
+
+#thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-items: stretch;
+  gap: 10px 8px;
+  pointer-events: auto;
+}
+
+#thumbs button {
+  height: 58px;
+  padding: 0 12px;
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+#thumbs button.small {
+  height: 38px;
+  font-size: 12px;
+}
+
+/* Under the small ones: using, the ability, and the blow, widest and outermost. */
+#thumbs button:not(.small) {
+  grid-row: 2;
+}
+
+#thumbs [data-key=" "] {
+  grid-column: 3 / span 2;
+}
+
+/* A phone has little room: smaller buttons, the contract in the corner above,
+   and what there is to say or do beside the stick, or over it when held upright. */
+.touched #town button,
+.touched .counter button {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.touched #exchange-open {
+  top: 64px;
+}
+
+.touched #held {
+  top: 114px;
+}
+
+.touched #debtor {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 230px;
+}
+
+.touched .wordmark,
+.touched #debtor-debt,
+.touched #debtor-contract,
+.touched #debtor-worn,
+.touched #debtor-weapon,
+.touched #debtor-says {
+  display: none;
+}
+
+.touched #debtor .row {
+  flex-wrap: nowrap;
+}
+
+.touched #debtor .row button {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 8px;
+}
+
+/* What is carried takes a corner, not a third of the screen. */
+.touched #hud {
+  zoom: 0.75;
+}
+
+.touched #foot {
+  padding-left: 150px;
+  box-sizing: border-box;
+}
+
+@media (orientation: portrait) {
+  .touched #foot {
+    padding: 0 0 150px;
+  }
+
+  /* Upright, the right thumb gets a column two keys wide. */
+  #thumbs {
+    grid-template-columns: repeat(2, auto);
+  }
+
+  #thumbs button:not(.small) {
+    grid-row: auto;
+  }
+
+  #thumbs [data-key=" "] {
+    grid-column: 1 / span 2;
+  }
+}
+
+/* On the square there is only walking to do. */
+#hud[hidden] ~ #touch #thumbs,
+.touched #ability-key,
+.touched #keys {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,22 +6,21 @@
 //! escrow. `start_run` and `delegate_player` move it to a MagicBlock rollup.
 //! There `ready_run` asks MagicBlock's oracle for a draw, and its answer,
 //! `begin_run`, wakes the slimes and puts out the chests where the draw says
-//! and starts the clock. Then the game is played: players send
-//! `move_player`, `attack` and `use_ability`, `tick_run` moves the monsters
-//! and wakes the dead ones again,
-//! sooner the more the room owes, `open_chest` and `loot_chest` take what a chest holds,
-//! `brew_potion` turns the fragments they leave into health, haste or
-//! strength, `borrow` takes a loan from the Usurer that makes kills pay more,
-//! `sell_dust` turns what the monsters left into HELLER at the Merchant's
-//! price of the moment, which heads wherever the oracle's answers to
-//! `ask_tide` send it, `buy_ware` and `use_ware` buy and use what he sells,
-//! `throw_coins` holds the Usurer off for a moment when he comes for a debt,
-//! `place_bounty` puts HELLER on another hero's head, and `leave_run` pays
-//! the toll at the gate. Whoever is still inside when time is up loses what
-//! a fallen hero loses. When it is
-//! over, `settle_run` and `settle_player` send everything back to Solana,
-//! where `close_player` pays each player out of the escrow and cleans up,
-//! and `mint_ticket` writes out the pawn ticket for what a hero carried out.
+//! and starts the clock. Then the game is played: players send `move_player`,
+//! `attack` and `use_ability`, `tick_run` moves the monsters and wakes the
+//! dead ones again, sooner the more the room owes, `open_chest` and
+//! `loot_chest` take what a chest holds, `brew_potion` turns the fragments
+//! they leave into health, haste or strength, `borrow` takes a loan from the
+//! Usurer that makes kills pay more, `sell_dust` turns what the monsters left
+//! into HELLER at the Merchant's price of the moment, which heads wherever the
+//! oracle's answers to `ask_tide` send it, `buy_ware` and `use_ware` buy and
+//! use what he sells, `throw_coins` holds the Usurer off for a moment when he
+//! comes for a debt, `place_bounty` puts HELLER on another hero's head, and
+//! `leave_run` pays the toll at the gate. Whoever is still inside when time is
+//! up loses what a fallen hero loses. When it is over, `settle_run` and
+//! `settle_player` send everything back to Solana, where `close_player` pays
+//! each player out of the escrow and cleans up, and `mint_ticket` writes out
+//! the pawn ticket for what a hero carried out.
 //!
 //! Every debtor also has a contract with the Usurer that outlasts the runs.
 //! His cut of a run's profit counts toward it at `close_player`, and

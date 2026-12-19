@@ -192,10 +192,12 @@ fn the_last_one_out_closes_the_room_and_the_rent_returns() {
 
     assert!(w.balance(&run) == 0);
     // Two landed and one failed transaction, two signatures each. The
-    // host's contract with the Usurer stays, and its rent with it.
+    // host's contract with the Usurer and their record stay, and the rent
+    // of both with them.
     let fees = 3 * 2 * 5_000;
-    let contract = w.balance(&contract_address(&host.pubkey(), Hero::Garrick));
-    assert_eq!(w.balance(&team), before - fees - contract);
+    let kept = w.balance(&contract_address(&host.pubkey(), Hero::Garrick))
+        + w.balance(&record_address(&host.pubkey()));
+    assert_eq!(w.balance(&team), before - fees - kept);
 }
 
 #[test]

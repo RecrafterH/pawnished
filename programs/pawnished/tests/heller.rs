@@ -154,6 +154,7 @@ fn a_purse_is_paid_from_the_players_own_heller() {
         run,
         player: player_address(&run, &guest.pubkey()),
         contract: contract_address(&guest.pubkey(), Hero::Wren),
+        record: record_address(&guest.pubkey()),
         escrow: escrow_address(&run),
         wallet_heller,
         token_program: anchor_spl::token::ID,
@@ -293,6 +294,8 @@ fn a_run_that_is_called_off_returns_every_purse() {
 
     for who in [&host, &guest] {
         assert_eq!(w.pocket(&who.pubkey()), POCKET);
+        // It was no run, and is on nobody's record.
+        assert_eq!(w.record(&who.pubkey()).runs, 0);
     }
     assert_eq!(w.heller(&vault_address()), VAULT);
     assert_eq!(w.supply(), VAULT + FAUCET + 2 * POCKET);

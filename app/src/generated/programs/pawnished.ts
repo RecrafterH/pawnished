@@ -42,6 +42,7 @@ import {
   getListingCodec,
   getMonstersCodec,
   getPlayerStateCodec,
+  getRecordCodec,
   getRunCodec,
   getStubCodec,
   type Bank,
@@ -56,6 +57,8 @@ import {
   type MonstersArgs,
   type PlayerState,
   type PlayerStateArgs,
+  type Record,
+  type RecordArgs,
   type Run,
   type RunArgs,
   type Stub,
@@ -216,6 +219,7 @@ import {
   findListingPda,
   findMonstersPda,
   findPlayerPda,
+  findRecordPda,
   findRunPda,
   findStubPda,
   findVaultPda,
@@ -231,6 +235,7 @@ export enum PawnishedAccount {
   Listing,
   Monsters,
   PlayerState,
+  Record,
   Run,
   Stub,
 }
@@ -304,6 +309,17 @@ export function identifyPawnishedAccount(
     )
   ) {
     return PawnishedAccount.PlayerState;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([254, 233, 117, 252, 76, 166, 146, 139]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Record;
   }
   if (
     containsBytes(
@@ -1063,6 +1079,7 @@ export type PawnishedPluginAccounts = {
   monsters: ReturnType<typeof getMonstersCodec> & SelfFetchFunctions<MonstersArgs, Monsters>;
   playerState: ReturnType<typeof getPlayerStateCodec> &
     SelfFetchFunctions<PlayerStateArgs, PlayerState>;
+  record: ReturnType<typeof getRecordCodec> & SelfFetchFunctions<RecordArgs, Record>;
   run: ReturnType<typeof getRunCodec> & SelfFetchFunctions<RunArgs, Run>;
   stub: ReturnType<typeof getStubCodec> & SelfFetchFunctions<StubArgs, Stub>;
 };
@@ -1217,6 +1234,7 @@ export type PawnishedPluginPdas = {
   vault: typeof findVaultPda;
   run: typeof findRunPda;
   player: typeof findPlayerPda;
+  record: typeof findRecordPda;
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
@@ -1248,6 +1266,7 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
           listing: addSelfFetchFunctions(client, getListingCodec()),
           monsters: addSelfFetchFunctions(client, getMonstersCodec()),
           playerState: addSelfFetchFunctions(client, getPlayerStateCodec()),
+          record: addSelfFetchFunctions(client, getRecordCodec()),
           run: addSelfFetchFunctions(client, getRunCodec()),
           stub: addSelfFetchFunctions(client, getStubCodec()),
         },
@@ -1536,6 +1555,10 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           player: (seeds, pdaConfig) =>
             findPlayerPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          record: (seeds, pdaConfig) =>
+            findRecordPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferPlayer: (seeds, pdaConfig) =>

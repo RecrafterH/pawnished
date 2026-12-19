@@ -24,6 +24,7 @@ import {
   Dungeon,
   fetchPlayerState,
   findMonstersPda,
+  findRecordPda,
   findPlayerPda,
   findRunPda,
   getAttackInstruction,
@@ -111,6 +112,7 @@ import {
 import { ahead, type Floor } from "../game/floor";
 import { DEBTORS, reached, swingSlots } from "../heroes";
 import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
+import { records, type WalletRecord } from "./records";
 import { buy, cancel, list, lots, trade, type Lot, type Trade } from "./exchange";
 import { GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
 import { WARE_LIMITS, WARE_PRICES } from "../wares";
@@ -289,6 +291,8 @@ export class Session {
   tickets: Ticket[] = [];
   /** What is offered on the Pawn Exchange, and what it remembers of its sales. */
   lots: Lot[] = [];
+  /** Every wallet's record, as last read. */
+  records: WalletRecord[] = [];
   trade: Trade = { sales: [], lastPrice: [] };
   /** Set while a listing or a sale is on its way. */
   trading = false;
@@ -663,6 +667,21 @@ export class Session {
   /** Whether a lot is the wallet's own. */
   isMine(lot: Lot): boolean {
     return lot.seller === this.owner;
+  }
+
+  /** Reads every wallet's record, for the rankings in the Pawn Book. */
+  async readRecords(): Promise<void> {
+    this.records = await records(this.solana);
+  }
+
+  /** The wallet's own record, once it has a run behind it. */
+  record(): WalletRecord | undefined {
+    return this.records.find((record) => record.wallet === this.owner);
+  }
+
+  /** Whether a wallet is the player's own. */
+  isMe(wallet: Address): boolean {
+    return wallet === this.owner;
   }
 
   /** Looks at the Pawn Exchange: what is offered and what was sold last. */
@@ -2021,6 +2040,7 @@ export class Session {
         this.heller.accountOf(this.owner),
         contractOf(this.owner, hero),
       ]);
+      const [record] = await findRecordPda({ wallet: this.owner });
       const repaid = this.standings![hero].repaid;
       await this.pay(async () => [
         await getClosePlayerInstructionAsync({
@@ -2028,6 +2048,7 @@ export class Session {
           monsters,
           player,
           contract,
+          record,
           playerRent,
           runRent,
           mint: this.heller.mint,

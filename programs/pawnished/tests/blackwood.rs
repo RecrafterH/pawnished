@@ -240,7 +240,10 @@ fn the_alpha_wakes_in_blackwood_once_the_gate_is_open() {
     let alpha = w.monsters(run).list[MASTER];
     assert_eq!(alpha.kind, Kind::Alpha);
     assert_eq!(alpha.health, RoomSize::Squad.master_health());
-    assert_eq!((alpha.x, alpha.y), Map::of(&state).press());
+    // Where the map has his place, or a step from it: he may wander in the
+    // tick he gets up in.
+    let (x, y) = Map::of(&state).press();
+    assert!(alpha.x.abs_diff(x) + alpha.y.abs_diff(y) <= 1);
 }
 
 #[test]

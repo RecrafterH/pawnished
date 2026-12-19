@@ -17,6 +17,7 @@
     "bank": "tsx scripts/bank.ts"
   },
   "dependencies": {
+    "@privy-io/js-sdk-core": "^0.82.2",
     "@solana-program/compute-budget": "^0.20.0",
     "@solana-program/system": "^0.16.0",
     "@solana-program/token": "^0.18.0",

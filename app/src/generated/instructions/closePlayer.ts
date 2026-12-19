@@ -54,6 +54,7 @@ export type ClosePlayerInstruction<
   TAccountMonsters extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
   TAccountContract extends string | AccountMeta<string> = string,
+  TAccountRecord extends string | AccountMeta<string> = string,
   TAccountPlayerRent extends string | AccountMeta<string> = string,
   TAccountRunRent extends string | AccountMeta<string> = string,
   TAccountEscrow extends string | AccountMeta<string> = string,
@@ -71,6 +72,7 @@ export type ClosePlayerInstruction<
       TAccountMonsters extends string ? WritableAccount<TAccountMonsters> : TAccountMonsters,
       TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
       TAccountContract extends string ? WritableAccount<TAccountContract> : TAccountContract,
+      TAccountRecord extends string ? WritableAccount<TAccountRecord> : TAccountRecord,
       TAccountPlayerRent extends string ? WritableAccount<TAccountPlayerRent> : TAccountPlayerRent,
       TAccountRunRent extends string ? WritableAccount<TAccountRunRent> : TAccountRunRent,
       TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
@@ -116,6 +118,7 @@ export type ClosePlayerAsyncInput<
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
@@ -128,6 +131,7 @@ export type ClosePlayerAsyncInput<
   monsters?: TAccountMonsters;
   player: TAccountPlayer;
   contract: TAccountContract;
+  record: TAccountRecord;
   playerRent: TAccountPlayerRent;
   runRent: TAccountRunRent;
   escrow?: TAccountEscrow;
@@ -142,6 +146,7 @@ export async function getClosePlayerInstructionAsync<
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TAccountContract extends InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
@@ -156,6 +161,7 @@ export async function getClosePlayerInstructionAsync<
     TAccountMonsters,
     TAccountPlayer,
     TAccountContract,
+    TAccountRecord,
     TAccountPlayerRent,
     TAccountRunRent,
     TAccountEscrow,
@@ -178,6 +184,7 @@ export async function getClosePlayerInstructionAsync<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -213,6 +220,7 @@ export async function getClosePlayerInstructionAsync<
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
+    record: { value: input.record ?? null, isSigner: false, isWritable: true },
     playerRent: { value: input.playerRent ?? null, isSigner: false, isWritable: true },
     runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
@@ -253,6 +261,7 @@ export async function getClosePlayerInstructionAsync<
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
       getAccountMeta("contract", accounts.contract),
+      getAccountMeta("record", accounts.record),
       getAccountMeta("playerRent", accounts.playerRent),
       getAccountMeta("runRent", accounts.runRent),
       getAccountMeta("escrow", accounts.escrow),
@@ -275,6 +284,7 @@ export async function getClosePlayerInstructionAsync<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -302,6 +312,7 @@ export type ClosePlayerInput<
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
@@ -314,6 +325,7 @@ export type ClosePlayerInput<
   monsters: TAccountMonsters;
   player: TAccountPlayer;
   contract: TAccountContract;
+  record: TAccountRecord;
   playerRent: TAccountPlayerRent;
   runRent: TAccountRunRent;
   escrow: TAccountEscrow;
@@ -328,6 +340,7 @@ export function getClosePlayerInstruction<
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TAccountContract extends InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput,
   TAccountPlayerRent extends InstructionAccountInput,
   TAccountRunRent extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
@@ -342,6 +355,7 @@ export function getClosePlayerInstruction<
     TAccountMonsters,
     TAccountPlayer,
     TAccountContract,
+    TAccountRecord,
     TAccountPlayerRent,
     TAccountRunRent,
     TAccountEscrow,
@@ -363,6 +377,7 @@ export function getClosePlayerInstruction<
     TAccountContract,
     InstructionAccountInputAddress<TAccountContract>
   >,
+  ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
   ResolvedInstructionAccountMeta<
     TAccountPlayerRent,
     InstructionAccountInputAddress<TAccountPlayerRent>
@@ -394,6 +409,7 @@ export function getClosePlayerInstruction<
     monsters: { value: input.monsters ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
+    record: { value: input.record ?? null, isSigner: false, isWritable: true },
     playerRent: { value: input.playerRent ?? null, isSigner: false, isWritable: true },
     runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
@@ -419,6 +435,7 @@ export function getClosePlayerInstruction<
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
       getAccountMeta("contract", accounts.contract),
+      getAccountMeta("record", accounts.record),
       getAccountMeta("playerRent", accounts.playerRent),
       getAccountMeta("runRent", accounts.runRent),
       getAccountMeta("escrow", accounts.escrow),
@@ -441,6 +458,7 @@ export function getClosePlayerInstruction<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<
       TAccountPlayerRent,
       InstructionAccountInputAddress<TAccountPlayerRent>
@@ -473,13 +491,14 @@ export type ParsedClosePlayerInstruction<
     monsters: TAccountMetas[1];
     player: TAccountMetas[2];
     contract: TAccountMetas[3];
-    playerRent: TAccountMetas[4];
-    runRent: TAccountMetas[5];
-    escrow: TAccountMetas[6];
-    walletHeller: TAccountMetas[7];
-    vault: TAccountMetas[8];
-    mint: TAccountMetas[9];
-    tokenProgram: TAccountMetas[10];
+    record: TAccountMetas[4];
+    playerRent: TAccountMetas[5];
+    runRent: TAccountMetas[6];
+    escrow: TAccountMetas[7];
+    walletHeller: TAccountMetas[8];
+    vault: TAccountMetas[9];
+    mint: TAccountMetas[10];
+    tokenProgram: TAccountMetas[11];
   };
   data: ClosePlayerInstructionData;
 };
@@ -492,10 +511,10 @@ export function parseClosePlayerInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedClosePlayerInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 11) {
+  if (instruction.accounts.length < 12) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 11,
+      expectedAccountMetas: 12,
     });
   }
   let accountIndex = 0;
@@ -511,6 +530,7 @@ export function parseClosePlayerInstruction<
       monsters: getNextAccount(),
       player: getNextAccount(),
       contract: getNextAccount(),
+      record: getNextAccount(),
       playerRent: getNextAccount(),
       runRent: getNextAccount(),
       escrow: getNextAccount(),

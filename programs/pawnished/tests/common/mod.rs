@@ -39,7 +39,7 @@ pub use {
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
         gear::ticket_mint, map::Map, Contract, Direction, Dungeon, Gear, Hero, Monsters, Phase,
-        PlayerState, Potion, Region, RoomSize, Run, Stub, Ware,
+        PlayerState, Potion, Record, Region, RoomSize, Run, Stub, Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -302,6 +302,7 @@ impl World {
                 monsters: monsters_address(&run),
                 player: player_address(&run, &host.pubkey()),
                 contract: contract_address(&host.pubkey(), Hero::Garrick),
+                record: record_address(&host.pubkey()),
                 bank: bank_address(),
                 mint: self.mint,
                 escrow: escrow_address(&run),
@@ -352,6 +353,7 @@ impl World {
                 run,
                 player: player_address(&run, &who.pubkey()),
                 contract: contract_address(&who.pubkey(), Hero::Wren),
+                record: record_address(&who.pubkey()),
                 escrow: escrow_address(&run),
                 wallet_heller,
                 token_program: token::ID,
@@ -990,6 +992,7 @@ impl World {
             monsters: monsters_address(&run),
             player,
             contract: contract_address(wallet, hero),
+            record: record_address(wallet),
             player_rent: rent_to,
             run_rent: rent_to,
             escrow: escrow_address(&run),
@@ -1003,6 +1006,11 @@ impl World {
     pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
         let team = self.team.insecure_clone();
         self.send(accounts, ix::ClosePlayer {}, &team)
+    }
+
+    /// What a wallet has done over all its runs.
+    pub fn record(&self, wallet: &Pubkey) -> Record {
+        self.read(Base, &record_address(wallet))
     }
 
     /// A wallet's contract with the Usurer for one of its debtors.
@@ -1544,6 +1552,10 @@ pub fn stub_address(mint: &Pubkey) -> Pubkey {
 pub fn contract_address(wallet: &Pubkey, hero: Hero) -> Pubkey {
     let seeds = [CONTRACT_SEED, wallet.as_ref(), &[hero as u8]];
     Pubkey::find_program_address(&seeds, &pawnished::ID).0
+}
+
+pub fn record_address(wallet: &Pubkey) -> Pubkey {
+    address(&[pawnished::RECORD_SEED, wallet.as_ref()])
 }
 
 pub fn player_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {

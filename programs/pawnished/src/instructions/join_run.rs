@@ -36,6 +36,15 @@ pub struct JoinRun<'info> {
         bump
     )]
     pub contract: Account<'info, Contract>,
+    /// Opened the first time a wallet goes down at all.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Record::INIT_SPACE,
+        seeds = [RECORD_SEED, wallet.key().as_ref()],
+        bump
+    )]
+    pub record: Box<Account<'info, Record>>,
     #[account(mut, seeds = [ESCROW_SEED, run.key().as_ref()], bump = run.escrow_bump)]
     pub escrow: Account<'info, TokenAccount>,
     #[account(mut, token::mint = escrow.mint, token::authority = wallet)]
@@ -69,6 +78,9 @@ pub fn handle_join_run<'info>(
     contract.wallet = wallet;
     contract.hero = hero;
     contract.bump = ctx.bumps.contract;
+    let record = &mut ctx.accounts.record;
+    record.wallet = wallet;
+    record.bump = ctx.bumps.record;
 
     heller::send(
         &ctx.accounts.token_program,

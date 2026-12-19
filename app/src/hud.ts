@@ -9,6 +9,7 @@ import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
 import { card, post, tell, type Receipt, type Story } from "./story";
 import { WARES } from "./wares";
+import { canSignIn, sendCode, signedInAs, signIn, signOut } from "./signin";
 import { connect, disconnect, wallets } from "./wallet";
 import {
   H_E_L_L_E_R as HELLER,
@@ -479,8 +480,74 @@ function showWallet(session: Session): void {
   const says = (text: string) =>
     Object.assign(document.createElement("span"), { textContent: text });
 
+  /** A field to type in. What is typed stays there: the game hears none of it. */
+  const field = (type: string, hint: string, length: number, onEnter: () => void) => {
+    const input = Object.assign(document.createElement("input"), { type, placeholder: hint });
+    input.maxLength = length;
+    input.autocomplete = type === "email" ? "email" : "one-time-code";
+    input.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.key === "Enter") onEnter();
+    });
+    input.addEventListener("keyup", (event) => event.stopPropagation());
+    return input;
+  };
+  /** Runs one step of signing in, and says why if it did not work. */
+  const attempt = async (step: () => Promise<void>, failed: string, back: () => void) => {
+    row.replaceChildren(says("One moment…"));
+    try {
+      await step();
+    } catch (error) {
+      console.warn(error);
+      row.replaceChildren(says(failed), quiet("Back", back));
+    }
+  };
+  /** Asks for an address, sends a code there, and signs in whoever types it in. */
+  const askEmail = () => {
+    const send = () => {
+      const address = email.value.trim();
+      if (!email.checkValidity() || address === "") return email.focus();
+      void attempt(
+        async () => {
+          await sendCode(address);
+          askCode(address);
+        },
+        "That address took no code.",
+        askEmail,
+      );
+    };
+    const email = field("email", "you@example.com", 254, send);
+    row.replaceChildren(email, quiet("Send me a code", send), quiet("Stay a guest", draw));
+    email.focus();
+  };
+  const askCode = (address: string) => {
+    const enter = () =>
+      void attempt(
+        async () => {
+          const { wallet } = await signIn(address, code.value.trim());
+          await session.use(wallet);
+          draw();
+        },
+        "That code did not work.",
+        () => askCode(address),
+      );
+    const code = field("text", "The code from the e-mail", 6, enter);
+    code.inputMode = "numeric";
+    row.replaceChildren(code, quiet("Sign in", enter), quiet("Stay a guest", draw));
+    code.focus();
+  };
+
   const draw = () => {
     const connected = session.connected();
+    const email = signedInAs();
+    if (connected && email) {
+      const leave = () =>
+        void signOut()
+          .catch(console.warn)
+          .then(() => session.use())
+          .then(draw);
+      return row.replaceChildren(says(`Signed in as ${email}`), quiet("Sign out", leave));
+    }
     if (connected) {
       // Whatever the wallet makes of the goodbye, the page lets go of it.
       const leave = () =>
@@ -490,7 +557,8 @@ function showWallet(session: Session): void {
           .then(draw);
       return row.replaceChildren(says(`Wallet ${short(connected)}`), quiet("Disconnect", leave));
     }
-    row.replaceChildren(says("Playing as a guest"), quiet("Connect a wallet", choose));
+    const ways = canSignIn ? [quiet("Sign in", askEmail)] : [];
+    row.replaceChildren(says("Playing as a guest"), ...ways, quiet("Connect a wallet", choose));
   };
   /** Offers the wallets this browser has. They are looked up now, as they can turn up late. */
   const choose = () => {

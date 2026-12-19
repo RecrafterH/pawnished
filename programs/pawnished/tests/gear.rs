@@ -162,6 +162,7 @@ fn open_showing(w: &mut World, host: &Keypair, shown: [AccountMeta; 3]) -> Resul
             monsters: monsters_address(&run),
             player: player_address(&run, &host.pubkey()),
             contract: contract_address(&host.pubkey(), Hero::Garrick),
+            record: record_address(&host.pubkey()),
             bank: bank_address(),
             mint: w.mint,
             escrow: escrow_address(&run),

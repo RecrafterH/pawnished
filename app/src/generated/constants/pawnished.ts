@@ -279,6 +279,8 @@ export const PURSE_SIGHT: number = 4;
 
 export const PURSE_TICKS: number = 8;
 
+export const RECORD_SEED: ReadonlyUint8Array = new Uint8Array([114, 101, 99, 111, 114, 100]);
+
 export const REEL_SPARED_TICKS: number = 6;
 
 export const REEL_TICKS: number = 2;

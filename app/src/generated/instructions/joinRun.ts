@@ -46,7 +46,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findEscrowPda, findPlayerPda } from "../pdas";
+import { findEscrowPda, findPlayerPda, findRecordPda } from "../pdas";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 import { getHeroDecoder, getHeroEncoder, type Hero, type HeroArgs } from "../types";
 
@@ -65,6 +65,7 @@ export type JoinRunInstruction<
   TAccountRun extends string | AccountMeta<string> = string,
   TAccountPlayer extends string | AccountMeta<string> = string,
   TAccountContract extends string | AccountMeta<string> = string,
+  TAccountRecord extends string | AccountMeta<string> = string,
   TAccountEscrow extends string | AccountMeta<string> = string,
   TAccountWalletHeller extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
@@ -84,6 +85,7 @@ export type JoinRunInstruction<
       TAccountRun extends string ? WritableAccount<TAccountRun> : TAccountRun,
       TAccountPlayer extends string ? WritableAccount<TAccountPlayer> : TAccountPlayer,
       TAccountContract extends string ? WritableAccount<TAccountContract> : TAccountContract,
+      TAccountRecord extends string ? WritableAccount<TAccountRecord> : TAccountRecord,
       TAccountEscrow extends string ? WritableAccount<TAccountEscrow> : TAccountEscrow,
       TAccountWalletHeller extends string
         ? WritableAccount<TAccountWalletHeller>
@@ -145,6 +147,7 @@ export type JoinRunAsyncInput<
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -156,6 +159,8 @@ export type JoinRunAsyncInput<
   player?: TAccountPlayer;
   /** Opened the first time a wallet goes down with this debtor. */
   contract: TAccountContract;
+  /** Opened the first time a wallet goes down at all. */
+  record?: TAccountRecord;
   escrow?: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
   tokenProgram?: TAccountTokenProgram;
@@ -171,6 +176,7 @@ export async function getJoinRunInstructionAsync<
   TAccountRun extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TAccountContract extends InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
@@ -183,6 +189,7 @@ export async function getJoinRunInstructionAsync<
     TAccountRun,
     TAccountPlayer,
     TAccountContract,
+    TAccountRecord,
     TAccountEscrow,
     TAccountWalletHeller,
     TAccountTokenProgram,
@@ -200,6 +207,7 @@ export async function getJoinRunInstructionAsync<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
       TAccountWalletHeller,
@@ -230,6 +238,7 @@ export async function getJoinRunInstructionAsync<
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
+    record: { value: input.record ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
@@ -250,6 +259,12 @@ export async function getJoinRunInstructionAsync<
         run: getAddressFromResolvedInstructionAccount("run", accounts.run.value),
         wallet: getAddressFromResolvedInstructionAccount("wallet", accounts.wallet.value),
       },
+      { programAddress },
+    );
+  }
+  if (!accounts.record.value) {
+    accounts.record.value = await findRecordPda(
+      { wallet: getAddressFromResolvedInstructionAccount("wallet", accounts.wallet.value) },
       { programAddress },
     );
   }
@@ -275,6 +290,7 @@ export async function getJoinRunInstructionAsync<
       getAccountMeta("run", accounts.run),
       getAccountMeta("player", accounts.player),
       getAccountMeta("contract", accounts.contract),
+      getAccountMeta("record", accounts.record),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
@@ -292,6 +308,7 @@ export async function getJoinRunInstructionAsync<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
       TAccountWalletHeller,
@@ -314,6 +331,7 @@ export type JoinRunInput<
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput = InstructionAccountInput,
   TAccountContract extends InstructionAccountInput = InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -325,6 +343,8 @@ export type JoinRunInput<
   player: TAccountPlayer;
   /** Opened the first time a wallet goes down with this debtor. */
   contract: TAccountContract;
+  /** Opened the first time a wallet goes down at all. */
+  record: TAccountRecord;
   escrow: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
   tokenProgram?: TAccountTokenProgram;
@@ -340,6 +360,7 @@ export function getJoinRunInstruction<
   TAccountRun extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TAccountContract extends InstructionAccountInput,
+  TAccountRecord extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
@@ -352,6 +373,7 @@ export function getJoinRunInstruction<
     TAccountRun,
     TAccountPlayer,
     TAccountContract,
+    TAccountRecord,
     TAccountEscrow,
     TAccountWalletHeller,
     TAccountTokenProgram,
@@ -368,6 +390,7 @@ export function getJoinRunInstruction<
     TAccountContract,
     InstructionAccountInputAddress<TAccountContract>
   >,
+  ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
   ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
   ResolvedInstructionAccountMeta<
     TAccountWalletHeller,
@@ -397,6 +420,7 @@ export function getJoinRunInstruction<
     run: { value: input.run ?? null, isSigner: false, isWritable: true },
     player: { value: input.player ?? null, isSigner: false, isWritable: true },
     contract: { value: input.contract ?? null, isSigner: false, isWritable: true },
+    record: { value: input.record ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
@@ -427,6 +451,7 @@ export function getJoinRunInstruction<
       getAccountMeta("run", accounts.run),
       getAccountMeta("player", accounts.player),
       getAccountMeta("contract", accounts.contract),
+      getAccountMeta("record", accounts.record),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
@@ -444,6 +469,7 @@ export function getJoinRunInstruction<
       TAccountContract,
       InstructionAccountInputAddress<TAccountContract>
     >,
+    ResolvedInstructionAccountMeta<TAccountRecord, InstructionAccountInputAddress<TAccountRecord>>,
     ResolvedInstructionAccountMeta<TAccountEscrow, InstructionAccountInputAddress<TAccountEscrow>>,
     ResolvedInstructionAccountMeta<
       TAccountWalletHeller,
@@ -472,10 +498,12 @@ export type ParsedJoinRunInstruction<
     player: TAccountMetas[3];
     /** Opened the first time a wallet goes down with this debtor. */
     contract: TAccountMetas[4];
-    escrow: TAccountMetas[5];
-    walletHeller: TAccountMetas[6];
-    tokenProgram: TAccountMetas[7];
-    systemProgram: TAccountMetas[8];
+    /** Opened the first time a wallet goes down at all. */
+    record: TAccountMetas[5];
+    escrow: TAccountMetas[6];
+    walletHeller: TAccountMetas[7];
+    tokenProgram: TAccountMetas[8];
+    systemProgram: TAccountMetas[9];
   };
   data: JoinRunInstructionData;
 };
@@ -488,10 +516,10 @@ export function parseJoinRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedJoinRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 9) {
+  if (instruction.accounts.length < 10) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 9,
+      expectedAccountMetas: 10,
     });
   }
   let accountIndex = 0;
@@ -508,6 +536,7 @@ export function parseJoinRunInstruction<
       run: getNextAccount(),
       player: getNextAccount(),
       contract: getNextAccount(),
+      record: getNextAccount(),
       escrow: getNextAccount(),
       walletHeller: getNextAccount(),
       tokenProgram: getNextAccount(),

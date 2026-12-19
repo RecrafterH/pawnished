@@ -25,6 +25,10 @@ pub const ESCROW_SEED: &[u8] = b"escrow";
 #[constant]
 pub const CONTRACT_SEED: &[u8] = b"debtor";
 
+/// A wallet's record over all its runs: `[RECORD_SEED, wallet]`.
+#[constant]
+pub const RECORD_SEED: &[u8] = b"record";
+
 /// The largest room. Every run reserves this many seats.
 pub const MAX_SEATS: usize = 8;
 
