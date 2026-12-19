@@ -26,7 +26,7 @@ export class Floor {
     this.rows = text
       .trimEnd()
       .split("\n")
-      .map((row) => row.replace(/[g-jH-J]/g, drawn));
+      .map((row) => row.replace(/[g-jG-J]/g, drawn));
     this.width = this.rows[0].length;
     this.height = this.rows.length;
     this.rows.forEach((row, y) => {
@@ -40,6 +40,11 @@ export class Floor {
   /** Everything outside the map counts as wall, as it does on chain. */
   isWall(x: number, y: number): boolean {
     return this.rows[y]?.[x] === undefined || this.rows[y][x] === "#";
+  }
+
+  /** Whether the dungeon's master lies on a tile while he sleeps. The Dragon lies on nine. */
+  underMaster(x: number, y: number): boolean {
+    return "pP".includes(this.rows[y]?.[x] ?? "#");
   }
 
   /** Whether a tile burns whoever stands on it: molten gold, lava. */

@@ -1,5 +1,7 @@
 import Phaser from "phaser";
 import type { Drawn } from "../chain/lobbies";
+import { compose, type Lights, type Marker, type Tiled } from "./compose";
+import { KIT } from "./kit";
 
 /** One tile, in pixels of the art. */
 export const TILE = 32;
@@ -42,23 +44,10 @@ const GATE = {
 };
 const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128 };
 
-type Marker = { name: string; type: string; x: number; y: number; width: number; height: number };
-type Layer = { name: string; type: string; data?: number[]; objects?: Marker[] };
-type Tiled = {
-  width: number;
-  height: number;
-  tilesets: { firstgid: number; source: string }[];
-  layers: Layer[];
-};
 type Tileset = {
   name: string;
   image: string;
   tiles?: { id: number; animation?: { tileid: number; duration: number }[] }[];
-};
-type Lights = {
-  ambient: number;
-  ambient_color: number[];
-  lights: { x: number; y: number; r: number; color: number[]; k: number }[];
 };
 /** A tile that changes its picture: where it is and the pictures it runs through. */
 type Flicker = {
@@ -110,13 +99,7 @@ export class Dungeon {
 
   /** Loads a map and everything it is drawn with, then builds it with its gate in one of its places. */
   static async load(scene: Phaser.Scene, { name, gate: stands }: Drawn): Promise<Dungeon> {
-    await load(scene, (loader) => {
-      if (!scene.cache.json.exists(name)) loader.json(name, `assets/maps/${name}.tmj`);
-      if (!scene.cache.json.exists(`${name}.lights`)) {
-        loader.json(`${name}.lights`, `assets/maps/${name}_lights.json`);
-      }
-    });
-    const drawn: Tiled = scene.cache.json.get(name);
+    const { drawn, lights } = await Dungeon.drawn(scene, name, stands);
     const sets = drawn.tilesets.map(({ source }) => source.slice(source.lastIndexOf("/") + 1, -4));
     await load(scene, (loader) => {
       for (const set of sets) {
@@ -141,12 +124,47 @@ export class Dungeon {
         });
       }
     });
-    const lights = scene.cache.json.get(`${name}.lights`);
     // In the order the program's maps are built with: where it is drawn first.
     const gates = ["exit_gate", "exit_gate_candidate"].flatMap((type) =>
       markers.filter((marker) => marker.type === type),
     );
-    return new Dungeon(scene, drawn, tilesets, markers, lights, sets[0], gates[stands]);
+    // A map drawn by hand has the gate's light where the gate is drawn first.
+    const lamp = ({ x, y, width, height }: Marker) => ({
+      x: (x + width / 2) / TILE,
+      y: (y + 0.6 * height) / TILE,
+    });
+    const [from, to] = [lamp(gates[0]), lamp(gates[stands])];
+    const moved = lights.lights.map((light) =>
+      Math.hypot(light.x - from.x, light.y - from.y) < 0.1 ? { ...light, ...to } : light,
+    );
+    const lit = { ...lights, lights: moved };
+    return new Dungeon(scene, drawn, tilesets, markers, lit, sets[0], gates[stands]);
+  }
+
+  /**
+   * A map and its lights: as it was drawn by hand, or put together from
+   * the rooms of its dungeon.
+   */
+  private static async drawn(
+    scene: Phaser.Scene,
+    name: string,
+    stands: number,
+  ): Promise<{ drawn: Tiled; lights: Lights }> {
+    const dungeon = Object.keys(KIT.dungeons).find((key) => KIT.dungeons[key].layouts[name]);
+    const files = dungeon
+      ? [`${dungeon}_rooms.tmj`, `${dungeon}_halls.tmj`]
+      : [`${name}.tmj`, `${name}_lights.json`];
+    await load(scene, (loader) => {
+      for (const file of files) {
+        if (!scene.cache.json.exists(file)) loader.json(file, `assets/maps/${file}`);
+      }
+    });
+    const [first, second] = files.map((file) => scene.cache.json.get(file));
+    if (!dungeon) return { drawn: first, lights: second };
+    const { rooms, layouts } = KIT.dungeons[dungeon];
+    const { frame, rooms: layout } = layouts[name];
+    const sheets = { rooms: first, halls: second };
+    return compose(dungeon, sheets, rooms, KIT.frames[frame], layout, stands);
   }
 
   private constructor(

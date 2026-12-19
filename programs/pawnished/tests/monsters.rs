@@ -18,10 +18,10 @@ fn lairs_taken(w: &World, run: Pubkey) -> Vec<(u8, u8)> {
 #[test]
 fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
     for (room, slimes, lairs) in [
-        (RoomSize::Solo, 7, 16),
-        (RoomSize::Duel, 7, 16),
-        (RoomSize::Squad, 17, 36),
-        (RoomSize::Full, 24, 48),
+        (RoomSize::Solo, 10, 16),
+        (RoomSize::Duel, 10, 16),
+        (RoomSize::Squad, 22, 36),
+        (RoomSize::Full, 30, 48),
     ] {
         let mut w = World::new();
         let run = w.play_as_drawn(room, &[Keypair::new()]);

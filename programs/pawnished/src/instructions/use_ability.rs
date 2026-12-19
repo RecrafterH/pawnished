@@ -102,11 +102,15 @@ pub fn handle_use_ability<'info>(
         }
         // The floor splits ahead of him, under everything that stands there.
         Hero::Brannoc => {
-            for (x, y) in ahead(CRACK_REACH) {
-                if let Some(i) = monsters.at(x, y) {
-                    let crack = blow(direction, 0);
-                    land(run, monsters, &players, player, i, crack, &mut dice, slot);
-                }
+            let mut under: Vec<_> = ahead(CRACK_REACH)
+                .into_iter()
+                .filter_map(|(x, y)| monsters.at(x, y))
+                .collect();
+            // The Dragon lies on more than one of its tiles.
+            under.dedup();
+            for i in under {
+                let crack = blow(direction, 0);
+                land(run, monsters, &players, player, i, crack, &mut dice, slot);
             }
         }
         // The vines take the first monster in her line and hold it.
@@ -121,7 +125,12 @@ pub fn handle_use_ability<'info>(
             let open = monsters.walkable(map, from, SHADOW_STEPS);
             let behind = |i: usize| {
                 let monster = monsters.list[i];
-                let tile = monster.facing.opposite().from(monster.x, monster.y);
+                let back = monster.facing.opposite();
+                let mut tile = back.from(monster.x, monster.y);
+                // The Dragon's back is a tile further off.
+                if monster.covers(tile.0, tile.1) {
+                    tile = back.from(tile.0, tile.1);
+                }
                 let gap = monster.x.abs_diff(from.0) + monster.y.abs_diff(from.1);
                 open.contains(&tile).then_some((gap, i, tile))
             };

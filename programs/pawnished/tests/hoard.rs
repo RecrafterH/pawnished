@@ -47,6 +47,12 @@ fn facing(kind: Kind, health: u8) -> (World, [Keypair; 2], Pubkey) {
     (w, heroes, run)
 }
 
+/// The tile right outside the Dragon's body on one side of him.
+fn beside(dragon: (u8, u8), side: Direction) -> (u8, u8) {
+    let (x, y) = side.from(dragon.0, dragon.1);
+    side.from(x, y)
+}
+
 fn it(w: &World, run: Pubkey) -> Monster {
     w.monsters(run).list[IT]
 }
@@ -63,7 +69,8 @@ fn in_the_hoard() -> (World, Keypair, Pubkey) {
 }
 
 /// The Dragon awake where the map has him, with nothing else alive, and the
-/// hero on the free tile next to him, from where `toward` is the way to him.
+/// hero on a free tile at the edge of him, from where `toward` is the way
+/// to him.
 fn before_the_dragon(health: u8) -> (World, Keypair, Pubkey, Direction) {
     let (mut w, host, run) = in_the_hoard();
     w.ticks(run, CALM_TICKS);
@@ -72,11 +79,11 @@ fn before_the_dragon(health: u8) -> (World, Keypair, Pubkey, Direction) {
     let toward = Direction::ALL
         .into_iter()
         .find(|way| {
-            let (x, y) = way.opposite().from(lair.0, lair.1);
+            let (x, y) = beside(lair, way.opposite());
             !map.is_wall(x, y)
         })
         .unwrap();
-    w.place(run, &host, toward.opposite().from(lair.0, lair.1));
+    w.place(run, &host, beside(lair, toward.opposite()));
     w.set_monsters(run, |monsters| {
         for monster in &mut monsters.list {
             (monster.health, monster.wait) = (0, u8::MAX);
@@ -183,8 +190,8 @@ fn the_dragon_s_fire_is_three_lines_wide() {
 fn two_steps_aside_are_out_of_the_dragon_s_fire() {
     let (mut w, [ahead, other], run) = facing(Kind::Dragon, 30);
     w.place(run, &ahead, (HERE.0 + 3, HERE.1));
-    // Level with him, at his side: his fire goes ahead.
-    w.place(run, &other, (HERE.0, HERE.1 + 1));
+    // Right below him: his fire goes ahead.
+    w.place(run, &other, (HERE.0, HERE.1 + 2));
     w.set_monsters(run, |monsters| monsters.shaded_until[1] = u32::MAX);
     w.ticks(run, 1);
     assert_eq!(it(&w, run).aim, Some(Right));
@@ -204,10 +211,10 @@ fn the_hoard_has_a_pack_of_its_own_on_a_map_of_its_own() {
     let monsters = w.monsters(run);
     let pack = &monsters.list[..map.slimes()];
     let count = |kind: Kind| pack.iter().filter(|m| m.kind == kind).count();
-    // Seventeen wait on a squad map, and no slime among them.
+    // Twenty-two wait on a squad map, and no slime among them.
     assert_eq!(
         [Kind::Armoured, Kind::Golem, Kind::Wyrmling, Kind::Slime].map(count),
-        [6, 4, 7, 0]
+        [9, 6, 7, 0]
     );
     assert!(pack.iter().all(|m| map.lairs().contains(&(m.x, m.y))));
     // No moon rises underground.
@@ -228,6 +235,47 @@ fn the_dragon_wakes_on_his_hoard_once_the_gate_is_open() {
     assert_eq!(dragon.kind, Kind::Dragon);
     assert_eq!(dragon.health, RoomSize::Squad.master_health());
     assert_eq!((dragon.x, dragon.y), Map::of(&state).press());
+}
+
+#[test]
+fn the_dragon_takes_aim_down_any_line_of_his_fire_and_stays_on_his_gold() {
+    let (mut w, [aside, far], run) = facing(Kind::Dragon, 30);
+    // One line off the middle of him, and the other out of his reach.
+    w.place(run, &aside, (HERE.0 + 4, HERE.1 - 1));
+    w.place(run, &far, (HERE.0 + DRAGON_REACH + 1, HERE.1 - 1));
+    w.ticks(run, 1);
+    assert_eq!(it(&w, run).aim, Some(Right));
+
+    w.ticks(run, DRAGON_WINDUP_TICKS as u32);
+    assert_eq!(w.monsters(run).damage[..2], [DRAGON_HIT, 0]);
+
+    // With nobody in a line he waits where he is.
+    w.place(run, &aside, (HERE.0 + 2, HERE.1 - 2));
+    w.ticks(run, 40);
+    let dragon = it(&w, run);
+    assert_eq!((dragon.x, dragon.y, dragon.aim), (HERE.0, HERE.1, None));
+}
+
+#[test]
+fn nobody_walks_into_the_dragon_asleep_or_awake() {
+    let (mut w, host, run, toward) = before_the_dragon(30);
+    let from = position(&w, run, &host);
+    let number = ready(&mut w, run, &host);
+    assert!(w.step(run, &host, toward, number).is_err());
+    assert_eq!(position(&w, run, &host), from);
+
+    // Before he wakes he lies on the same floor.
+    w.set_monsters(run, |monsters| monsters.list[MASTER] = Monster::default());
+    assert!(w.step(run, &host, toward, number).is_err());
+}
+
+#[test]
+fn a_sweep_across_the_dragon_is_one_blow() {
+    let (mut w, host, run, toward) = before_the_dragon(30);
+    // Brannoc's axe takes three tiles, and all three are the Dragon.
+    w.set_player(run, &host, |player| player.hero = Hero::Brannoc);
+    swing(&mut w, run, &host, toward).unwrap();
+    assert_eq!(w.monsters(run).list[MASTER].health, 29);
 }
 
 #[test]
@@ -282,7 +330,7 @@ fn the_gate_stands_where_the_oracle_put_it() {
                     assert!(map.is_wall(x, y - 1));
                     for (other, &(x, y)) in gates.iter().enumerate() {
                         assert_eq!(map.at_gate(x, y), other == i, "{dungeon:?} {room:?}");
-                        assert_eq!(map.is_wall(x, y - 1), other == i || other == 0);
+                        assert_eq!(map.is_wall(x, y - 1), other == i);
                     }
                 }
             }

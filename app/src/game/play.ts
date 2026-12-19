@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { isSome } from "@solana/kit";
 import { DUNGEONS, type Drawn } from "../chain/lobbies";
-import { isMaster, type Cast, type Session } from "../chain/session";
+import { covers, isMaster, type Cast, type Session } from "../chain/session";
 import {
   Direction,
   Dungeon as Place,
@@ -390,7 +390,7 @@ export class Play extends Phaser.Scene {
     session.bumped = undefined;
     if (bumped) {
       const index = session.monsters?.list.findIndex(
-        (monster) => monster.health > 0 && monster.x === bumped.x && monster.y === bumped.y,
+        (monster) => monster.health > 0 && covers(monster, bumped.x, bumped.y),
       );
       this.monsters[index ?? -1]?.shrug();
     }

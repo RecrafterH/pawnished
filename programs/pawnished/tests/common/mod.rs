@@ -537,6 +537,9 @@ impl World {
                 (21, 21),
                 (24, 24),
                 (2, 27),
+                (29, 7),
+                (2, 10),
+                (24, 13),
                 (13, 27),
                 (27, 27),
             ],
@@ -554,12 +557,17 @@ impl World {
                 (2, 40),
                 (33, 40),
                 (39, 40),
+                (20, 2),
+                (28, 2),
+                (45, 7),
                 (5, 41),
                 (10, 42),
+                (45, 23),
                 (42, 42),
                 (20, 45),
+                (44, 34),
             ],
-            RoomSize::Full => &first_map(RoomSize::Full).lairs()[..24],
+            RoomSize::Full => &first_map(RoomSize::Full).lairs()[..30],
         };
         assert_eq!(lairs.len(), first_map(state.room).slimes());
         self.set_monsters(run, |monsters| {

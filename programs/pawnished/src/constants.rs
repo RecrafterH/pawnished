@@ -564,18 +564,17 @@ pub const HOOK_REACH: u8 = 5;
 #[constant]
 pub const ARMOURED_REST_TICKS: u8 = 8;
 
-/// The Dragon notices a hero from far off. A second after he has drawn
-/// breath his fire fills three lines side by side, six tiles long, and
-/// costs every hero in them a heart and a half. Then he stands for three
-/// quarters of a second: the moment to go in.
+/// The Dragon never leaves his gold, and he is three tiles wide and three
+/// deep on it. He notices a hero from far off. A second after he has drawn
+/// breath his fire fills three lines side by side, six tiles long from
+/// where his body ends, and costs every hero in them a heart and a half.
+/// Then he rests for three quarters of a second: the moment to go in.
 #[constant]
 pub const DRAGON_SIGHT: u8 = 8;
 
+/// Counted from the middle of him.
 #[constant]
-pub const DRAGON_STEP_TICKS: u32 = 2;
-
-#[constant]
-pub const DRAGON_REACH: u8 = 6;
+pub const DRAGON_REACH: u8 = 7;
 
 #[constant]
 pub const DRAGON_HIT: u16 = 15;

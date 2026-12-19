@@ -64,13 +64,11 @@ export const DEBT_STIR_PERCENT: bigint = 50n;
 
 export const DRAGON_HIT: number = 15;
 
-export const DRAGON_REACH: number = 6;
+export const DRAGON_REACH: number = 7;
 
 export const DRAGON_REST_TICKS: number = 3;
 
 export const DRAGON_SIGHT: number = 8;
-
-export const DRAGON_STEP_TICKS: number = 2;
 
 export const DRAGON_WINDUP_TICKS: number = 4;
 

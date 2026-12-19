@@ -13,7 +13,8 @@ const CELL = { size: 48, feet: { x: 24, y: 43 } };
 const ATTACK_CELL = { size: 96, columns: 8, inset: { x: 24, y: 20 } };
 /**
  * The Alpha stands two tiles high and the Dragon four wide: their sheets
- * have larger cells, laid out the same way.
+ * have larger cells, laid out the same way. The Dragon's tile is the middle
+ * of the nine he fills, so his feet are drawn a tile below it.
  */
 type BigCell = {
   size: number;
@@ -29,7 +30,7 @@ const ALPHA_CELL: BigCell = {
 };
 const DRAGON_CELL: BigCell = {
   size: 192,
-  feet: { x: 96, y: 170 },
+  feet: { x: 96, y: 138 },
   shadow: 4,
   attack: { size: 256, inset: { x: 32, y: 32 } },
 };

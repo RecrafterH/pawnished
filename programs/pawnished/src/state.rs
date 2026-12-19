@@ -74,6 +74,17 @@ impl RoomSize {
         }
     }
 
+    /// How many kills pay in full before a run's monsters have left all
+    /// their dust. More of them wait on a map than that, so a dungeon is
+    /// never empty, but they do not make a run pay more.
+    pub fn paid_kills(self) -> u64 {
+        match self {
+            RoomSize::Solo | RoomSize::Duel => 7,
+            RoomSize::Squad => 17,
+            RoomSize::Full => 24,
+        }
+    }
+
     /// How much of a run passes between two calls on the loans.
     pub fn call_in_slots(self) -> u64 {
         self.run_slots() * CALL_IN_PERCENT / 100
@@ -541,7 +552,7 @@ impl Run {
     /// left of this and the dungeon slowly runs dry. A chest is opened once
     /// and the Mintmaster falls once, so theirs needs no such pool.
     pub fn dust_budget(&self) -> u64 {
-        Map::of(self).slimes() as u64 * self.slime_drop(self.loan_limit())
+        self.room.paid_kills() * self.slime_drop(self.loan_limit())
     }
 
     /// The tick at which the gate opens.

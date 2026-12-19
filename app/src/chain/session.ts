@@ -120,7 +120,7 @@ import {
   mapOf,
   masterHealth,
   openLobby,
-  packOf,
+  paidKills,
   runSlots,
   seated,
   seatsOf,
@@ -185,6 +185,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Whether a monster is the one that wakes once in a run of its dungeon. */
 const MASTERS = new Set(Object.values(DUNGEONS).map((dungeon) => dungeon.kind));
 export const isMaster = (kind: Kind) => MASTERS.has(kind);
+
+/** Whether a monster stands on a tile. The Dragon fills the eight around his own as well. */
+export function covers(monster: Monster, x: number, y: number): boolean {
+  const girth = monster.kind === Kind.Dragon ? 1 : 0;
+  return Math.abs(monster.x - x) <= girth && Math.abs(monster.y - y) <= girth;
+}
 
 function gateSlots(room: RoomSize): number {
   const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
@@ -302,6 +308,8 @@ export class Session {
   /** Until when a use of the ability is taken as sent, before the chain says so itself. */
   private abilitySent = 0;
   private ticksSent = 0;
+  /** Set while the end of the run is being checked and carried out, so that it happens once. */
+  private closing?: Promise<void>;
   /** The last wave of the tide in which we asked the oracle for a mark. */
   private waveAsked = 0;
   private signing = false;
@@ -1149,7 +1157,7 @@ export class Session {
     const { run, monsters } = this;
     if (!run || !monsters) return 0n;
     const drop = (of: bigint) => (of * SLIME_DROP_PERCENT) / 100n;
-    const budget = BigInt(packOf(run.room)) * drop(run.purse + LOAN_PURSES * run.purse);
+    const budget = BigInt(paidKills(run.room)) * drop(run.purse + LOAN_PURSES * run.purse);
     return (drop(stake) * monsters.dustLeft) / budget;
   }
 
@@ -1407,14 +1415,13 @@ export class Session {
 
   /** Whether nothing can stand on a tile: wall, a chest, or the dungeon's master asleep. */
   private isSolid(x: number, y: number): boolean {
-    const { press } = this.floor!;
-    const asleep = press.x === x && press.y === y && this.masterSleeps();
+    const asleep = this.floor!.underMaster(x, y) && this.masterSleeps();
     return this.floor!.isWall(x, y) || !!this.chestAt(x, y) || asleep;
   }
 
   /** The living monster on a tile. */
   monsterAt(x: number, y: number): Monster | undefined {
-    return this.monsters?.list.find((m) => m.health > 0 && m.x === x && m.y === y);
+    return this.monsters?.list.find((m) => m.health > 0 && covers(m, x, y));
   }
 
   /**
@@ -1706,17 +1713,49 @@ export class Session {
     return behind.length === 0;
   }
 
+  /** It is over when time is up, or sooner when everyone has fallen or walked out. */
+  private looksOver(): boolean {
+    const { run, rollup } = this;
+    return (
+      run!.phase === Phase.Ended ||
+      rollup!.slot() >= Number(run!.endsAtSlot) ||
+      !this.party.some((player) => this.isInside(player))
+    );
+  }
+
+  /**
+   * Ends the run here once a fresh look at the rollup agrees that it is over.
+   * What the page was last told can be old news, and a run ended on that
+   * leaves its hero waiting at a gate that is not closing.
+   */
+  private async close(): Promise<void> {
+    const { run, monsters, player, players } = this.at!;
+    const rollup = this.rollup!;
+    const look = Promise.all([
+      rollup.fetch(run),
+      rollup.fetch(monsters),
+      Promise.all(players.map((address) => rollup.fetch(address))),
+      rollup.setClock(),
+    ]);
+    // With no answer from the rollup the run ends as it always did, on what the page has.
+    const [played, ledger, party] = await look.catch(() => []);
+    const everyone = party?.flatMap((one) => (one.exists ? [decodePlayerState(one).data] : []));
+    if (played?.exists && ledger?.exists && everyone?.length === players.length) {
+      this.run = decodeRun(played).data;
+      this.monsters = decodeMonsters(ledger).data;
+      this.party = everyone;
+      this.player = everyone[players.indexOf(player)];
+      if (!this.looksOver()) return console.warn("the run looked over and is not");
+    }
+    await this.wrapUp();
+  }
+
   /** What has to happen on its own while a run is played. */
   private pulse(): void {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup || this.stage !== "playing") return;
-    // It is over when time is up, or sooner when everyone has fallen or walked out.
-    if (
-      run.phase === Phase.Ended ||
-      rollup.slot() >= Number(run.endsAtSlot) ||
-      !this.party.some((player) => this.isInside(player))
-    ) {
-      void this.attempt(() => this.wrapUp());
+    if (this.looksOver()) {
+      this.closing ??= this.attempt(() => this.close()).finally(() => (this.closing = undefined));
       return;
     }
     // Without the crank, each player's page keeps the monsters moving.

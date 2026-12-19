@@ -1,22 +1,26 @@
-//! The dungeon floors. Every dungeon has a few for each size of room, and
-//! the oracle's draw picks the one a run is played on, so nobody knows the
-//! way before they are down there. Each is a text file that the compiler
-//! reads and checks: `#` is wall, `.` is floor, a digit is that seat's
-//! spawn, `s` is a lair where a monster may wait, `c` a place where a chest
-//! may stand, `u` is the floor in front of a stall of the Usurer, `m` the
-//! floor in front of the Merchant's, `p` the floor where the dungeon's
-//! master sleeps, which under the Old Mint is in front of the coin press,
-//! `g` the floor in front of the gate, and `~` floor that burns whoever
-//! stands on it: molten gold, lava.
+//! The dungeon floors. Every dungeon has many for each size of room: one
+//! drawn by hand for every shape, and more put together from the dungeon's
+//! drawn rooms. The oracle's draw picks the one a run is played on, so
+//! nobody knows the way before they are down there. Each is a text file
+//! that the compiler reads and checks: `#` is wall, `.` is floor, a digit is
+//! that seat's spawn, `s` is a lair where a monster may wait, `c` a place
+//! where a chest may stand, `u` is the floor in front of a stall of the
+//! Usurer, `m` the floor in front of the Merchant's, `p` the floor where the
+//! dungeon's master sleeps, which under the Old Mint is in front of the
+//! coin press, `P` the floor around it that a master as big as the Dragon
+//! lies on, `g` the floor in front of the gate, and `~` floor that burns
+//! whoever stands on it: molten gold, lava.
 //!
 //! The gate does not stand in the same place in every run either. A map
 //! has one or three more places for it: `h`, `i` and `j` are the floor in
-//! front of those, and `H`, `I` and `J` the doorway each would fill. The
-//! draw picks the place along with the map, so each place makes a map of
-//! its own here, and with its gate elsewhere a doorway is open floor.
+//! front of those, and `G`, `H`, `I` and `J` the doorway each gate fills.
+//! The draw picks the place along with the map, so each place makes a map
+//! of its own in `drawn`, and with its gate elsewhere a doorway is open
+//! floor.
 
 use crate::{
     constants::{MAX_CHESTS, MAX_CHEST_SPOTS, MAX_LAIRS, MAX_MONSTERS, MAX_SEATS, MAX_STALLS},
+    drawn::*,
     state::{Dungeon, RoomSize, Run},
 };
 
@@ -47,79 +51,9 @@ pub struct Map {
 /// The seats, the slimes and the chests of a small map, a middle one and a
 /// large one. Every map of one size has the same, in every dungeon: what a
 /// run can pay is put into its escrow before the draw picks its map.
-const SMALL: (usize, usize, usize) = (2, 7, 2);
-const MIDDLE: (usize, usize, usize) = (4, 17, 4);
-const LARGE: (usize, usize, usize) = (8, 24, 8);
-
-macro_rules! drawn {
-    ($name:literal) => {
-        include_bytes!(concat!("../maps/", $name, ".txt"))
-    };
-}
-
-/// The maps of one size in a dungeon, each with its gate in every place
-/// it has for one: two places on the small and the middle maps, four on
-/// the large.
-const fn small(a: &'static [u8], b: &'static [u8], c: &'static [u8]) -> [Map; 6] {
-    [
-        Map::parse(a, SMALL, 0),
-        Map::parse(a, SMALL, 1),
-        Map::parse(b, SMALL, 0),
-        Map::parse(b, SMALL, 1),
-        Map::parse(c, SMALL, 0),
-        Map::parse(c, SMALL, 1),
-    ]
-}
-
-const fn middle(a: &'static [u8], b: &'static [u8]) -> [Map; 4] {
-    [
-        Map::parse(a, MIDDLE, 0),
-        Map::parse(a, MIDDLE, 1),
-        Map::parse(b, MIDDLE, 0),
-        Map::parse(b, MIDDLE, 1),
-    ]
-}
-
-const fn large(a: &'static [u8], b: &'static [u8]) -> [Map; 8] {
-    [
-        Map::parse(a, LARGE, 0),
-        Map::parse(a, LARGE, 1),
-        Map::parse(a, LARGE, 2),
-        Map::parse(a, LARGE, 3),
-        Map::parse(b, LARGE, 0),
-        Map::parse(b, LARGE, 1),
-        Map::parse(b, LARGE, 2),
-        Map::parse(b, LARGE, 3),
-    ]
-}
-
-static OLD_MINT_SMALL: [Map; 6] = small(
-    drawn!("old_mint_2x2"),
-    drawn!("old_mint_2x3"),
-    drawn!("old_mint_plus"),
-);
-static OLD_MINT_MIDDLE: [Map; 4] = middle(drawn!("old_mint_3x3"), drawn!("old_mint_3x3_arch"));
-static OLD_MINT_LARGE: [Map; 8] = large(drawn!("old_mint_4x4"), drawn!("old_mint_4x4_cross"));
-static BLACKWOOD_SMALL: [Map; 6] = small(
-    drawn!("blackwood_2x2"),
-    drawn!("blackwood_2x3"),
-    drawn!("blackwood_plus"),
-);
-static BLACKWOOD_MIDDLE: [Map; 4] = middle(drawn!("blackwood_3x3"), drawn!("blackwood_3x3_arch"));
-static BLACKWOOD_LARGE: [Map; 8] = large(drawn!("blackwood_4x4"), drawn!("blackwood_4x4_cross"));
-static HOARD_SMALL: [Map; 6] = small(
-    drawn!("dragons_hoard_2x2"),
-    drawn!("dragons_hoard_2x3"),
-    drawn!("dragons_hoard_plus"),
-);
-static HOARD_MIDDLE: [Map; 4] = middle(
-    drawn!("dragons_hoard_3x3"),
-    drawn!("dragons_hoard_3x3_arch"),
-);
-static HOARD_LARGE: [Map; 8] = large(
-    drawn!("dragons_hoard_4x4"),
-    drawn!("dragons_hoard_4x4_cross"),
-);
+pub(crate) const SMALL: (usize, usize, usize) = (2, 10, 2);
+pub(crate) const MIDDLE: (usize, usize, usize) = (4, 22, 4);
+pub(crate) const LARGE: (usize, usize, usize) = (8, 30, 8);
 
 impl Map {
     /// The maps a room of this size can be played on in a dungeon.
@@ -131,9 +65,9 @@ impl Map {
             (Dungeon::Blackwood, RoomSize::Solo | RoomSize::Duel) => &BLACKWOOD_SMALL,
             (Dungeon::Blackwood, RoomSize::Squad) => &BLACKWOOD_MIDDLE,
             (Dungeon::Blackwood, RoomSize::Full) => &BLACKWOOD_LARGE,
-            (Dungeon::Hoard, RoomSize::Solo | RoomSize::Duel) => &HOARD_SMALL,
-            (Dungeon::Hoard, RoomSize::Squad) => &HOARD_MIDDLE,
-            (Dungeon::Hoard, RoomSize::Full) => &HOARD_LARGE,
+            (Dungeon::Hoard, RoomSize::Solo | RoomSize::Duel) => &DRAGONS_HOARD_SMALL,
+            (Dungeon::Hoard, RoomSize::Squad) => &DRAGONS_HOARD_MIDDLE,
+            (Dungeon::Hoard, RoomSize::Full) => &DRAGONS_HOARD_LARGE,
         }
     }
 
@@ -153,8 +87,8 @@ impl Map {
         let drawn = self.tiles[y as usize * (self.width as usize + 1) + x as usize];
         Some(match drawn {
             b'g'..=b'j' if drawn == self.sill => b'g',
-            b'H'..=b'J' if drawn.to_ascii_lowercase() == self.sill => b'#',
-            b'g'..=b'j' | b'H'..=b'J' => b'.',
+            b'G'..=b'J' if drawn.to_ascii_lowercase() == self.sill => b'#',
+            b'g'..=b'j' | b'G'..=b'J' => b'.',
             _ => drawn,
         })
     }
@@ -234,7 +168,7 @@ impl Map {
     }
 
     /// Runs in the compiler only, so a broken map file fails the build.
-    const fn parse(tiles: &'static [u8], size: (usize, usize, usize), place: u8) -> Map {
+    pub(crate) const fn parse(tiles: &'static [u8], size: (usize, usize, usize), place: u8) -> Map {
         let (seats, slimes, chests) = size;
         let sill = b'g' + place;
         let mut width = 0;
@@ -284,7 +218,7 @@ impl Map {
                         gate = (x as u8, y as u8);
                     }
                 }
-                b'H'..=b'J' => {}
+                b'G'..=b'J' | b'P' => {}
                 b'm' => {
                     assert!(merchant.0 == 0, "one merchant per map");
                     merchant = (x as u8, y as u8);

@@ -154,7 +154,8 @@ export class Rollup {
     this.blockhash = value;
   }
 
-  private async setClock(): Promise<void> {
+  /** Sets our slot clock against the rollup's. */
+  async setClock(): Promise<void> {
     const asked = performance.now();
     const slot = await this.rpc.getSlot({ commitment: "processed" }).send();
     const answered = performance.now();

@@ -269,13 +269,20 @@ pub struct Monster {
 }
 
 impl Monster {
+    /// Whether it stands on a tile. The Dragon fills the eight around his
+    /// own as well, so a blow at any of them is a blow at him.
+    pub fn covers(&self, x: u8, y: u8) -> bool {
+        let girth = if self.kind == Kind::Dragon { 1 } else { 0 };
+        self.x.abs_diff(x) <= girth && self.y.abs_diff(y) <= girth
+    }
+
     fn wakes(kind: Kind, (x, y): (u8, u8), room: RoomSize) -> Monster {
         Monster {
             kind,
             x,
             y,
             health: kind.health(room),
-            home: (kind != Kind::Hoarder).then_some([x, y]),
+            home: (kind != Kind::Hoarder && kind != Kind::Dragon).then_some([x, y]),
             ..Default::default()
         }
     }
@@ -449,6 +456,12 @@ impl Monsters {
 
     /// The living monster on a tile.
     pub fn at(&self, x: u8, y: u8) -> Option<usize> {
+        // Only the Dragon fills more than his own tile, and he has the
+        // master's place in the list.
+        let master = &self.list[MASTER];
+        if master.health > 0 && master.covers(x, y) {
+            return Some(MASTER);
+        }
         self.list
             .iter()
             .position(|m| m.health > 0 && (m.x, m.y) == (x, y))
@@ -481,7 +494,7 @@ impl Monsters {
         match map.tile(x, y) {
             None | Some(b'#') => true,
             Some(b'c') => self.chests.iter().any(|c| (c.x, c.y) == (x, y)),
-            Some(b'p') => !self.list[MASTER].kind.is_master(),
+            Some(b'p' | b'P') => !self.list[MASTER].kind.is_master(),
             _ => false,
         }
     }
@@ -724,15 +737,15 @@ impl Monsters {
                 Kind::Pinchbat | Kind::Wisp | Kind::Armoured => PINCHBAT_STEP_TICKS,
                 Kind::Safeback => SAFEBACK_STEP_TICKS,
                 Kind::Imp => IMP_STEP_TICKS,
-                Kind::Mintmaster => MINTMASTER_STEP_TICKS,
+                Kind::Mintmaster | Kind::Dragon => MINTMASTER_STEP_TICKS,
                 Kind::Werewolf => WEREWOLF_STEP_TICKS,
                 Kind::Thornling => THORNLING_STEP_TICKS,
                 Kind::Alpha => ALPHA_STEP_TICKS,
                 Kind::Wyrmling => WYRMLING_STEP_TICKS,
                 Kind::Golem => GOLEM_STEP_TICKS,
-                Kind::Dragon => DRAGON_STEP_TICKS,
             };
-        let steps = self.ticks.is_multiple_of(pace);
+        // The Dragon stays on his gold, whoever he is after.
+        let steps = kind != Kind::Dragon && self.ticks.is_multiple_of(pace);
         let purse = (self.lure.x, self.lure.y);
         let fooled = self.ticks < self.lure.until
             && !kind.is_boss()
@@ -888,20 +901,11 @@ impl Monsters {
         }
     }
 
-    /// The Dragon's fire is three lines wide: the one he aimed along and
-    /// the one at either side of it. A wall stops each line on its own.
+    /// The Dragon's fire hurts every hero in its three lines.
     fn firestorm(&mut self, map: &Map, players: Players, dragon: Monster, direction: Direction) {
-        self.burn(map, players, dragon, direction, DRAGON_HIT);
-        for side in direction.sides() {
-            let (x, y) = side.from(dragon.x, dragon.y);
-            if !map.is_wall(x, y) {
-                self.burn(
-                    map,
-                    players,
-                    Monster { x, y, ..dragon },
-                    direction,
-                    DRAGON_HIT,
-                );
+        for (x, y) in blaze(map, dragon, direction) {
+            if let Some(seat) = self.player_at(players, x, y).map(|p| p.seat) {
+                self.wound(seat, DRAGON_HIT);
             }
         }
     }
@@ -1395,6 +1399,18 @@ fn ray(
     })
 }
 
+/// The tiles the Dragon's fire fills when he breathes one way: the line
+/// from the middle of him and the one at either side of it. A wall stops
+/// each line on its own.
+fn blaze(map: &Map, dragon: Monster, direction: Direction) -> impl Iterator<Item = (u8, u8)> + '_ {
+    let middle = (dragon.x, dragon.y);
+    let sides = direction.sides().map(|side| side.from(middle.0, middle.1));
+    [middle, sides[0], sides[1]]
+        .into_iter()
+        .filter(|&(x, y)| !map.is_wall(x, y))
+        .flat_map(move |from| ray(map, from, direction, DRAGON_REACH))
+}
+
 /// The direction in which a monster would strike at a player on `prey`, if
 /// it can from where it stands. A slime pounces in a straight line, as far
 /// as it reaches and with no wall between, and so does a wolf's charge, a
@@ -1407,6 +1423,10 @@ fn ray(
 fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
     let from = (monster.x, monster.y);
     let reach = match monster.kind {
+        Kind::Dragon => {
+            let burns = |&way: &Direction| blaze(map, monster, way).any(|at| at == prey);
+            return Direction::ALL.into_iter().find(burns);
+        }
         Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => monster.kind.leap().0,
         Kind::Safeback => return beside(from, prey).then(|| toward(from, prey)),
         Kind::Mintmaster => {

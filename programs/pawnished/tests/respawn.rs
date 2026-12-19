@@ -3,7 +3,7 @@ mod common;
 use {
     common::*,
     pawnished::{
-        monsters::{Kind, Monster, IMPS},
+        monsters::{Kind, Monster, IMPS, MASTER},
         DEBT_STIR_PERCENT, HEART_HEAL, HEART_SLOTS, HOARDER_DISTANCE, HOARDER_HEALTH,
         HOARDER_TICKS, LOAN_PURSES, MAX_MONSTERS, MAX_TICKS_PER_CALL, RESPAWN_TICKS,
         SLIME_DROP_PERCENT, SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
@@ -163,7 +163,11 @@ fn more_slimes_wake_when_the_gate_opens_and_the_dead_return_twice_as_fast() {
     assert_eq!(slimes_awake(&w, run), pack);
 
     w.ticks(run, 1);
-    assert_eq!(slimes_awake(&w, run), pack * (100 + SURGE_PERCENT) / 100);
+    // Half as many again, as far as the list has places for them.
+    assert_eq!(
+        slimes_awake(&w, run),
+        (pack * (100 + SURGE_PERCENT) / 100).min(MASTER)
+    );
     assert_eq!(ticks_dead(&mut w, run, NEAR), RESPAWN_TICKS as u32 / 2);
 }
 

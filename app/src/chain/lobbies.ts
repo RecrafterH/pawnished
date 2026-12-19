@@ -20,6 +20,7 @@ import {
   SLOTS_PER_SECOND,
   type Run,
 } from "../generated";
+import { KIT } from "../game/kit";
 
 /** What Solana holds in a seat nobody has taken. */
 const EMPTY_SEAT = "11111111111111111111111111111111";
@@ -29,8 +30,8 @@ export function seatsOf(room: RoomSize): number {
   return { [RoomSize.Solo]: 1, [RoomSize.Duel]: 2, [RoomSize.Squad]: 4, [RoomSize.Full]: 8 }[room];
 }
 
-/** How many slimes a room starts with, as the program has it for its maps. */
-export function packOf(room: RoomSize): number {
+/** How many kills pay in full before a room's monsters have left all their dust, as the program has it. */
+export function paidKills(room: RoomSize): number {
   return { [RoomSize.Solo]: 7, [RoomSize.Duel]: 7, [RoomSize.Squad]: 17, [RoomSize.Full]: 24 }[
     room
   ];
@@ -66,27 +67,21 @@ export const DUNGEONS: Record<Dungeon, Place> = {
   },
 };
 
-/**
- * The shapes of the maps for each size of room, and how many places each
- * has for its gate, in the program's order: every shape with its gate in
- * the first place, then in the next.
- */
-const SMALL = { shapes: ["2x2", "2x3", "plus"], gates: 2 };
-const SHAPES: Record<RoomSize, { shapes: string[]; gates: number }> = {
-  [RoomSize.Solo]: SMALL,
-  [RoomSize.Duel]: SMALL,
-  [RoomSize.Squad]: { shapes: ["3x3", "3x3_arch"], gates: 2 },
-  [RoomSize.Full]: { shapes: ["4x4", "4x4_cross"], gates: 4 },
-};
+/** The size of map each size of room is played on. */
+const SIZES = {
+  [RoomSize.Solo]: "small",
+  [RoomSize.Duel]: "small",
+  [RoomSize.Squad]: "middle",
+  [RoomSize.Full]: "large",
+} as const;
 
 /** A map as it is drawn, by the name of its files, and which of its places the gate stands in. */
 export type Drawn = { name: string; gate: number };
 
 /** The map a run is played on, once the oracle has drawn it. */
 export function mapOf({ dungeon, room, layout }: Run): Drawn {
-  const { shapes, gates } = SHAPES[room];
-  const shape = shapes[Math.floor(layout / gates)];
-  return { name: `${DUNGEONS[dungeon].files}_${shape}`, gate: layout % gates };
+  const [name, gate] = KIT.dungeons[DUNGEONS[dungeon].files].maps[SIZES[room]][layout];
+  return { name, gate };
 }
 
 /** How long a run in a room lasts, in rollup slots, as the program has it. */

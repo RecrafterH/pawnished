@@ -27,6 +27,7 @@
 
 pub mod constants;
 pub mod dice;
+mod drawn;
 pub mod error;
 pub mod gear;
 pub mod heller;

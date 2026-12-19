@@ -56,11 +56,18 @@ pub fn handle_attack<'info>(
         |x, y| monsters.at(x, y).is_some() || monsters.player_at(&players, x, y).is_some(),
     );
     let mut struck = false;
+    // The Dragon fills more than one tile of a wide swing, and it is still
+    // one blow.
+    let mut felt = vec![];
     // The farthest first: a monster thrown back must not land in the way of
     // the same swing and be hit twice.
     for (x, y) in tiles.into_iter().rev() {
         if let Some(monster) = monsters.at(x, y) {
             struck = true;
+            if felt.contains(&monster) {
+                continue;
+            }
+            felt.push(monster);
             // Kestrel's blades find the back of a monster that looks elsewhere.
             let unseen = hero == Hero::Kestrel && monsters.looks_away(monster, direction);
             let swing = Swing {

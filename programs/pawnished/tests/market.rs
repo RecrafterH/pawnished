@@ -289,7 +289,7 @@ fn a_run_can_pay_for_all_its_dust_at_the_ceiling() {
     let map = first_map(RoomSize::Squad);
     let drop = state.slime_drop(state.loan_limit());
     let hoard = RoomSize::Squad.master_health() as u64 * (drop * MASTER_DUST_PERCENT / 100);
-    let most_dust = (map.slimes() + map.chests()) as u64 * drop + hoard;
+    let most_dust = (RoomSize::Squad.paid_kills() + map.chests() as u64) * drop + hoard;
     assert_eq!(state.drop_budget(), most_dust * PRICE_CEILING_BPS / 10_000);
     assert_eq!(w.heller(&escrow_address(&run)), PURSE + state.drop_budget());
 }

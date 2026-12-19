@@ -18,7 +18,8 @@ fn budget(room: RoomSize) -> u64 {
     let map = first_map(room);
     let drop = DROP * (1 + LOAN_PURSES);
     let hoard = room.master_health() as u64 * (drop * MASTER_DUST_PERCENT / 100);
-    ((map.slimes() + map.chests()) as u64 * drop + hoard) * pawnished::PRICE_CEILING_BPS / 10_000
+    ((room.paid_kills() + map.chests() as u64) * drop + hoard) * pawnished::PRICE_CEILING_BPS
+        / 10_000
 }
 
 #[test]

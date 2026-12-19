@@ -10,6 +10,7 @@ use {
         TICK_SLOTS, WEREWOLF_HEALTH, WEREWOLF_HIT, WEREWOLF_REACH, WEREWOLF_REST_TICKS,
         WEREWOLF_WINDUP_TICKS, WISP_BLINK_TICKS,
     },
+    std::collections::HashSet,
     Direction::{Left, Right, Up},
 };
 
@@ -200,10 +201,10 @@ fn blackwood_has_a_pack_of_its_own_on_a_map_of_its_own() {
     let monsters = w.monsters(run);
     let pack = &monsters.list[..map.slimes()];
     let count = |kind: Kind| pack.iter().filter(|m| m.kind == kind).count();
-    // Seventeen wait on a squad map: mostly Thornlings, and no slime.
+    // Twenty-two wait on a squad map: mostly Thornlings, and no slime.
     assert_eq!(
         [Kind::Wisp, Kind::Thornling, Kind::Werewolf, Kind::Slime].map(count),
-        [2, 11, 4, 0]
+        [3, 13, 6, 0]
     );
     assert!(pack.iter().all(|m| map.lairs().contains(&(m.x, m.y))));
 
@@ -273,14 +274,14 @@ fn the_blow_that_fells_the_alpha_leaves_his_fang() {
 fn the_oracle_draws_the_map_and_puts_everyone_on_it() {
     let mut w = World::new();
     w.as_drawn = true;
-    let mut drawn = [false; 3];
+    let mut drawn = HashSet::new();
     for _ in 0..12 {
         let host = Keypair::new();
         let run = w.play_as_drawn(RoomSize::Solo, &[host.insecure_clone()]);
         let state = w.run(run);
         let map = Map::of(&state);
         // Each is drawn with its gate in one of two places.
-        drawn[state.layout as usize / 2] = true;
+        drawn.insert(state.layout / 2);
 
         assert_eq!(position(&w, run, &host), map.spawn(0));
         let monsters = w.monsters(run);
@@ -291,6 +292,6 @@ fn the_oracle_draws_the_map_and_puts_everyone_on_it() {
         assert!(chests.iter().all(|c| spots.contains(&(c.x, c.y))));
         w.wait_slots(7);
     }
-    // Three maps a hero alone can be sent to, and the dice get to each.
-    assert!(drawn.iter().filter(|seen| **seen).count() >= 2, "{drawn:?}");
+    // A hero alone can be sent to a couple of dozen maps, and the dice get around.
+    assert!(drawn.len() >= 4, "{drawn:?}");
 }
