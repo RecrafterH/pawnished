@@ -56,7 +56,11 @@ pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Resu
             return err!(PawnError::NotYours);
         };
         let stub = Account::<Stub>::try_from(stub).map_err(|_| PawnError::NotYours)?;
-        let theirs = stub.wearer == ctx.accounts.player.key() && stub.gear.charges().1 > 0;
+        // The arm they came with, and no other of theirs.
+        let (full, a_run) = stub.gear.charges();
+        let theirs = stub.wearer == ctx.accounts.player.key()
+            && stub.gear == ctx.accounts.player.worn[2]
+            && a_run > 0;
         require!(theirs, PawnError::NotYours);
         require_keys_eq!(
             record.key(),
@@ -64,7 +68,7 @@ pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Resu
             PawnError::NotYours
         );
         let mut charges = Account::<Charges>::try_from(record).map_err(|_| PawnError::NotYours)?;
-        charges.left += unused as u16;
+        charges.left = (charges.left + unused as u16).min(full);
         charges.exit(&crate::ID)?;
     }
 

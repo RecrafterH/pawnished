@@ -80,7 +80,6 @@ import {
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
   getDelegatePlayerInstructionAsync,
-  getGrowExchangeInstructionAsync,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -116,7 +115,6 @@ import {
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
   parseDelegatePlayerInstruction,
-  parseGrowExchangeInstruction,
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
@@ -152,7 +150,6 @@ import {
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
   type DelegatePlayerAsyncInput,
-  type GrowExchangeAsyncInput,
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
@@ -174,7 +171,6 @@ import {
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
   type ParsedDelegatePlayerInstruction,
-  type ParsedGrowExchangeInstruction,
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
@@ -386,7 +382,6 @@ export enum PawnishedInstruction {
   ClosePlayer,
   CreateRun,
   DelegatePlayer,
-  GrowExchange,
   JoinRun,
   LeaveLobby,
   LeaveRun,
@@ -547,17 +542,6 @@ export function identifyPawnishedInstruction(
     )
   ) {
     return PawnishedInstruction.DelegatePlayer;
-  }
-  if (
-    containsBytes(
-      data,
-      fixEncoderSize(getBytesEncoder(), 8).encode(
-        new Uint8Array([61, 56, 215, 225, 64, 116, 169, 140]),
-      ),
-      0,
-    )
-  ) {
-    return PawnishedInstruction.GrowExchange;
   }
   if (
     containsBytes(
@@ -835,9 +819,6 @@ export type ParsedPawnishedInstruction<
   | ({
       instructionType: PawnishedInstruction.DelegatePlayer;
     } & ParsedDelegatePlayerInstruction<TProgram>)
-  | ({
-      instructionType: PawnishedInstruction.GrowExchange;
-    } & ParsedGrowExchangeInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
@@ -953,13 +934,6 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.DelegatePlayer,
         ...parseDelegatePlayerInstruction(instruction),
-      };
-    }
-    case PawnishedInstruction.GrowExchange: {
-      assertIsInstructionWithAccounts(instruction);
-      return {
-        instructionType: PawnishedInstruction.GrowExchange,
-        ...parseGrowExchangeInstruction(instruction),
       };
     }
     case PawnishedInstruction.JoinRun: {
@@ -1200,10 +1174,6 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<DelegatePlayerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getDelegatePlayerInstructionAsync> & SelfPlanAndSendFunctions;
-  growExchange: (
-    input: MakeOptional<GrowExchangeAsyncInput, "payer">,
-    config?: { programAddress?: Address | HasAddress },
-  ) => ReturnType<typeof getGrowExchangeInstructionAsync> & SelfPlanAndSendFunctions;
   joinRun: (
     input: MakeOptional<JoinRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1434,14 +1404,6 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getDelegatePlayerInstructionAsync(
-                { ...input, payer: input.payer ?? client.payer },
-                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
-              ),
-            ),
-          growExchange: (input, instructionConfig) =>
-            addSelfPlanAndSendFunctions(
-              client,
-              getGrowExchangeInstructionAsync(
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),

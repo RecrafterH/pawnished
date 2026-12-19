@@ -146,6 +146,21 @@ fn an_arm_wears_out_over_its_runs_and_is_a_keepsake_after() {
 }
 
 #[test]
+fn nobody_brings_two_arms() {
+    let mut w = World::new();
+    let host = Keypair::new();
+    let crossbow = found(&mut w, &host, Gear::Crossbow);
+    let pike = found(&mut w, &host, Gear::Pike);
+    w.shown = vec![crossbow, pike];
+    fails_with(
+        w.create(&host, RoomSize::Solo, PURSE).map(|_| ()),
+        "NotYours",
+    );
+    assert_eq!(w.charges(&crossbow), CROSSBOW_CHARGES);
+    assert_eq!(w.charges(&pike), PIKE_CHARGES);
+}
+
+#[test]
 fn whoever_leaves_the_lobby_puts_the_charges_back() {
     let mut w = World::new();
     let host = Keypair::new();

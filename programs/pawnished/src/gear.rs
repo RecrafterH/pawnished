@@ -56,6 +56,8 @@ pub fn put_on<'info>(
         let mut stub = Account::<Stub>::try_from(stub).map_err(|_| PawnError::NotYours)?;
         require!(stub.mint == mint, PawnError::NotYours);
         let place = stub.gear.slot().ok_or(PawnError::NotYours)?;
+        // One ticket to a slot: a second arm would take its charges for nothing.
+        require!(worn[place] == Gear::None, PawnError::NotYours);
 
         require_keys_eq!(last.key(), stub.wearer, PawnError::WornElsewhere);
         let free = stub.wearer == player || stub.is_free(last, slot);

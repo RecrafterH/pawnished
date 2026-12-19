@@ -361,7 +361,7 @@ export const SNARE_TICKS: number = 6;
 
 export const SOLO_COLLECTION_FEE_PERCENT: bigint = 3n;
 
-export const SOLO_TOLL_PERCENT: bigint = 50n;
+export const SOLO_TOLL_PERCENT: bigint = 30n;
 
 export const SOLO_WINDUP_TICKS: number = 3;
 

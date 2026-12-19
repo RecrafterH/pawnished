@@ -8,5 +8,9 @@ export default defineConfig(({ mode }) => ({
     fs: { allow: [".."] },
     proxy: { "/payer": "http://127.0.0.1:8787" },
   },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    // Two pages: the project page at the address itself, and the game under /play.
+    rolldownOptions: { input: ["index.html", "play/index.html"] },
+  },
 }));

@@ -81,17 +81,30 @@ pub fn handle_attack<'info>(
             );
         } else if let Some(rival) = monsters.player_at(&players, x, y) {
             struck = true;
-            // Garrick's shield is the one thing that stops a hero's blow.
-            let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
-            let tick = run.ticks_at(slot);
-            if !blocked && monsters.strike(rival.seat, player.seat, hero.player_hit(), tick) {
-                let bounty = std::mem::take(&mut monsters.bounties[rival.seat as usize]);
-                player.heller += run.spoils(rival, monsters) + bounty;
-            }
+            strike_hero(run, monsters, player, rival, hero.player_hit(), slot);
         }
     }
     require!(struck, PawnError::Missed);
     Ok(())
+}
+
+/// A hero's blow on another, by weapon or by arm. Garrick's shield is the
+/// one thing that stops it. Whoever fells a hero takes their spoils and
+/// the bounty on their head.
+pub fn strike_hero(
+    run: &Run,
+    monsters: &mut Monsters,
+    player: &mut PlayerState,
+    rival: &PlayerState,
+    hit: u16,
+    slot: u64,
+) {
+    let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
+    let tick = run.ticks_at(slot);
+    if !blocked && monsters.strike(rival.seat, player.seat, hit, tick) {
+        let bounty = std::mem::take(&mut monsters.bounties[rival.seat as usize]);
+        player.heller += run.spoils(rival, monsters) + bounty;
+    }
 }
 
 /// A hero's blow on monster `i`, by weapon or by ability, and what it leaves

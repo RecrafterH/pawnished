@@ -65,19 +65,28 @@ const ROOMS: [RoomSize, string, string][] = [
   [RoomSize.Full, "Full room", "8 debtors · 5 minutes"],
 ];
 
-/** What the run setup says of each dungeon: who lives there, and what is special about it. */
-const WAYS: Record<Dungeon, { meets: string; twist: string }> = {
+/**
+ * What the run setup says of each dungeon: who lives there, what is special
+ * about it, its master's portrait and how many skulls of three it is given.
+ */
+const WAYS: Record<Dungeon, { meets: string; twist: string; boss: string; skulls: number }> = {
   [Dungeon.OldMint]: {
     meets: "Gilded Slimes, Pinchbats, Safebacks",
     twist: "The plain way down. A Pinchbat steals your coin.",
+    boss: "mintmaster",
+    skulls: 1,
   },
   [Dungeon.Blackwood]: {
     meets: "Thornlings, Werewolves, Will-o'-wisps",
     twist: "The moon rises, and the Werewolves go mad under it.",
+    boss: "alpha",
+    skulls: 2,
   },
   [Dungeon.Hoard]: {
     meets: "Wyrmlings, Armoured Imps, Gold Golems",
     twist: "Lava and molten gold, and a gate that moves.",
+    boss: "dragon",
+    skulls: 3,
   },
 };
 
@@ -163,6 +172,9 @@ function settlement(session: Session): [string, string][] {
   return lines;
 }
 
+/** How long the story of a run is up before a key can put it away, in milliseconds. */
+const STORY_HOLD_MS = 800;
+
 /** The last run as its story is told from: how it ended and what the chain paid and took. */
 function receiptOf(session: Session): Receipt | undefined {
   const { broughtHome: home, paid, run, player, ticket } = session;
@@ -206,8 +218,11 @@ function storyCard(session: Session): () => boolean {
   const done = element("story-done");
   element("story-shut").addEventListener("click", shut);
   done.addEventListener("click", shut);
+  // A key still being hammered from the run must not put the story away unread.
+  let shownAt = 0;
   takeKeys(page, (key) => {
-    if (key === "Escape") shut();
+    const settled = performance.now() - shownAt > STORY_HOLD_MS;
+    if (settled && (key === "Escape" || key === "Enter")) shut();
   });
   element("story-post").addEventListener("click", () => {
     if (!told) return;
@@ -231,8 +246,7 @@ function storyCard(session: Session): () => boolean {
     if (read) return true;
     if (page.hidden) {
       page.hidden = false;
-      // Enter is the way back, unless the player goes for another button first.
-      done.focus();
+      shownAt = performance.now();
     }
     // The sums of a run that is over do not change. Its pawn ticket is
     // written out a moment after them, and the story is told again with it.
@@ -403,6 +417,12 @@ function noLoan(session: Session): string {
   return session.health() > 0 ? "My book is closed for this run." : "";
 }
 
+/** What a hero takes home, held against the purse they staked. */
+const against = (home: bigint, purse: bigint) =>
+  home < purse
+    ? `▼ ${running(purse - home)} under your purse`
+    : `▲ ${running(home - purse)} over your purse`;
+
 /** What the Tollkeeper says to a hero in front of the gate. */
 function tollkeeper(session: Session): string {
   const opensIn = session.gateOpensIn();
@@ -411,13 +431,14 @@ function tollkeeper(session: Session): string {
   if (!out) return "";
   const usurer = out.debt > 0n ? ` The Usurer takes his ${running(out.debt)}.` : "";
   const dust = out.dust > 0n ? ` I give you ${running(out.dust)} for your dust.` : "";
-  const rest =
-    out.home < 0n
-      ? ` You are ${running(-out.home)} short. Earn it from the slimes, or the gate stays shut.`
-      : out.cut > 0n
-        ? ` You walk out with ${running(out.home - out.cut)}, after the Usurer's cut of ${running(out.cut)}.`
-        : ` You walk out with ${running(out.home)}.`;
-  return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${rest}`;
+  if (out.home < 0n) {
+    const short = ` You are ${running(-out.home)} short. Earn it from the slimes, or the gate stays shut.`;
+    return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${short}`;
+  }
+  const cut = out.cut > 0n ? `, after the Usurer's cut of ${running(out.cut)}` : "";
+  const rest = ` You walk out with ${running(out.home - out.cut)}${cut}: ${against(out.home - out.cut, session.run!.purse)}.`;
+  // The toll only ever falls, and a new debtor does not know that.
+  return `The toll is ${running(out.toll)} HELLER, and it falls while you wait.${dust}${usurer}${rest}`;
 }
 
 /** What the Merchant says to a hero at his stall. */
@@ -477,6 +498,19 @@ function compass(dx: number, dy: number): string {
   return far ? north : wide ? east : `${north}-${east}`;
 }
 
+/** An arrow for each of the eight ways, clockwise from north. */
+const ARROWS = "↑↗→↘↓↙←↖";
+
+/** Where the open gate lies from the hero, and what it costs to go through right now. */
+function wayOut(session: Session): string {
+  const toll = `toll ${running(session.toll())} ▼`;
+  const { floor, hero } = session;
+  if (!floor || session.atGate()) return toll;
+  const [dx, dy] = [floor.gate.x - hero.x, floor.gate.y - hero.y];
+  const eighth = Math.round(Math.atan2(dx, -dy) / (Math.PI / 4));
+  return `Gate open ${ARROWS[(eighth + 8) % 8]} · ${toll}`;
+}
+
 /** The potions, with the key that brews each and the picture of its fragments. */
 const POTIONS = [
   { potion: Potion.Healing, key: "f", name: "healing", icon: "icon_fragment_heal_14" },
@@ -504,6 +538,8 @@ const ARM_ICONS: Partial<Record<Gear, string>> = {
   [Gear.Pike]: "weapon_spear",
 };
 
+/** From how many tiles away the bar of a dungeon's master shows. */
+const BOSS_BAR_TILES = 14;
 /** How long a banner stays over a run, in milliseconds. Its fading is in the stylesheet. */
 const BANNER_MS = 1800;
 
@@ -689,7 +725,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     },
     {
       has: () => !!session.player?.leftAtSlot,
-      says: () => ["Escaped", "You are out, and what you carry is yours"],
+      says: () => ["Escaped", against(session.leftWith(), session.run!.purse)],
       colour: "var(--amber)",
       drawn: "escaped",
     },
@@ -725,11 +761,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     banner.style.color = news.colour;
     banner.className = news.drawn ?? "";
     if (news.drawn === "escaped") {
-      // The purse that got out counts up in the banner's slot.
-      const [out, began] = [Number(session.carried()), performance.now()];
+      // What comes home counts up in the banner's slot: the sum the run is settled at.
+      const [out, began] = [Number(session.leftWith()), performance.now()];
       const count = () => {
         const part = Math.min(1, (performance.now() - began) / COUNT_MS);
-        figure.textContent = `+${coins(BigInt(Math.round(out * part)))}`;
+        figure.textContent = coins(BigInt(Math.round(out * part)));
         if (part < 1) requestAnimationFrame(count);
       };
       count();
@@ -763,12 +799,18 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const ways = (Object.keys(DUNGEONS).map(Number) as Dungeon[]).map((way) => {
     const button = document.createElement("button");
     const picture = new Image();
-    [picture.src, picture.alt] = [`/assets/ui/maps/${DUNGEONS[way].files}.png`, ""];
-    const lines = [DUNGEONS[way].name, WAYS[way].meets, `Boss: ${DUNGEONS[way].master}`].map(
-      (line, i) => Object.assign(document.createElement(i ? "span" : "b"), { textContent: line }),
-    );
-    const twist = Object.assign(document.createElement("i"), { textContent: WAYS[way].twist });
-    button.append(picture, ...lines, twist);
+    const { meets, twist, boss, skulls } = WAYS[way];
+    [picture.src, picture.alt] = [`/assets/ui/maps/pic_${DUNGEONS[way].files}_384x192.png`, ""];
+    const hard = tag("span", "", "skulls");
+    hard.style.backgroundPositionX = `${(skulls - 1) * 50}%`;
+    hard.title = `${skulls} of 3 skulls`;
+    const name = tag("b", DUNGEONS[way].name);
+    name.append(hard);
+    const master = tag("span", DUNGEONS[way].master, "master");
+    const face = new Image();
+    [face.src, face.alt] = [`/assets/ui/boss_${boss}_104.png`, ""];
+    master.prepend(face);
+    button.append(picture, name, tag("span", meets), master, tag("i", twist));
     button.addEventListener("click", () => choose(way));
     return { way, button };
   });
@@ -792,7 +834,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const button = document.createElement("button");
       const key = Object.assign(document.createElement("kbd"), { textContent: String(i + 1) });
       const about = Object.assign(document.createElement("small"), { textContent: what });
-      button.append(key, name, about);
+      // How many go down, drawn: one, two, four or eight figures.
+      const figures = tag("span", "", "figures");
+      figures.style.backgroundPositionX = `${(i * 100) / (ROOMS.length - 1)}%`;
+      button.append(key, name, figures, about);
       button.addEventListener("click", () => enter(room));
       return button;
     }),
@@ -899,7 +944,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       if (dropped !== Gear.None) {
         return `You drop ${GEAR[dropped].name}. ${GEAR[find].name} needs both hands.`;
       }
-      return `You found ${GEAR[find].name}. Carry it out, and its pawn ticket is yours.`;
+      return `A find: ${GEAR[find].name}. Carry it out, and its pawn ticket is yours.`;
     }
     const dungeon = session.run?.dungeon ?? Dungeon.OldMint;
     const master = session.master()?.monster;
@@ -973,7 +1018,12 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       write(status, out ? `${watching(session)} ${bounties}`.trim() : hint || session.note);
       // Whoever is out and watches sees how he fares, too.
       const master = session.stage === "playing" ? session.master() : undefined;
-      boss.hidden = !master;
+      // His bar is up while he is near enough to fight, not all across the
+      // map. Whoever only watches has no place of their own to measure from.
+      const far = master
+        ? Math.abs(master.monster.x - session.hero.x) + Math.abs(master.monster.y - session.hero.y)
+        : Infinity;
+      boss.hidden = !master || (!out && far > BOSS_BAR_TILES);
       if (master) {
         write(bossName, DUNGEONS[session.run!.dungeon].master);
         bossBar.style.width = `${Math.ceil(master.left * 100)}%`;
@@ -984,7 +1034,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       if (session.stage === "playing") {
         write(time, clock(session.secondsLeft()));
         const opensIn = session.gateOpensIn();
-        write(way, opensIn > 0 ? `gate in ${clock(opensIn)}` : `toll ${running(session.toll())}`);
+        write(way, opensIn > 0 ? `Fill your purse · gate in ${clock(opensIn)}` : wayOut(session));
       }
       write(purse, glance(session.carried()));
       // Whoever wants it to the cent points at it.
@@ -994,7 +1044,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       write(dust, fetches > 0n ? `Dust sells for ${running(fetches)}` : "No dust yet");
       write(drop, `A kill pays ${running(session.killPays())}`);
       patience.style.width = `${Math.round(session.patience() * 100)}%`;
-      // Every slot of the bar is always there: one with nothing in it is dim.
+      // A slot with nothing in it is marked, and the stylesheet leaves it off the bar.
       const bag = playing ? session.fragments() : undefined;
       for (const { potion, key, chip: shownAs, says } of chips) {
         const dry = bag?.potionsLeft[potion] === 0;
@@ -1129,7 +1179,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         const { name, file, does } = GEAR[session.ticket.gear];
         const path = `/assets/tickets/${file}.png`;
         if (!ticketPicture.src.endsWith(path)) ticketPicture.src = path;
-        write(ticketName, `You carried out ${name}.`);
+        write(ticketName, `Carried out: ${name}.`);
         write(ticketDoes, does);
         ticketLink.href = explorer(session.ticket.mint);
       }

@@ -18,7 +18,6 @@ export * from "./claimHeller";
 export * from "./closePlayer";
 export * from "./createRun";
 export * from "./delegatePlayer";
-export * from "./growExchange";
 export * from "./joinRun";
 export * from "./leaveLobby";
 export * from "./leaveRun";

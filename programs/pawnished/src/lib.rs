@@ -187,11 +187,6 @@ pub mod pawnished {
         instructions::shop::handle_use_ware(ctx, ware, direction, number)
     }
 
-    /// Makes room in the Pawn Exchange's record for new kinds of ticket.
-    pub fn grow_exchange(ctx: Context<GrowExchange>) -> Result<()> {
-        instructions::grow_exchange::handle_grow_exchange(ctx)
-    }
-
     /// Looses a bolt or thrusts a pike: the arm a hero found or brought.
     pub fn use_arm<'info>(
         ctx: Context<'info, UseArm<'info>>,

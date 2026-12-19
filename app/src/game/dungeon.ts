@@ -51,7 +51,13 @@ const GATE = {
     file: `gates/${place}_north_apron.png`,
   }),
 };
-const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128 };
+const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128, reach: 1 };
+/** The lights with a picture of their own, and how much farther than the map says each reaches. */
+const LIGHTS: Record<string, typeof LIGHT> = {
+  torch: { key: "light_torch", file: "fx/light_torch_large.png", size: 256, reach: 1.6 },
+  candelabra: { key: "light_candle", file: "fx/light_candle.png", size: 160, reach: 1.2 },
+  exit_gate: { key: "light_gate", file: "fx/light_gate_large.png", size: 320, reach: 1.8 },
+};
 
 type Tileset = {
   name: string;
@@ -125,7 +131,7 @@ export class Dungeon {
       markers.filter((m) => STANDING.has(m.type)).forEach((m) => image(pictureOf(m), pictureOf(m)));
       const [gate, apron] = [GATE.of(sets[0]), GATE.apronOf(sets[0])];
       image(apron.key, apron.file);
-      image(LIGHT.key, LIGHT.file);
+      for (const { key, file } of [LIGHT, ...Object.values(LIGHTS)]) image(key, file);
       if (!scene.textures.exists(gate.key)) {
         loader.spritesheet(gate.key, `assets/${gate.file}`, {
           frameWidth: GATE.frame,
@@ -265,9 +271,10 @@ export class Dungeon {
   private light(scene: Phaser.Scene, { ambient, ambient_color, lights }: Lights) {
     const shade = scene.add.renderTexture(0, 0, this.width, this.height).setOrigin(0);
     shade.fill(rgb(ambient_color, ambient));
-    for (const { x, y, r, color, k } of lights) {
-      shade.stamp(LIGHT.key, undefined, x * TILE, y * TILE, {
-        scale: (2 * r * TILE) / LIGHT.size,
+    for (const { kind, x, y, r, color, k } of lights) {
+      const { key, size, reach } = LIGHTS[kind ?? ""] ?? LIGHT;
+      shade.stamp(key, undefined, x * TILE, y * TILE, {
+        scale: (2 * r * reach * TILE) / size,
         tint: rgb(color),
         alpha: Math.min(1, k),
         blendMode: Phaser.BlendModes.ADD,

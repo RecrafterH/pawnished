@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::{
     constants::*,
     error::PawnError,
-    instructions::attack::land,
+    instructions::attack::{land, strike_hero},
     map::Map,
     monsters::{Monsters, Swing},
     state::*,
@@ -74,13 +74,7 @@ pub fn handle_use_arm<'info>(
             break;
         }
         if let Some(rival) = monsters.player_at(&players, at.0, at.1) {
-            // Garrick's shield stops this like any hero's blow.
-            let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
-            let tick = run.ticks_at(slot);
-            if !blocked && monsters.strike(rival.seat, player.seat, hit, tick) {
-                let bounty = std::mem::take(&mut monsters.bounties[rival.seat as usize]);
-                player.heller += run.spoils(rival, monsters) + bounty;
-            }
+            strike_hero(run, monsters, player, rival, hit, slot);
             break;
         }
     }

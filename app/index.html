@@ -3,315 +3,175 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pawnished</title>
+    <title>Pawnished · Borrow. Trade. Get liquidated.</title>
+    <meta
+      name="description"
+      content="A pixel dungeon crawler on Solana where every run starts with a loan, the loot changes value as players trade, and the Usurer collects if you are late."
+    />
+    <meta property="og:title" content="Pawnished" />
+    <meta
+      property="og:description"
+      content="Borrow. Trade. Get liquidated. A dungeon crawler where everyone owes the Usurer."
+    />
+    <meta property="og:image" content="/assets/site/hero_poster.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/assets/logo/favicon.ico" />
     <link rel="apple-touch-icon" href="/assets/logo/pawnished_icon_180.png" />
     <link rel="stylesheet" href="/assets/fonts/fonts.css" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/site.css" />
   </head>
   <body>
-    <div id="game"></div>
-    <div id="hud" hidden>
-      <div class="panel purse">
-        <div class="held">
-          <img class="coin" src="/assets/logo/heller_token_64.png" alt="HELLER" />
-          <span id="heller" class="figure"></span>
-          <div id="hearts" class="hearts" role="img"></div>
+    <nav>
+      <div class="wrap">
+        <a class="brand" href="#top" aria-label="Pawnished, back to the top">
+          <img src="/assets/logo/pawnished_crest_x2.png" alt="" />
+          <img src="/assets/logo/pawnished_wordmark_x2.png" alt="Pawnished" />
+        </a>
+        <div class="links">
+          <a href="#how">How it works</a>
+          <a href="#solana">On Solana</a>
+          <a href="#rooms">Rooms</a>
         </div>
-        <div id="debt" hidden>
-          <div class="bar">
-            <div id="debt-next"></div>
-            <div id="debt-bar"></div>
-            <div id="debt-line"></div>
-          </div>
-          <span id="owed"></span>
-        </div>
+        <a class="button" href="/play/">Play now →</a>
       </div>
-      <div class="panel clock">
-        <span id="time" class="figure"></span>
-        <span id="way"></span>
-        <div id="patience" role="img" aria-label="The Usurer's patience"><div></div></div>
-        <div id="roster"></div>
-      </div>
-      <p id="omen" class="panel" hidden></p>
-      <div id="boss" class="panel" hidden>
-        <span id="boss-name"></span>
-        <div class="bar"><div id="boss-bar"></div></div>
-      </div>
-      <p id="status" class="panel" hidden></p>
-      <div id="banner" hidden>
-        <p><b></b><i></i></p>
-        <span></span>
-      </div>
-      <div id="carry">
-        <div id="weapon" class="slot" title="Your own weapon">
-          <i id="weapon-icon"></i>
-          <b class="key">Space</b>
-        </div>
-        <div id="ability" class="slot">
-          <i id="ability-icon"></i>
-          <b id="ability-key" class="key"></b>
-          <span id="ability-name"></span>
-        </div>
-        <div id="brew"></div>
-        <div id="belt"></div>
-        <div id="arm" class="slot" title="A found arm">
-          <i id="arm-icon"></i><b id="arm-count" class="key"></b>
-        </div>
-        <div id="pouch">
-          <span id="dust"></span>
-          <span id="price"></span>
-          <span id="drop"></span>
-        </div>
-        <div id="owing" class="slot"><i></i></div>
-      </div>
-    </div>
-    <div id="pact" class="panel counter" hidden>
-      <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
-      <div>
-        <p id="pact-line"></p>
-        <div id="loans"></div>
-      </div>
-    </div>
-    <div id="trade" class="panel counter" hidden>
-      <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
-      <div>
-        <p id="trade-line"></p>
-        <button id="sell">E · Sell the dust</button>
-        <div id="wares"></div>
-      </div>
-    </div>
-    <div id="exit" class="panel counter" hidden>
-      <img src="/assets/portraits/tollkeeper_128.png" alt="The Tollkeeper" />
-      <div>
-        <p id="exit-line"></p>
-        <button id="pay">E · Pay and leave</button>
-      </div>
-    </div>
-    <div id="touch" aria-hidden="true">
-      <div id="stick"><i></i></div>
-      <div id="thumbs">
-        <button data-key="q" class="quiet small">Coins</button>
-        <button data-key="b" class="quiet small">Bounty</button>
-        <button data-key="r" class="quiet small">Flask</button>
-        <button data-key="v" class="quiet small">Shade</button>
-        <button data-key="e" class="quiet">Use</button>
-        <button data-key="c" class="quiet">Ability</button>
-        <button data-key=" ">Strike</button>
-      </div>
-    </div>
-    <div id="town">
-      <header id="bar">
-        <img src="/assets/logo/pawnished_crest_x2.png" alt="" />
-        <img class="wordmark" src="/assets/logo/pawnished_wordmark_x2.png" alt="Pawnished" />
-        <nav>
-          <button id="cast-open" class="tab">Debtors <kbd>Tab</kbd></button>
-          <button id="book-open" class="tab">Pawn Book <kbd>B</kbd></button>
-          <button id="exchange-open" class="tab">Exchange <kbd>X</kbd></button>
-        </nav>
-        <p id="held" hidden></p>
-        <button id="account-open" class="tab">
-          <img id="account-face" alt="" />
-          <span id="account-name"></span>
-        </button>
-      </header>
-      <div id="foot">
-        <div id="debtor" class="panel">
-          <div class="row">
-            <button id="before" class="quiet" aria-label="The debtor before">◀</button>
-            <img id="debtor-face" alt="" />
-            <div>
-              <p id="debtor-name"></p>
-              <p id="debtor-calling"></p>
-            </div>
-            <button id="after" class="quiet" aria-label="The next debtor">▶</button>
-          </div>
-          <div id="debtor-hearts" class="hearts" role="img"></div>
-          <p id="debtor-debt"></p>
-          <div id="debtor-contract">
-            <img id="debtor-heirloom" alt="" />
-            <div>
-              <p id="debtor-owes"></p>
-              <div class="bar"><div id="debtor-repaid"></div></div>
-            </div>
-          </div>
-          <div id="debtor-worn" hidden>
-            <button class="quiet" title="Change what they wear"><img alt="" /><span></span></button>
-            <button class="quiet" title="Change their pet"><img alt="" /><span></span></button>
-            <button class="quiet" title="Change their arm"><img alt="" /><span></span></button>
-          </div>
-          <p id="debtor-weapon"></p>
-          <p id="debtor-ability"></p>
-          <p id="debtor-says"></p>
-        </div>
-        <div id="board">
-          <p id="note" class="panel" hidden></p>
-          <div id="door" class="row" hidden>
-            <button id="start">Go down now</button>
-            <button id="invite" class="quiet">Copy invitation</button>
-            <button id="turn-back" class="quiet">Leave</button>
-          </div>
-          <div id="descend" class="panel" hidden>
-            <div class="head">
-              <h2>Set up the run</h2>
-              <p id="stake"></p>
-            </div>
-            <div id="ways"></div>
-            <p class="caption">Room</p>
-            <div id="rooms"></div>
-          </div>
-          <div id="ledger" class="panel counter" hidden>
-            <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
-            <div>
-              <p id="pocket"></p>
-              <p id="contract"></p>
-              <div id="repay" class="row"></div>
-            </div>
-          </div>
-          <div id="ticket" class="panel" hidden>
-            <div class="sealed"><img id="ticket-picture" alt="A pawn ticket" /></div>
-            <div>
-              <p id="ticket-name"></p>
-              <p id="ticket-does"></p>
-              <p>Its pawn ticket is in your wallet. It is yours to keep or to trade.</p>
-              <a id="ticket-link" class="plate" target="_blank" rel="noopener">
-                <span>See it on Solana</span>
-              </a>
-            </div>
-          </div>
-          <div id="stall" class="panel counter" hidden>
-            <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
-            <div>
-              <p>Bring me your dust down below. My price moves, so mind the hour you sell at.</p>
-              <button id="stall-exchange">E · See the Pawn Exchange</button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p id="keys">
-        <kbd>WASD</kbd> walk <kbd>Q</kbd><kbd>E</kbd> another debtor · down below
-        <kbd>Space</kbd> strike <kbd>C</kbd> ability <kbd>E</kbd> use <kbd>B</kbd> bounty
-        <kbd>R</kbd> flask <kbd>V</kbd> shade <kbd>1</kbd><kbd>2</kbd> borrow
-      </p>
-    </div>
-    <div id="story" role="dialog" aria-label="How the run ended" hidden>
-      <div class="panel">
-        <button id="story-shut" class="quiet" aria-label="Close">✕</button>
-        <div class="told">
-          <p class="caption">Run complete</p>
-          <p id="story-headline"></p>
-          <div id="story-account">
-            <img id="story-face" src="/assets/portraits/usurer_128.png" alt="" />
-            <div>
-              <p class="caption">The Usurer's account</p>
-              <p id="story-title"></p>
-              <div id="story-lines"></div>
-            </div>
-          </div>
-        </div>
-        <div class="bill">
-          <p class="caption">Settlement</p>
-          <dl id="story-receipt"></dl>
-          <div class="sum">
-            <img class="coin" src="/assets/logo/heller_token_64.png" alt="" />
-            <span id="story-home" class="figure"></span>
-            <span>HELLER<br />to your wallet</span>
-            <b id="story-net"></b>
-          </div>
-          <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
-        </div>
-        <div class="row">
-          <button id="story-done">Back to the square</button>
-          <button id="story-post" class="quiet">Post on X</button>
-          <button id="story-card" class="quiet">Save the card</button>
-        </div>
-      </div>
-    </div>
-    <div id="book" class="leaves" role="dialog" aria-label="The Pawn Book" hidden>
-      <section>
-        <h2>Pawn tickets</h2>
-        <p id="book-held"></p>
-        <div id="book-tickets"></div>
-        <p>What you carry out of a run is yours: to wear, to keep or to trade.</p>
-      </section>
-      <section>
-        <h2>Heirlooms</h2>
-        <p id="book-redeemed"></p>
-        <div id="book-heirlooms"></div>
-        <p>Pay a debtor's contract off and the Usurer hands theirs back.</p>
-        <h2>Standings</h2>
-        <div id="book-record"></div>
-        <h3>Most carried home</h3>
-        <ol id="book-profit" class="ranks"></ol>
-        <h3>Largest loan carried out</h3>
-        <ol id="book-loans" class="ranks"></ol>
-        <p>The chain writes a line when a run pays out. Nobody else can.</p>
-      </section>
-      <button id="book-shut">Esc · Close the book</button>
-    </div>
-    <div id="exchange" class="leaves" role="dialog" aria-label="The Pawn Exchange" hidden>
-      <section>
-        <h2>The Pawn Exchange</h2>
-        <p id="exchange-purse"></p>
-        <div class="tabs" role="tablist">
-          <button id="exchange-buy" role="tab">Buy</button>
-          <button id="exchange-sell" role="tab">Sell</button>
-        </div>
-        <ul id="exchange-lots"></ul>
-        <p id="exchange-none">You hold no pawn tickets. Carry something out of a run.</p>
-        <p id="exchange-note" role="status"></p>
-      </section>
-      <section>
-        <h2>Sold lately</h2>
-        <ul id="exchange-sales"></ul>
-        <p id="exchange-quiet">Nothing has changed hands yet.</p>
-        <h2>House rules</h2>
-        <ul id="exchange-rules">
-          <li>Every price is in HELLER, and it is all a buyer pays.</li>
-          <li id="exchange-fee"></li>
-          <li>A ticket on offer stays in your wallet until it is sold, and out of your runs.</li>
-          <li>Take it down again whenever you like.</li>
-        </ul>
-      </section>
-      <button id="exchange-shut">Esc · Close the Exchange</button>
-    </div>
-    <div id="cast" role="dialog" aria-label="Choose your debtor" hidden>
-      <header>
-        <h2>Choose your debtor</h2>
-        <p>Every hero is a loan. The Usurer takes a tenth of what a run makes, until it is paid.</p>
-        <p id="cast-redeemed"></p>
-        <button id="cast-shut">Esc · Back to the square</button>
-      </header>
-      <div id="cast-cards"></div>
-    </div>
-    <div id="account" role="dialog" aria-label="Your account" hidden>
-      <div class="panel">
-        <button id="account-shut" class="quiet" aria-label="Close">✕</button>
-        <h2>Your account</h2>
-        <div id="account-body"></div>
-      </div>
-    </div>
-    <div id="return" hidden><p class="panel">Back to your run…</p></div>
-    <div id="title" hidden>
-      <div>
-        <div class="mark">
-          <img src="/assets/logo/pawnished_crest_x4.png" alt="" />
+    </nav>
+
+    <header id="top">
+      <video
+        autoplay
+        muted
+        loop
+        playsinline
+        poster="/assets/site/hero_poster.png"
+        aria-label="Eight debtors stand in front of the Usurer while torches flicker and coins slip off his contract"
+      >
+        <source src="/assets/site/hero.mp4" type="video/mp4" />
+      </video>
+      <div class="copy">
+        <div class="wrap">
           <h1><img src="/assets/logo/pawnished_wordmark_x8.png" alt="Pawnished" /></h1>
+          <p class="motto">Borrow. Trade. Get liquidated.</p>
+          <p class="owes">Everyone down here owes him.</p>
+          <div class="row">
+            <a class="button big" href="/play/">Play now →</a>
+            <span>No extension. No SOL. No sign-up.</span>
+          </div>
         </div>
-        <p id="motto">Borrow. Trade. Get liquidated.</p>
-        <p id="owes">Everyone down here owes him.</p>
-        <div class="row">
-          <button id="play">Play as guest</button>
-          <button id="title-signin" class="quiet" hidden>Sign in</button>
-        </div>
-        <p>No wallet needed. A run alone takes three minutes.</p>
-        <ol>
-          <li><b>Borrow</b> from the Usurer</li>
-          <li><b>Loot</b> the dungeon</li>
-          <li><b>Get out</b> before he collects</li>
-        </ol>
+      </div>
+    </header>
+    <div class="pitch">
+      <div class="wrap">
+        <p>
+          A pixel dungeon crawler where every run starts with a loan, the loot you carry changes
+          value as players trade, and the Usurer collects if you are late.
+        </p>
+        <span>Devnet · no real money</span>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+
+    <section id="how">
+      <div class="wrap">
+        <h2>How to survive the debt</h2>
+        <p class="lead">
+          Three minutes, one loan, one gate. Every choice is a trade between greed and getting out.
+        </p>
+        <div class="steps">
+          <div>
+            <img src="/assets/site/step_borrow.png" alt="A contract with a wax seal" />
+            <span>01</span>
+            <h3>Borrow</h3>
+            <p>Take HELLER from the Usurer. Bigger stakes, bigger chances.</p>
+          </div>
+          <div>
+            <img src="/assets/site/step_loot.png" alt="A gilded chest" />
+            <span>02</span>
+            <h3>Loot</h3>
+            <p>Fight monsters, collect loot, and watch prices move as players trade.</p>
+          </div>
+          <div>
+            <img src="/assets/site/step_escape.png" alt="The open gate" />
+            <span>03</span>
+            <h3>Escape</h3>
+            <p>Reach the gate before your debt catches up. Leave early, or risk it all.</p>
+          </div>
+        </div>
+        <p class="after">When your debt catches up, the Usurer comes to collect.</p>
+      </div>
+    </section>
+
+    <section id="solana">
+      <div class="wrap">
+        <h2>Every blow is a transaction</h2>
+        <p class="lead">
+          The whole run is played on MagicBlock Ephemeral Rollups. Solana settles it and keeps what
+          you own.
+        </p>
+        <div class="chain">
+          <ul>
+            <li><b>Real-time play</b><span>on MagicBlock Ephemeral Rollups</span></li>
+            <li><b>No wallet pop-ups</b><span>during a run, with a session key</span></li>
+            <li><b>Verifiable randomness</b><span>for every room, from a VRF oracle</span></li>
+            <li><b>Settled on Solana</b><span>when the run pays out</span></li>
+            <li><b>Items you own</b><span>pawn tickets are tokens you keep or trade</span></li>
+          </ul>
+          <figure>
+            <img
+              src="/assets/site/ticket.png"
+              alt="A pawn ticket: the Mintmaster's Hammer in a gold frame"
+            />
+            <figcaption>
+              A pawn ticket. Carry it out and it is yours: a token you keep, wear or trade.
+            </figcaption>
+          </figure>
+        </div>
+        <div class="proof">
+          <a
+            href="https://explorer.solana.com/address/JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN?cluster=devnet"
+            rel="noopener"
+            >The program on Solana Explorer</a
+          >
+          <a
+            href="https://explorer.solana.com/address/94ZFUHWVvSLRP6aF9Six4sABFGsyMWBr9uat2xQQgK9u?cluster=devnet"
+            rel="noopener"
+            >The HELLER token</a
+          >
+        </div>
+      </div>
+    </section>
+
+    <section id="rooms">
+      <div class="wrap">
+        <h2>Play alone. Hunt together. Steal their profits.</h2>
+        <p class="lead">
+          Old mints, cursed woods and a dragon's hoard. Every map ends at a gate, and every gate has
+          a toll.
+        </p>
+        <div class="rooms">
+          <div><b>Alone</b><span>Monsters only · 3 minutes</span></div>
+          <div><b>Duel</b><span>2 debtors · 3 minutes</span></div>
+          <div><b>Squad</b><span>4 debtors · 5 minutes</span></div>
+          <div><b>Full room</b><span>8 debtors · 5 minutes</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="last">
+      <div class="wrap">
+        <h2>Your first loan is waiting</h2>
+        <p>Your first run is alone against the monsters. No extension, no SOL, no sign-up.</p>
+        <a class="button big" href="/play/">Play now →</a>
+        <p class="small">Devnet · no real money</p>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        <img src="/assets/logo/pawnished_crest_x2.png" alt="" />
+        <span>Pawnished · made for Solana Blitz v11</span>
+        <span class="right">
+          <img src="/assets/site/blitz.png" alt="" />Built on Solana · MagicBlock Ephemeral Rollups
+        </span>
+      </div>
+    </footer>
   </body>
 </html>

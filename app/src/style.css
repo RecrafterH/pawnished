@@ -41,8 +41,11 @@ svg {
   pointer-events: none;
 }
 
-/* Everything the page lays over the game grows with the window. */
-body > div:not(#game, #touch) {
+/*
+ * Everything the page lays over the game grows with the window. The title
+ * measures itself against the window instead.
+ */
+body > div:not(#game, #touch, #title) {
   zoom: var(--ui, 1);
 }
 
@@ -260,6 +263,7 @@ kbd {
 #way {
   color: var(--amber);
   font-weight: 700;
+  font-size: 16px;
 }
 
 /* Who else is in the run: a square in each one's colour, dim once they have fallen, hollow once they are out. */
@@ -344,6 +348,18 @@ kbd {
 #brew > .none,
 #belt > .none {
   background-position-x: -64px;
+}
+
+/* A group with nothing showing takes its divider with it. */
+:is(#brew, #belt):not(:has(> :not(.none), > .ready)) {
+  display: none;
+}
+
+/* A slot with nothing to put in it is left off the bar, until there is. */
+#brew > .none:not(.ready),
+#belt > .none,
+#arm.none {
+  display: none;
 }
 
 #ability.ready,
@@ -799,6 +815,8 @@ button.tab:active {
 /* The contract on the left, and beside it whatever there is to say or do right now. */
 #foot {
   display: flex;
+  /* The debtor's card stands on the right, clear of the Merchant's stall. */
+  flex-direction: row-reverse;
   align-items: flex-end;
   gap: 12px;
   width: 100%;
@@ -926,12 +944,36 @@ h2 {
   transform: none;
 }
 
-#ways img {
+#ways > button > img {
   width: 100%;
-  height: 92px;
+  aspect-ratio: 2;
   margin-bottom: 6px;
   object-fit: cover;
+  image-rendering: pixelated;
   filter: brightness(0.75);
+}
+
+/* The skulls of three a dungeon is given, one frame of a strip. */
+#ways .skulls {
+  float: right;
+  padding: 0;
+  width: 54px;
+  height: 18px;
+  background: url("/assets/ui/difficulty_36x12.png") 0 0 / 300% 100%;
+  image-rendering: pixelated;
+}
+
+#ways .master {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone);
+}
+
+#ways .master img {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
 }
 
 #ways .chosen img {
@@ -957,10 +999,22 @@ h2 {
 }
 
 #rooms button {
+  position: relative;
   height: 56px;
   padding: 0 10px;
   font-size: 16px;
   text-align: left;
+}
+
+/* The figures that go down, one frame of a strip. */
+#rooms .figures {
+  position: absolute;
+  top: 8px;
+  right: 4px;
+  width: 54px;
+  height: 16px;
+  background: url("/assets/ui/room_figures_96x28.png") 0 0 / 400% 100%;
+  image-rendering: pixelated;
 }
 
 #rooms kbd {
@@ -972,6 +1026,7 @@ h2 {
   display: block;
   font-size: 11px;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 /* Who goes down: the debtor's contract, in the corner of the square. */
@@ -987,6 +1042,12 @@ h2 {
   margin: 0;
   color: var(--mist);
   font-size: 13px;
+}
+
+/* Folded to who they are and what they owe: the rest shows under the pointer, and on Tab. */
+#debtor:not(:hover, :focus-within)
+  > :is(#debtor-debt, #debtor-weapon, #debtor-ability, #debtor-says) {
+  display: none;
 }
 
 #debtor .row {
@@ -1578,40 +1639,185 @@ button:active {
   background: var(--ink);
 }
 
-/* The title: the key art, and the words on its dark side. */
+/*
+ * The title: the key art in layers at 320 by 180, so the scene moves. It
+ * always covers the screen, and the block of text stays above the heads.
+ */
 #title {
-  display: flex;
-  align-items: center;
-  padding: 0 6vw;
-  background:
-    linear-gradient(90deg, #0b1418f0 0%, #0b1418c0 38%, #0b141820 70%),
-    url("/assets/title/keyart.png") center / cover var(--ink);
+  overflow: hidden;
+  background: var(--ink);
+  animation: title-up 0.4s both;
+}
+
+#title .scene {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  aspect-ratio: 16 / 9;
+  transform: translateX(-50%);
+  container-type: inline-size;
+}
+
+#title .scene > * {
+  /* One pixel of the art. */
+  --px: calc(100cqw / 320);
+  position: absolute;
   image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+#title .scene img,
+#title .cast,
+#title .eyes {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#title .cast {
+  background-image: url("/assets/title/title_cast_320x180x4.png");
+  background-size: 400% 100%;
+  animation: title-frames 0.72s steps(4, jump-none) infinite;
+}
+
+#title .eyes {
+  background-image: url("/assets/title/title_eyes_320x180x4.png");
+  background-size: 400% 100%;
+  mix-blend-mode: screen;
+  animation: title-frames 1s steps(4, jump-none) infinite;
+}
+
+#title .flame {
+  left: calc(292 * var(--px));
+  top: calc(48 * var(--px));
+  width: calc(16 * var(--px));
+  height: calc(32 * var(--px));
+  background-image: url("/assets/title/title_flame_16x32.png");
+  background-size: 600% 100%;
+  animation: title-frames 0.54s steps(6, jump-none) infinite;
+}
+
+#title .flame + .flame {
+  left: calc(160 * var(--px));
+  top: calc(36 * var(--px));
+  animation-delay: -0.27s;
+}
+
+/* Coins slip off the contract in his hand, one or two in the air at a time. */
+#title .coin {
+  left: calc(238 * var(--px));
+  top: calc(114 * var(--px));
+  width: calc(8 * var(--px));
+  height: calc(8 * var(--px));
+  background-image: url("/assets/title/title_coin_8x8.png");
+  background-size: 400% 100%;
+  animation:
+    title-frames 0.44s steps(4, jump-none) infinite,
+    title-coin 1.3s linear infinite;
+}
+
+#title .coin + .coin {
+  left: calc(250 * var(--px));
+  animation-delay:
+    0s,
+    -0.65s;
+}
+
+#title .ember {
+  left: calc(300 * var(--px));
+  top: calc(52 * var(--px));
+  width: calc(3 * var(--px));
+  height: calc(3 * var(--px));
+  background-image: url("/assets/title/title_ember_3x3.png");
+  background-size: 300% 100%;
+  animation: title-ember 1.6s linear infinite;
+}
+
+#title .ember:nth-of-type(2n) {
+  left: calc(168 * var(--px));
+  top: calc(44 * var(--px));
+  background-position: 50% 0;
+}
+
+#title .ember:nth-of-type(n + 3) {
+  animation-delay: -0.8s;
+}
+
+@keyframes title-up {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes title-frames {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@keyframes title-coin {
+  80% {
+    opacity: 1;
+  }
+
+  to {
+    transform: translate(calc(-4 * var(--px)), calc(40 * var(--px)));
+    opacity: 0;
+  }
+}
+
+@keyframes title-ember {
+  50% {
+    transform: translate(calc(3 * var(--px)), calc(-11 * var(--px)));
+  }
+
+  to {
+    transform: translate(0, calc(-22 * var(--px)));
+    opacity: 0;
+  }
+}
+
+/* The heads start at 44% of the height, so the block ends above that. */
+#title .block {
+  position: absolute;
+  top: 3vh;
+  left: 2.5vw;
+  max-width: 60vw;
+}
+
+#title .block > * {
+  animation: title-drop 0.3s both;
+}
+
+#title .block > :nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+#title .block > :nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+#title .block > :nth-child(n + 4) {
+  animation-delay: 0.36s;
+}
+
+@keyframes title-drop {
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
 }
 
 #title .mark {
   display: flex;
   align-items: center;
-  gap: 2vw;
+  gap: 1.5vh;
 }
 
 #title .mark > img {
-  height: clamp(64px, 10vw, 136px);
-}
-
-#title .row {
-  justify-content: flex-start;
-  align-items: center;
-  margin-top: 28px;
-}
-
-#title-signin[hidden] {
-  display: none;
-}
-
-#title-signin {
-  height: 64px;
-  font-size: 20px;
+  height: 15vh;
+  image-rendering: pixelated;
 }
 
 #title h1 {
@@ -1620,17 +1826,19 @@ button:active {
 
 #title h1 img {
   display: block;
-  height: clamp(48px, 8vw, 108px);
+  height: 11vh;
+  image-rendering: pixelated;
 }
 
 #title p {
-  margin: 10px 0 0;
-  font-size: 16px;
+  margin: 0.8vh 0 0;
+  font-size: max(12px, 1.9vh);
+  text-shadow: 0 2px 0 var(--ink);
 }
 
 #title #motto {
   font:
-    700 clamp(20px, 2.6vw, 32px) "Pixelify Sans",
+    700 max(18px, 3.6vh) "Pixelify Sans",
     sans-serif;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1639,46 +1847,148 @@ button:active {
 #title #owes {
   color: var(--violet);
   font:
-    700 18px "Pixelify Sans",
+    700 max(14px, 2.4vh) "Pixelify Sans",
     sans-serif;
 }
 
-#play {
-  height: 64px;
-  padding: 0 44px;
-  font-size: 24px;
+#title .row {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2vh;
+  margin-top: 2vh;
 }
 
-#title ol {
-  display: flex;
-  gap: 30px;
-  margin: 22px 0 0;
-  padding: 0;
-  list-style: none;
+#title .row p {
+  margin: 0;
   color: var(--mist);
-  font-size: 13px;
+  line-height: 1.25;
 }
 
-#title li {
-  position: relative;
-  padding: 8px 12px;
+#play {
+  white-space: nowrap;
+  height: max(48px, 8vh);
+  padding: 0 5vh;
+  font-size: max(18px, 3.4vh);
+  transition: transform 0.08s;
+}
+
+#play:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+#play:active {
+  transform: translateY(3px);
+}
+
+#title .steps {
+  margin-top: 1.6vh;
+  font-weight: 700;
+}
+
+#title .steps i {
+  color: var(--verdigris);
+  font-style: normal;
+}
+
+#title .corner {
+  position: absolute;
+  top: 3vh;
+  right: 2vw;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
   border: 2px solid var(--slate);
   background: #0b1418d0;
+  font-size: max(13px, 1.8vh);
 }
 
-#title li + li::before {
-  content: "→";
+#title .corner button {
+  flex: none;
+  white-space: nowrap;
+}
+
+#title .corner[hidden] {
+  display: none;
+}
+
+#title .foot {
   position: absolute;
-  top: 50%;
-  left: -22px;
-  transform: translateY(-50%);
-  color: var(--verdigris);
+  inset: auto 0 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 28px;
+  margin: 0;
+  padding: 10px 2vw;
+  border-top: 2px solid var(--slate);
+  background: #0b1418e8;
+  color: var(--mist);
+  font-size: max(13px, 1.8vh);
 }
 
-#title li b {
-  display: block;
-  color: var(--bone);
-  font-size: 15px;
+/* Upright, the scene stands under the words, drawn towards the Usurer. */
+@media (orientation: portrait) {
+  #title .scene {
+    top: auto;
+    bottom: 0;
+    width: max(100vw, 98vh);
+    transform: translateX(-58%);
+  }
+
+  #title .block {
+    top: 9vh;
+    left: 4vw;
+    max-width: 92vw;
+  }
+
+  #title .mark > img {
+    height: 16vw;
+  }
+
+  #title h1 img {
+    height: 12vw;
+  }
+
+  #title p,
+  #title .corner,
+  #title .foot {
+    font-size: max(12px, 3.2vw);
+  }
+
+  #title #motto {
+    font-size: 5vw;
+  }
+
+  #title #owes {
+    font-size: 4vw;
+  }
+
+  #play {
+    height: 14vw;
+    padding: 0 8vw;
+    font-size: 5.5vw;
+  }
+
+  #title .corner {
+    top: 1.5vh;
+    left: 4vw;
+    right: 4vw;
+    justify-content: space-between;
+  }
+
+  #title .foot {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #title,
+  #title * {
+    animation: none;
+  }
 }
 
 /* The Pawn Book lies open on the table: two leaves of old paper. */

@@ -205,8 +205,9 @@ impl Gear {
     }
 }
 
-/// What is left in an arm. It is kept with the ticket, like its stub, and
-/// only ever goes down: an arm with nothing left is a keepsake.
+/// What is left in an arm. It is kept with the ticket, like its stub. A
+/// run takes its share at the door, and only a hero who leaves the lobby
+/// again puts it back: an arm with nothing left is a keepsake.
 #[account]
 #[derive(InitSpace)]
 pub struct Charges {

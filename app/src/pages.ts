@@ -24,7 +24,7 @@ export function showTitle(): HTMLElement {
   play.addEventListener("click", enter);
   const signIn = element("title-signin");
   signIn.hidden = !canSignIn || back;
-  signIn.addEventListener("click", () => {
+  signIn.querySelector("button")!.addEventListener("click", () => {
     enter();
     askToSignIn();
   });

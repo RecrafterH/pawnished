@@ -14,13 +14,16 @@ export type Station = "gate" | "usurer" | "merchant";
 /**
  * The markers of the drawn town that make a station. A marker on the floor
  * makes one of its own tile. The gate and a stall stand on theirs, so their
- * station is the floor this many rows below the marker, under its middle.
- * A stall's marker is its counter, so the floor before it is the next row.
+ * station is the floor from this many rows below the marker's top, all
+ * across its width: the whole apron of the gate, the whole front of a stall.
+ * Such a floor is the station and no step more; a single tile also counts
+ * from the tiles next to it.
  */
 const STATIONS: Record<string, { station: Station; below?: number }> = {
   exit_gate: { station: "gate", below: 1 },
   "npc:tollkeeper": { station: "gate" },
   usurer_stall: { station: "usurer" },
+  "landmark:usurer_stall": { station: "usurer", below: 2 },
   [MERCHANT_STALL]: { station: "merchant", below: 1 },
 };
 /**
@@ -57,7 +60,7 @@ export class Town extends Phaser.Scene {
   private square?: Dungeon;
   private hero?: HeroActor;
   private usurers: Usurer[] = [];
-  private stations: { station: Station; x: number; y: number }[] = [];
+  private stations: { station: Station; x: number; y: number; reach: number }[] = [];
   /** The tiles the townsfolk and the counters of the stalls stand on. */
   private taken: { x: number; y: number }[] = [];
   private tile = { x: 0, y: 0 };
@@ -120,7 +123,7 @@ export class Town extends Phaser.Scene {
     square.showGate(GATE_LIT);
     this.usurers = square.stalls.map((stall) => new Usurer(this, stall));
     for (const marker of square.markers) {
-      const { name, type, x, y, width } = marker;
+      const { name, type, x, y, width, height } = marker;
       const tile = { x: x / TILE, y: y / TILE };
       const [, sheet] = name.split(":");
       // Only those of the townsfolk the game has a sheet for are in the square:
@@ -145,12 +148,14 @@ export class Town extends Phaser.Scene {
       if (type === "player_spawn") this.tile = tile;
       const at = STATIONS[name];
       if (at?.below) {
-        this.stations.push({
-          station: at.station,
-          x: Math.floor((x + width / 2) / TILE),
-          y: tile.y + at.below,
-        });
-      } else if (at) this.stations.push({ station: at.station, ...tile });
+        const rows = Math.max(1, height / TILE - at.below);
+        for (let i = 0; i < width / TILE; i++) {
+          for (let j = 0; j < rows; j++) {
+            const [sx, sy] = [tile.x + i, tile.y + at.below + j];
+            this.stations.push({ station: at.station, x: sx, y: sy, reach: 0 });
+          }
+        }
+      } else if (at) this.stations.push({ station: at.station, ...tile, reach: 1 });
     }
     this.frame();
     this.ready = true;
@@ -213,7 +218,9 @@ export class Town extends Phaser.Scene {
     }
     this.hero.update(this.tile.x, this.tile.y, this.facing, STEP_MS);
     const { x, y } = this.tile;
-    this.station = this.stations.find((s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= 1)?.station;
+    this.station = this.stations.find(
+      (s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= s.reach,
+    )?.station;
     this.usurers.forEach((usurer) => usurer.offer(this.station === "usurer"));
   }
 }

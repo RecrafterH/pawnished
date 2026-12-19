@@ -78,6 +78,11 @@ const SOUNDS = [
   "pact_signed",
   "merchant_sale",
   "gate_open",
+  "gate_countdown_1",
+  "gate_countdown_2",
+  "gate_countdown_3",
+  "gate_countdown_4",
+  "gate_countdown_5",
   "call_in_alarm",
   "usurer_laugh",
   "chase_caught",
@@ -92,6 +97,7 @@ const SOUNDS = [
   "alpha_howl",
   "windup_breath",
   "chest_open",
+  "rare_find_rare",
   "hound_growl",
   "ability_garrick",
   "ability_wren",
@@ -121,6 +127,7 @@ const EFFECTS = {
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
   bolt: { file: "fx/crossbow_bolt_48x16.png", size: 16, wide: 48, ms: 140 },
   burst: { file: "gates/escape_burst_north.png", size: 96, ms: 480 },
+  step_out: { file: "gates/step_out_48x96.png", size: 96, wide: 48, ms: 480 },
   fissure: { file: "fx/crack_32.png", size: 32, ms: 400 },
   coins: { file: "fx/coin_burst_64.png", size: 64, ms: 480 },
   fragment_heal: { file: "fx/fragment_heal_burst_64.png", size: 64, ms: 480 },
@@ -226,11 +233,28 @@ const SCORCH: Partial<Record<Kind, EffectKey>> = {
  * the ferret runs to the side of the hero the nearest shut chest lies on.
  */
 const PETS: Partial<Record<Gear, { key: string; file: string }>> = {
-  [Gear.Hound]: { key: "pet_hound", file: "pets/pet_hound_32.png" },
-  [Gear.Ferret]: { key: "pet_ferret", file: "pets/pet_ferret_32.png" },
+  [Gear.Hound]: { key: "pet_hound", file: "pets/pet_hound_48.png" },
+  [Gear.Ferret]: { key: "pet_ferret", file: "pets/pet_ferret_48.png" },
 };
-const PET = { frames: 6, rate: 10, catchUp: 0.12, restPx: 2 };
+/** A pet is drawn small in a hero's cell, with its feet this far down it. */
+const PET = { frames: 6, rate: 10, catchUp: 0.12, restPx: 2, size: 48, feet: 44 / 48 };
 const HOUND_TILES = 10;
+/** The column of light at the gate: where the hero's feet are in its frame, and when they are gone. */
+const STEP_OUT = { feet: [24 / 48, 86 / 96] as const, goneAfterMs: 180 };
+/** How many seconds before the gate opens are counted down aloud. */
+const GATE_COUNTED = 5;
+/** The figure a blow leaves over a monster: how it is written, how far it rises and for how long. */
+const DAMAGE = {
+  style: {
+    fontFamily: "Pixelify Sans",
+    fontSize: "10px",
+    color: "#e8e0cf",
+    stroke: "#0b1418",
+    strokeThickness: 3,
+  },
+  risePx: 14,
+  ms: 550,
+};
 /** How solid a hero looks to their own player while a shade draught hides them. */
 const SHADED = 0.45;
 
@@ -261,8 +285,11 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: wide ?? size, frameHeight: size });
   }
-  for (const { key, file } of [CHEST, MARK, ...Object.values(PETS)]) {
+  for (const { key, file } of [CHEST, MARK]) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
+  }
+  for (const { key, file } of Object.values(PETS)) {
+    loader.spritesheet(key, `assets/${file}`, { frameWidth: PET.size, frameHeight: PET.size });
   }
   for (const { key, file, size } of Object.values(MISSILES)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
@@ -309,6 +336,8 @@ export class Play extends Phaser.Scene {
   private monsters: MonsterActor[] = [];
   /** Where each monster aimed when it was last looked at: a thorn flies that way. */
   private aims: (Direction | undefined)[] = [];
+  /** What health each monster had when it was last looked at: a blow shows what it took. */
+  private healths: number[] = [];
   private moon = false;
   /** The chests of the run, each with whether it has been seen open. */
   private chests: { sprite: Phaser.GameObjects.Sprite; open: boolean }[] = [];
@@ -337,6 +366,10 @@ export class Play extends Phaser.Scene {
   private hunted = false;
   private fees = 0n;
   private gateOpen = false;
+  /** The last second of the gate's countdown that was heard. */
+  private counted = 0;
+  /** What the hero has found so far: a new find is heard. */
+  private found = Gear.None;
   private debt = 0n;
   private left = false;
   private walking?: Walking;
@@ -460,6 +493,10 @@ export class Play extends Phaser.Scene {
       const bot = seat >= 0 && seat < seats ? botOf(seat) : undefined;
       const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon, bot));
       const event = actor.update(monster, TICK_MS, this.moon);
+      const took = (this.healths[index] ?? monster.health) - monster.health;
+      this.healths[index] = monster.health;
+      if (took > 0 && (event === "hit" || event === "death"))
+        this.count(monster.x, monster.y, took);
       if (this.aims[index] !== wasAimed) this.warn(index, monster);
       if (!event) return;
       const { kind } = monster;
@@ -482,7 +519,11 @@ export class Play extends Phaser.Scene {
         this.effect("shockwave", monster.x, monster.y);
       if (event === "strike" && (kind === Kind.Mintmaster || kind === Kind.Dragon))
         this.cameras.main.shake(140, 0.007);
-      if (event === "hit") this.effect("hit", monster.x, monster.y);
+      if (event === "hit") {
+        this.effect("hit", monster.x, monster.y);
+        // A blow that lands is felt, a little less than one that is taken.
+        this.cameras.main.shake(70, 0.002);
+      }
       if (event === "death") {
         this.effect("coins", monster.x, monster.y);
         this.sound.play("coin_pickup", { delay: 0.15 });
@@ -532,7 +573,7 @@ export class Play extends Phaser.Scene {
           session.facing === Direction.Up ? 1 : session.facing === Direction.Down ? -1 : 0,
         ];
     const [tx, ty] = [hero.sprite.x + sx * TILE * 0.7, hero.sprite.y + sy * TILE * 0.7];
-    const pet = (this.pet ??= this.add.sprite(tx, ty, sheet.key).setOrigin(0.5, 0.8));
+    const pet = (this.pet ??= this.add.sprite(tx, ty, sheet.key).setOrigin(0.5, PET.feet));
     const [gx, gy] = [tx - pet.x, ty - pet.y];
     const moving = Math.abs(gx) + Math.abs(gy) > PET.restPx;
     if (moving) {
@@ -709,6 +750,8 @@ export class Play extends Phaser.Scene {
     this.outSince = this.watched = undefined;
     this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;
+    this.found = this.session.player?.find ?? Gear.None;
+    this.counted = 0;
     this.moon = this.session.moonIsUp();
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
@@ -810,6 +853,12 @@ export class Play extends Phaser.Scene {
   /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */
   private gate(): void {
     const { session, dungeon } = this;
+    // Its last five seconds are counted down, one sound to a second.
+    const left = Math.ceil(session.gateOpensIn());
+    if (left >= 1 && left <= GATE_COUNTED && left !== this.counted) {
+      this.counted = left;
+      this.sound.play(`gate_countdown_${left}`);
+    }
     if (!this.gateOpen && session.gateOpensIn() === 0) {
       this.gateOpen = true;
       this.sound.play("gate_open");
@@ -820,6 +869,12 @@ export class Play extends Phaser.Scene {
         onUpdate: (tween) => dungeon!.showGate(Math.floor(tween.getValue() ?? 0)),
       });
     }
+    const find = session.player?.find ?? Gear.None;
+    if (find !== this.found) {
+      this.found = find;
+      // A beat after the chest's own sound.
+      if (find !== Gear.None) this.sound.play("rare_find_rare", { delay: 0.3 });
+    }
     const debt = session.debt();
     if (this.debt > 0n && debt >= 2n * this.debt) {
       this.sound.play("call_in_alarm");
@@ -828,7 +883,14 @@ export class Play extends Phaser.Scene {
     this.debt = debt;
     if (!this.left && session.player?.leftAtSlot) {
       this.left = true;
-      this.hero!.hide();
+      // A column of light takes the hero where they stand, and they are gone inside it.
+      const hero = this.hero!;
+      const { x, y } = hero.sprite;
+      const column = this.effect("step_out", 0, 0)
+        .setPosition(x, y)
+        .setOrigin(...STEP_OUT.feet);
+      column.setDepth(hero.sprite.depth + 1);
+      this.time.delayedCall(STEP_OUT.goneAfterMs, () => hero.hide());
       this.dungeon!.flare("burst");
       this.sound.play("extraction");
     }
@@ -891,6 +953,7 @@ export class Play extends Phaser.Scene {
     this.monsters.forEach((monster) => monster.destroy());
     this.monsters = [];
     this.aims = [];
+    this.healths = [];
     this.chests.forEach((chest) => chest.sprite.destroy());
     this.chests = [];
     this.lock?.forEach((bar) => bar.destroy());
@@ -1089,6 +1152,23 @@ export class Play extends Phaser.Scene {
   }
 
   /** Plays a one-shot effect over a tile, turned the way a hero faces if it has a row for that. */
+  /** What a blow took, as a figure that rises off the tile and fades. */
+  private count(x: number, y: number, took: number): void {
+    const figure = this.add
+      .text(x * TILE + TILE / 2, y * TILE, String(took), DAMAGE.style)
+      .setOrigin(0.5, 1)
+      .setResolution(this.cameras.main.zoom)
+      .setDepth(Number.MAX_SAFE_INTEGER);
+    this.tweens.add({
+      targets: figure,
+      y: figure.y - DAMAGE.risePx,
+      alpha: 0,
+      duration: DAMAGE.ms,
+      ease: "Quad.easeIn",
+      onComplete: () => figure.destroy(),
+    });
+  }
+
   private effect(
     key: EffectKey,
     x: number,

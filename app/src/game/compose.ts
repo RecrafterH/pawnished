@@ -26,7 +26,8 @@ export type Tiled = {
   tilesets: { firstgid: number; source: string }[];
   layers: Layer[];
 };
-export type Light = { x: number; y: number; r: number; color: number[]; k: number };
+/** `kind` names what gives the light: a torch, a candelabra, the gate. */
+export type Light = { kind?: string; x: number; y: number; r: number; color: number[]; k: number };
 export type Lights = { ambient: number; ambient_color: number[]; lights: Light[] };
 
 type Place = [x: number, y: number];

@@ -756,7 +756,7 @@ pub const TOLL_END_PERCENT: u64 = 10;
 
 /// A hero alone down there pays this share of the toll.
 #[constant]
-pub const SOLO_TOLL_PERCENT: u64 = 50;
+pub const SOLO_TOLL_PERCENT: u64 = 30;
 
 /// Of a toll, this share is burned. The rest goes to the vault.
 #[constant]

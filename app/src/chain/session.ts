@@ -1164,6 +1164,19 @@ export class Session {
     return { dust, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
   }
 
+  /**
+   * What a hero who is out takes home: what they carried through the gate,
+   * less the toll and the debt of that moment and the Usurer's cut.
+   */
+  leftWith(): bigint {
+    const { run, player } = this;
+    if (!run || !player?.leftAtSlot) return 0n;
+    const slot = Number(player.leftAtSlot);
+    const home = this.carried() - this.debtAt(run, player, slot) - this.tollAt(run, slot);
+    const standing = this.standings?.[player.hero];
+    return home - (standing ? cutOf(standing, home, run.purse) : 0n);
+  }
+
   /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
   walkOut(): void {
     const out = this.wayOut();

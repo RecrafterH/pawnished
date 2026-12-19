@@ -70,6 +70,8 @@ try {
     backgroundColor: "#0e1a1f",
     scale: { mode: Phaser.Scale.RESIZE },
     render: { pixelArt: true },
+    // The game's page sits under /play, and its art at the top of the site.
+    loader: { baseURL: "/" },
     scene: [town, play],
   });
   const pick = showHud(session, town, () => {

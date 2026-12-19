@@ -19,6 +19,8 @@ export class Floor {
   private merchant = { x: 0, y: 0 };
   /** Where the dungeon's master sleeps: under the Old Mint, the floor in front of the coin press. */
   press = { x: 0, y: 0 };
+  /** The floor in front of the gate. */
+  gate = { x: 0, y: 0 };
 
   constructor(text: string, gate: number) {
     const [sill, doorway] = [SILLS[gate], SILLS[gate].toUpperCase()];
@@ -34,6 +36,7 @@ export class Floor {
         this.stalls.push({ x, y });
       if (row.includes("m")) this.merchant = { x: row.indexOf("m"), y };
       if (row.includes("p")) this.press = { x: row.indexOf("p"), y };
+      if (row.includes("g")) this.gate = { x: row.indexOf("g"), y };
     });
   }
 

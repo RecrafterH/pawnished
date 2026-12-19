@@ -5,7 +5,7 @@ use {
         extension::StateWithExtensions, state::Account as TokenAccount,
     },
     common::*,
-    pawnished::{accounts, instruction as ix, Exchange, Listing, EXCHANGE_FEE_PERCENT, HELLER},
+    pawnished::{Exchange, Listing, EXCHANGE_FEE_PERCENT, HELLER},
 };
 
 const PRICE: u64 = 40 * HELLER;
@@ -171,39 +171,4 @@ fn a_ticket_worn_in_a_run_is_sold_once_its_hero_is_home() {
         w.player(run, &buyer).worn,
         [Gear::Ring, Gear::None, Gear::None]
     );
-}
-
-#[test]
-fn a_record_from_before_the_arms_grows_and_keeps_its_sales() {
-    let (mut w, seller, buyer, mint) = listed();
-    w.buy_ticket(&buyer, &seller.pubkey(), &mint, PRICE)
-        .unwrap();
-
-    // As it was when there were eight kinds of ticket.
-    let address = exchange_address();
-    let mut account = w.svm.get_account_for(Base, &address).unwrap();
-    let whole = account.data.len();
-    account.data.truncate(whole - (Gear::ROOM - 8) * 8);
-    w.svm.set_account(address, account).unwrap();
-
-    let team = w.team.insecure_clone();
-    let grow = accounts::GrowExchange {
-        payer: team.pubkey(),
-        exchange: address,
-        system_program: anchor_lang::solana_program::system_program::ID,
-    };
-    w.send(grow, ix::GrowExchange {}, &team).unwrap();
-    let exchange: Exchange = w.read(Base, &address);
-    assert_eq!(exchange.sold, 1);
-    assert_eq!(exchange.last_price[Gear::Ring as usize], PRICE);
-    assert_eq!(exchange.last_price[Gear::Pike as usize], 0);
-
-    // And a second call changes nothing.
-    let grow = accounts::GrowExchange {
-        payer: team.pubkey(),
-        exchange: address,
-        system_program: anchor_lang::solana_program::system_program::ID,
-    };
-    w.send(grow, ix::GrowExchange {}, &team).unwrap();
-    assert_eq!(w.read::<Exchange>(Base, &address).sold, 1);
 }
