@@ -63,6 +63,8 @@ export const GEAR: Record<
     name: string;
     file: string;
     does: string;
+    /** The same in a few words, for a card. */
+    brief: string;
     from: string;
     rarity: Rarity;
     slot?: Slot;
@@ -73,6 +75,7 @@ export const GEAR: Record<
     name: "The Mintmaster's Hammer",
     file: "ticket_hammer",
     does: `A slam on T throws back and holds what stands around you, and what it fells leaves its loot twice. ${HAMMER_A_RUN} slams in it, and you walk ${HAMMER_SLOW_PERCENT}% slower while one is left.`,
+    brief: "A slam that throws back",
     from: "From the Mintmaster, under the Old Mint.",
     rarity: "gold",
     slot: 2,
@@ -82,6 +85,7 @@ export const GEAR: Record<
     name: "Ring of Greed",
     file: "ticket_ring",
     does: `Kills leave ${RING_PERCENT}% more loot, and monsters notice you from ${GLOW_TILES} tiles further off.`,
+    brief: `Kills leave ${RING_PERCENT}% more loot`,
     from: CHEST,
     rarity: "common",
     slot: 0,
@@ -90,6 +94,7 @@ export const GEAR: Record<
     name: "Muffled Purse",
     file: "ticket_muffled",
     does: `Monsters notice you ${GLOW_TILES} tiles later.`,
+    brief: "Monsters notice you later",
     from: CHEST,
     rarity: "common",
     slot: 0,
@@ -98,6 +103,7 @@ export const GEAR: Record<
     name: "Hound",
     file: "ticket_hound",
     does: "Growls when another hero is near.",
+    brief: "Growls near heroes",
     from: CHEST,
     rarity: "rare",
     slot: 1,
@@ -106,6 +112,7 @@ export const GEAR: Record<
     name: "The Alpha's Fang",
     file: "ticket_fang",
     does: "A trophy. Whoever holds it brought the Alpha down.",
+    brief: "Trophy of the Alpha",
     from: "From the Alpha, in Blackwood.",
     rarity: "gold",
   },
@@ -113,6 +120,7 @@ export const GEAR: Record<
     name: "The Dragon's Scale",
     file: "ticket_scale",
     does: "A trophy. Whoever holds it brought the Dragon down.",
+    brief: "Trophy of the Dragon",
     from: "From the Dragon, on his hoard.",
     rarity: "gold",
   },
@@ -120,6 +128,7 @@ export const GEAR: Record<
     name: "Ferret",
     file: "ticket_ferret",
     does: "Points to the nearest shut chest.",
+    brief: "Points to a chest",
     from: CHEST,
     rarity: "rare",
     slot: 1,
@@ -128,6 +137,7 @@ export const GEAR: Record<
     name: "Crossbow",
     file: "ticket_crossbow",
     does: `A bolt on T flies ${BOLT_FAR} tiles and hits the first thing in its way hard. ${CROSSBOW_A_RUN} bolts a run, until it is spent.`,
+    brief: `A bolt that flies ${BOLT_FAR} tiles`,
     from: CHEST,
     rarity: "epic",
     slot: 2,
@@ -137,6 +147,7 @@ export const GEAR: Record<
     name: "Pike",
     file: "ticket_spear",
     does: `A thrust on T reaches ${PIKE_FAR} tiles and throws a monster back. ${PIKE_A_RUN} thrusts a run, until it is spent.`,
+    brief: "A thrust that throws back",
     from: CHEST,
     rarity: "epic",
     slot: 2,
@@ -146,6 +157,7 @@ export const GEAR: Record<
     name: "The Usurer's Lash",
     file: "ticket_lash",
     does: `A crack on T reaches ${LASH_FAR} tiles, drags a monster closer and shakes loot out of it. ${LASH_A_RUN} cracks a run, and each adds ${LASH_PRICE / HELLER} HELLER to what you owe.`,
+    brief: "Drags in, shakes loot out",
     from: "From the Alpha in Blackwood, and now and then from a chest.",
     rarity: "rare",
     slot: 2,
@@ -155,6 +167,7 @@ export const GEAR: Record<
     name: "Brimstone Blade",
     file: "ticket_brimstone",
     does: `Your own blows hit harder. ${BLADE_A_RUN} blows a run, and each adds ${BLADE_PRICE / HELLER} HELLER to what you owe.`,
+    brief: "Harder blows, on credit",
     from: "From the Dragon, on his hoard.",
     rarity: "epic",
     slot: 2,

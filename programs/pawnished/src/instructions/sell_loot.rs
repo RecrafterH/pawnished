@@ -37,5 +37,8 @@ pub fn handle_sell_loot(ctx: Context<SellLoot>, good: Good, min_heller: u64) -> 
     let paid = held * price / 10_000 * (100 - MERCHANT_FEE_PERCENT) / 100;
     require!(paid >= min_heller, PawnError::WorseDeal);
     player.heller += paid;
+    if good == Good::Plate {
+        player.deeds.plate += paid;
+    }
     Ok(())
 }

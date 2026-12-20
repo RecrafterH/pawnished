@@ -28,6 +28,7 @@ import {
   HeroActor,
   RivalActor,
   MonsterActor,
+  RING,
   ROWS,
   sleepingMaster,
   type MonsterEvent,
@@ -77,6 +78,8 @@ const WAKES = {
 };
 
 const SOUNDS = [
+  "errand_handed",
+  "errand_open",
   "swing_sword",
   "swing_spear",
   "crossbow_fire",
@@ -207,8 +210,40 @@ const POTIONS: { burst: EffectKey; drink: EffectKey; sound: string }[] = [
 ];
 /** A heart pops out of the monster and beats once, then flies to the hero in its last frames. */
 const HEART = { fliesAfterMs: 400, flightMs: 240 };
-/** The hero's own glow: a torch's light, this many tiles across, warm and faint. */
-const LANTERN = { key: "light", tiles: 6, tint: 0xffd9a0, alpha: 0.28 };
+/**
+ * The hero's own glow: just enough that they are never lost in a dark
+ * corner. Round and soft, the colour of bone, at its brightest an eighth
+ * of full light, and gone two and a half tiles out. The room's lamps do
+ * the lighting.
+ */
+const LANTERN = { key: "glow", tiles: 5, tint: 0xe8e0cf, alpha: 0.12 };
+
+/** Draws the glow once: a falloff by the pixel, with no steps in it. */
+function drawGlow(scene: Phaser.Scene): void {
+  if (scene.textures.exists(LANTERN.key)) return;
+  const size = LANTERN.tiles * TILE;
+  const canvas = scene.textures.createCanvas(LANTERN.key, size, size)!;
+  const fade = canvas.context.createRadialGradient(
+    size / 2,
+    size / 2,
+    0,
+    size / 2,
+    size / 2,
+    size / 2,
+  );
+  // Bright to a tile out, faint at two, nothing at two and a half.
+  for (const [at, light] of [
+    [0, 1],
+    [0.4, 0.7],
+    [0.8, 0.15],
+    [1, 0],
+  ]) {
+    fade.addColorStop(at, `rgba(255, 255, 255, ${light})`);
+  }
+  canvas.context.fillStyle = fade;
+  canvas.context.fillRect(0, 0, size, size);
+  canvas.refresh();
+}
 const MONSTER_SOUNDS: Partial<Record<MonsterEvent, string>> = {
   windup: "windup_pounce",
   hit: "sword_hit",
@@ -404,6 +439,9 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
 }
 
 /** The run as the player sees and hears it. Everything shown comes from the session. */
+/** How fast the camera closes in on a hero who has fallen. */
+const FALL_PUSH_MS = 900;
+
 export class Play extends Phaser.Scene {
   /** The name of the map that is laid out, or on its way. */
   private map?: Drawn;
@@ -411,6 +449,9 @@ export class Play extends Phaser.Scene {
   private hero?: HeroActor;
   /** The glow the hero carries, so that they are found in the darkest room. */
   private lantern?: Phaser.GameObjects.Image;
+  private ring?: Phaser.GameObjects.Sprite;
+  /** How the Usurer's letter was last seen: not there, sealed or open. */
+  private letter = "";
   private rivals = new Map<number, RivalActor>();
   private outSince?: number;
   private watched?: RivalActor;
@@ -531,7 +572,13 @@ export class Play extends Phaser.Scene {
       this.monsters[index ?? -1]?.shrug();
     }
     this.hero!.update(session.hero.x, session.hero.y, session.facing, bumped ? SHOVE_MS : stepMs);
-    this.lantern?.setPosition(this.hero!.sprite.x, this.hero!.sprite.y);
+    const { x: heroX, y: heroY, visible } = this.hero!.sprite;
+    this.lantern?.setPosition(heroX, heroY);
+    // Over their shadow and under the hero, its middle a pixel above the feet.
+    this.ring
+      ?.setPosition(heroX, heroY - 1)
+      .setDepth(heroY - 0.5)
+      .setVisible(visible);
     const inside = !!session.player && session.isInside(session.player);
     const { floor } = session;
     this.toGate!.point(
@@ -547,10 +594,19 @@ export class Play extends Phaser.Scene {
     if (health < this.health) {
       this.cameras.main.shake(120, 0.004);
       this.hero!.hurt();
+      this.ring?.stop().setTexture(RING.hurt);
+      this.time.delayedCall(RING.hurtMs, () => this.ring?.play(RING.key));
       const { x, y } = session.hero;
       if (session.floor?.burns(x, y)) this.effect("fire", x, y);
       this.sound.play(health > 0 ? "hero_hit" : "death");
-      if (health === 0) this.hero!.fall();
+      if (health === 0) {
+        this.hero!.fall();
+        // The camera closes in on where they lie, by a whole step so the pixels stay
+        // sharp once it is there, and their light is turned up over them.
+        const camera = this.cameras.main;
+        camera.zoomTo(camera.zoom + 1, FALL_PUSH_MS, "Sine.easeOut");
+        this.lantern?.setAlpha(Math.min(1, LANTERN.alpha * 2));
+      }
     }
     this.health = health;
     this.hero!.under(session.worksFor(Potion.Haste) > 0, session.worksFor(Potion.Strength) > 0);
@@ -887,13 +943,22 @@ export class Play extends Phaser.Scene {
     this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;
     this.found = this.session.player?.find ?? Gear.None;
+    this.letter = "";
     this.counted = 0;
     this.houndsOut = false;
     this.moon = this.session.moonIsUp();
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
+    // A run that follows a fall is watched from the usual distance again.
+    this.cameras.main.zoomEffect.reset();
+    fitCamera(this, RUN_HEIGHT);
+    if (!this.anims.exists(RING.key)) {
+      const frames = this.anims.generateFrameNumbers(RING.key, {});
+      this.anims.create({ key: RING.key, frames, duration: 2 * RING.everyMs, repeat: -1 });
+    }
+    this.ring = this.add.sprite(this.hero.sprite.x, this.hero.sprite.y, RING.key).play(RING.key);
+    drawGlow(this);
     this.lantern = this.add
       .image(this.hero.sprite.x, this.hero.sprite.y, LANTERN.key)
-      .setDisplaySize(LANTERN.tiles * TILE, LANTERN.tiles * TILE)
       .setTint(LANTERN.tint)
       .setAlpha(LANTERN.alpha)
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -1067,6 +1132,12 @@ export class Play extends Phaser.Scene {
       });
     }
     const find = session.player?.find ?? Gear.None;
+    // The Usurer's letter is in the bar from the start, and opens when its errand has been read.
+    const letter = session.errand ? (session.errand.job === undefined ? "sealed" : "open") : "";
+    if (letter !== this.letter) {
+      this.letter = letter;
+      if (letter) this.sound.play(letter === "open" ? "errand_open" : "errand_handed");
+    }
     if (find !== this.found) {
       this.found = find;
       // A beat after the chest's own sound, and only for what is better than common.
@@ -1148,6 +1219,8 @@ export class Play extends Phaser.Scene {
     this.hero = undefined;
     this.lantern?.destroy();
     this.lantern = undefined;
+    this.ring?.destroy();
+    this.ring = undefined;
     this.rivals.forEach((rival) => rival.destroy());
     this.rivals.clear();
     this.monsters.forEach((monster) => monster.destroy());

@@ -43,8 +43,21 @@
         <div class="bar"><div id="boss-bar"></div></div>
       </div>
       <p id="status" class="panel" hidden></p>
+      <div id="errand-card" hidden>
+        <i></i>
+        <div>
+          <p class="caption">The Usurer's errand · for your eyes only</p>
+          <h3 id="errand-name"></h3>
+          <p id="errand-asks"></p>
+          <p class="pays">
+            Do it and he pays your toll back, up to <b id="errand-pays"></b> HELLER. Leave it and it
+            costs nothing.
+          </p>
+          <small>L · put it away</small>
+        </div>
+      </div>
       <div id="banner" hidden>
-        <p><b></b><i></i></p>
+        <p><b></b></p>
         <span></span>
       </div>
       <div id="carry">
@@ -63,6 +76,7 @@
           <i id="arm-icon"></i><b id="arm-count" class="key"></b>
         </div>
         <div id="goods"></div>
+        <div id="letter" class="slot none"><i></i><b class="key">L</b><b class="tally"></b></div>
         <div id="owing" class="slot"><i></i><b class="key">Loan</b></div>
       </div>
     </div>
@@ -230,13 +244,20 @@
           </div>
           <p id="story-best"></p>
           <p id="story-moves"></p>
-          <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
+          <a id="story-link" target="_blank" rel="noopener">On Solana · view the run</a>
+          <div id="story-errand" hidden>
+            <p class="caption">The Usurer's errand</p>
+            <div class="slip"><b></b><span></span><i></i></div>
+            <p></p>
+            <small>An errand left undone costs nothing.</small>
+          </div>
           <p id="story-guest" hidden>
             You played on a guest account. What it holds is kept in this browser only.
             <button class="quiet">Sign in and take it with you</button>
           </p>
         </div>
         <div class="row">
+          <button id="story-again" hidden>Run again</button>
           <button id="story-done">Enter · Back to the square</button>
           <button id="story-post" class="quiet">Post on X</button>
           <button id="story-card" class="quiet">Save the card</button>
@@ -284,11 +305,12 @@
         <h2>Sold lately</h2>
         <ul id="exchange-sales"></ul>
         <p id="exchange-quiet">Nothing has changed hands yet.</p>
+        <p id="exchange-chain">Every sale is on Solana.</p>
         <details id="exchange-house">
-          <summary>House rules <kbd>?</kbd></summary>
+          <summary><span id="exchange-fee"></span> <kbd>?</kbd></summary>
           <ul id="exchange-rules">
             <li>Every price is in HELLER, and it is all a buyer pays.</li>
-            <li id="exchange-fee"></li>
+            <li>The fee comes out of the price. The seller receives the rest.</li>
             <li>A ticket on offer stays in your wallet until it is sold, and out of your runs.</li>
             <li>Take it down again whenever you like.</li>
             <li>An arm is sold with exactly what is left in it. A spent one is not sold.</li>

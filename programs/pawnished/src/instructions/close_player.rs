@@ -6,7 +6,8 @@ use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*
 /// Pays a player out of the escrow once the run is over and back on Solana,
 /// and closes their account. The Usurer takes his cut of a debtor's profit
 /// first, toward their contract, which also notes a pawn ticket they have
-/// earned, and the run goes on the wallet's record. The last one sends what
+/// earned, and the run goes on the wallet's record. Whoever did the errand
+/// they took gets their toll back with it. The last one sends what
 /// is left to the vault and closes the room. Anyone may send this: the
 /// HELLER only ever goes to the player's own wallet, the rent to whoever
 /// paid it.
@@ -57,7 +58,11 @@ pub struct ClosePlayer<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
+/// The errand the player took for this run may be named after the accounts
+/// above, once it is back from the private rollup, and after it the note of
+/// what their wallet was last asked. Then the errand is closed with the
+/// player, pays if its job was done, and its job goes on that note.
+pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Result<()> {
     let player = &ctx.accounts.player;
     ctx.accounts.run.dismiss(player.seat)?;
 
@@ -71,6 +76,33 @@ pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         &[run.bump],
     ]];
     let (paid, burned) = run.payout(player, &ctx.accounts.monsters);
+    // The toll of an errand done comes back out of the escrow it went into.
+    let errand = match ctx.remaining_accounts.first() {
+        Some(sheet) => Some(Account::<Errand>::try_from(sheet)?),
+        None => None,
+    };
+    if let Some(errand) = &errand {
+        require!(
+            errand.run == player.run && errand.wallet == player.wallet,
+            PawnError::WrongPlayers
+        );
+    }
+    let job = errand.as_ref().and_then(|errand| errand.job);
+    let refund = job.map_or(0, |job| run.errand_refund(player, job, paid));
+    if errand.is_some() {
+        let note = ctx
+            .remaining_accounts
+            .get(1)
+            .ok_or(PawnError::WrongPlayers)?;
+        let mut asked = Account::<Asked>::try_from(note)?;
+        let address = Asked::address(&player.wallet, asked.bump)?;
+        require_keys_eq!(asked.key(), address, PawnError::WrongPlayers);
+        asked.job = job.or(asked.job);
+        asked.run = run.key();
+        asked.back = refund;
+        asked.exit(&crate::ID)?;
+    }
+    let paid = paid + refund;
     let back = player.brings_back(run, &ctx.accounts.monsters);
     ctx.accounts.bag.take_back(back);
     // His cut stays in the escrow, and so reaches the vault with the rest.
@@ -123,6 +155,12 @@ pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         )?;
         ctx.accounts.monsters.close(rent.clone())?;
         ctx.accounts.run.close(rent)?;
+    }
+    // Last, once the token program has been called for the last time: it
+    // would not stand for lamports that moved behind its back. Whoever paid
+    // for the player paid for the errand too.
+    if let Some(errand) = errand {
+        errand.close(ctx.accounts.player_rent.to_account_info())?;
     }
     Ok(())
 }

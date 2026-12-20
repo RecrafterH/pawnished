@@ -8,14 +8,17 @@
 
 export * from "./bag";
 export * from "./bank";
+export * from "./bufferErrand";
 export * from "./bufferMonsters";
 export * from "./bufferPlayer";
 export * from "./bufferRun";
 export * from "./charges";
 export * from "./claim";
+export * from "./delegationMetadataErrand";
 export * from "./delegationMetadataMonsters";
 export * from "./delegationMetadataPlayer";
 export * from "./delegationMetadataRun";
+export * from "./delegationRecordErrand";
 export * from "./delegationRecordMonsters";
 export * from "./delegationRecordPlayer";
 export * from "./delegationRecordRun";

@@ -49,10 +49,14 @@ import {
   type ReadonlyUint8Array,
 } from "@solana/kit";
 import {
+  getDeedsDecoder,
+  getDeedsEncoder,
   getGearDecoder,
   getGearEncoder,
   getHeroDecoder,
   getHeroEncoder,
+  type Deeds,
+  type DeedsArgs,
   type Gear,
   type GearArgs,
   type Hero,
@@ -178,6 +182,7 @@ export type PlayerState = {
    */
   pledged: bigint;
   revenge: bigint;
+  deeds: Deeds;
   bump: number;
 };
 
@@ -291,6 +296,7 @@ export type PlayerStateArgs = {
    */
   pledged: number | bigint;
   revenge: number | bigint;
+  deeds: DeedsArgs;
   bump: number;
 };
 
@@ -334,6 +340,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["packed", fixEncoderSize(getBytesEncoder(), 4)],
       ["pledged", getU64Encoder()],
       ["revenge", getU64Encoder()],
+      ["deeds", getDeedsEncoder()],
       ["bump", getU8Encoder()],
     ]),
     (value) => ({ ...value, discriminator: PLAYER_STATE_DISCRIMINATOR }),
@@ -379,6 +386,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["packed", fixDecoderSize(getBytesDecoder(), 4)],
     ["pledged", getU64Decoder()],
     ["revenge", getU64Decoder()],
+    ["deeds", getDeedsDecoder()],
     ["bump", getU8Decoder()],
   ]);
 }
@@ -447,5 +455,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 321;
+  return 335;
 }

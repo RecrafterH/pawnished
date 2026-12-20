@@ -36,10 +36,12 @@ import {
   type SelfPlanAndSendFunctions,
 } from "@solana/program-client-core";
 import {
+  getAskedCodec,
   getBagCodec,
   getBankCodec,
   getChargesCodec,
   getContractCodec,
+  getErrandCodec,
   getExchangeCodec,
   getListingCodec,
   getMonstersCodec,
@@ -49,6 +51,8 @@ import {
   getRecordCodec,
   getRunCodec,
   getStubCodec,
+  type Asked,
+  type AskedArgs,
   type Bag,
   type BagArgs,
   type Bank,
@@ -57,6 +61,8 @@ import {
   type ChargesArgs,
   type Contract,
   type ContractArgs,
+  type Errand,
+  type ErrandArgs,
   type Exchange,
   type ExchangeArgs,
   type Listing,
@@ -90,7 +96,9 @@ import {
   getClaimHellerInstructionAsync,
   getClosePlayerInstructionAsync,
   getCreateRunInstructionAsync,
+  getDealErrandInstruction,
   getDelegatePlayerInstructionAsync,
+  getDropErrandInstruction,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -100,17 +108,21 @@ import {
   getMovePlayerInstruction,
   getOpenBankInstructionAsync,
   getOpenChestInstruction,
+  getOpenErrandInstructionAsync,
   getPlaceBountyInstruction,
   getProcessUndelegationInstructionAsync,
   getReadyRunInstruction,
   getRepayInstructionAsync,
   getScrapTicketInstructionAsync,
+  getSealErrandInstructionAsync,
   getSellLootInstruction,
+  getSendErrandInstructionAsync,
   getSetNameInstructionAsync,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
   getStartRunInstructionAsync,
   getStockUpInstructionAsync,
+  getTakeErrandInstruction,
   getThrowCoinsInstruction,
   getTickRunInstruction,
   getTurnTideInstruction,
@@ -130,7 +142,9 @@ import {
   parseClaimHellerInstruction,
   parseClosePlayerInstruction,
   parseCreateRunInstruction,
+  parseDealErrandInstruction,
   parseDelegatePlayerInstruction,
+  parseDropErrandInstruction,
   parseJoinRunInstruction,
   parseLeaveLobbyInstruction,
   parseLeaveRunInstruction,
@@ -140,17 +154,21 @@ import {
   parseMovePlayerInstruction,
   parseOpenBankInstruction,
   parseOpenChestInstruction,
+  parseOpenErrandInstruction,
   parsePlaceBountyInstruction,
   parseProcessUndelegationInstruction,
   parseReadyRunInstruction,
   parseRepayInstruction,
   parseScrapTicketInstruction,
+  parseSealErrandInstruction,
   parseSellLootInstruction,
+  parseSendErrandInstruction,
   parseSetNameInstruction,
   parseSettlePlayerInstruction,
   parseSettleRunInstruction,
   parseStartRunInstruction,
   parseStockUpInstruction,
+  parseTakeErrandInstruction,
   parseThrowCoinsInstruction,
   parseTickRunInstruction,
   parseTurnTideInstruction,
@@ -170,7 +188,9 @@ import {
   type ClaimHellerAsyncInput,
   type ClosePlayerAsyncInput,
   type CreateRunAsyncInput,
+  type DealErrandInput,
   type DelegatePlayerAsyncInput,
+  type DropErrandInput,
   type JoinRunAsyncInput,
   type LeaveLobbyAsyncInput,
   type LeaveRunInput,
@@ -180,6 +200,7 @@ import {
   type MovePlayerInput,
   type OpenBankAsyncInput,
   type OpenChestInput,
+  type OpenErrandAsyncInput,
   type ParsedAskTideInstruction,
   type ParsedAttackInstruction,
   type ParsedBeginRunInstruction,
@@ -193,7 +214,9 @@ import {
   type ParsedClaimHellerInstruction,
   type ParsedClosePlayerInstruction,
   type ParsedCreateRunInstruction,
+  type ParsedDealErrandInstruction,
   type ParsedDelegatePlayerInstruction,
+  type ParsedDropErrandInstruction,
   type ParsedJoinRunInstruction,
   type ParsedLeaveLobbyInstruction,
   type ParsedLeaveRunInstruction,
@@ -203,17 +226,21 @@ import {
   type ParsedMovePlayerInstruction,
   type ParsedOpenBankInstruction,
   type ParsedOpenChestInstruction,
+  type ParsedOpenErrandInstruction,
   type ParsedPlaceBountyInstruction,
   type ParsedProcessUndelegationInstruction,
   type ParsedReadyRunInstruction,
   type ParsedRepayInstruction,
   type ParsedScrapTicketInstruction,
+  type ParsedSealErrandInstruction,
   type ParsedSellLootInstruction,
+  type ParsedSendErrandInstruction,
   type ParsedSetNameInstruction,
   type ParsedSettlePlayerInstruction,
   type ParsedSettleRunInstruction,
   type ParsedStartRunInstruction,
   type ParsedStockUpInstruction,
+  type ParsedTakeErrandInstruction,
   type ParsedThrowCoinsInstruction,
   type ParsedTickRunInstruction,
   type ParsedTurnTideInstruction,
@@ -225,12 +252,15 @@ import {
   type ReadyRunInput,
   type RepayAsyncInput,
   type ScrapTicketAsyncInput,
+  type SealErrandAsyncInput,
   type SellLootInput,
+  type SendErrandAsyncInput,
   type SetNameAsyncInput,
   type SettlePlayerInput,
   type SettleRunInput,
   type StartRunAsyncInput,
   type StockUpAsyncInput,
+  type TakeErrandInput,
   type ThrowCoinsInput,
   type TickRunInput,
   type TurnTideInput,
@@ -241,14 +271,17 @@ import {
 import {
   findBagPda,
   findBankPda,
+  findBufferErrandPda,
   findBufferMonstersPda,
   findBufferPlayerPda,
   findBufferRunPda,
   findChargesPda,
   findClaimPda,
+  findDelegationMetadataErrandPda,
   findDelegationMetadataMonstersPda,
   findDelegationMetadataPlayerPda,
   findDelegationMetadataRunPda,
+  findDelegationRecordErrandPda,
   findDelegationRecordMonstersPda,
   findDelegationRecordPlayerPda,
   findDelegationRecordRunPda,
@@ -269,10 +302,12 @@ export const PAWNISHED_PROGRAM_ADDRESS =
   "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN" as Address<"JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN">;
 
 export enum PawnishedAccount {
+  Asked,
   Bag,
   Bank,
   Charges,
   Contract,
+  Errand,
   Exchange,
   Listing,
   Monsters,
@@ -288,6 +323,17 @@ export function identifyPawnishedAccount(
   account: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): PawnishedAccount {
   const data = "data" in account ? account.data : account;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([8, 204, 76, 96, 110, 181, 192, 116]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Asked;
+  }
   if (
     containsBytes(
       data,
@@ -331,6 +377,17 @@ export function identifyPawnishedAccount(
     )
   ) {
     return PawnishedAccount.Contract;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([224, 103, 34, 151, 170, 32, 98, 118]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Errand;
   }
   if (
     containsBytes(
@@ -451,7 +508,9 @@ export enum PawnishedInstruction {
   ClaimHeller,
   ClosePlayer,
   CreateRun,
+  DealErrand,
   DelegatePlayer,
+  DropErrand,
   JoinRun,
   LeaveLobby,
   LeaveRun,
@@ -461,17 +520,21 @@ export enum PawnishedInstruction {
   MovePlayer,
   OpenBank,
   OpenChest,
+  OpenErrand,
   PlaceBounty,
   ProcessUndelegation,
   ReadyRun,
   Repay,
   ScrapTicket,
+  SealErrand,
   SellLoot,
+  SendErrand,
   SetName,
   SettlePlayer,
   SettleRun,
   StartRun,
   StockUp,
+  TakeErrand,
   ThrowCoins,
   TickRun,
   TurnTide,
@@ -631,12 +694,34 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([83, 24, 140, 1, 196, 224, 101, 185]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.DealErrand;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([235, 159, 245, 102, 161, 199, 254, 89]),
       ),
       0,
     )
   ) {
     return PawnishedInstruction.DelegatePlayer;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([188, 28, 46, 204, 72, 202, 2, 12]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.DropErrand;
   }
   if (
     containsBytes(
@@ -741,6 +826,17 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([7, 226, 212, 51, 83, 87, 41, 220]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.OpenErrand;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([229, 248, 50, 148, 1, 239, 56, 98]),
       ),
       0,
@@ -794,12 +890,34 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([175, 28, 241, 237, 186, 175, 192, 174]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.SealErrand;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([220, 110, 173, 180, 219, 64, 113, 16]),
       ),
       0,
     )
   ) {
     return PawnishedInstruction.SellLoot;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([255, 4, 85, 72, 70, 56, 58, 192]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.SendErrand;
   }
   if (
     containsBytes(
@@ -853,6 +971,17 @@ export function identifyPawnishedInstruction(
     )
   ) {
     return PawnishedInstruction.StockUp;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([146, 146, 203, 82, 110, 80, 56, 161]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.TakeErrand;
   }
   if (
     containsBytes(
@@ -944,9 +1073,11 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.ClaimHeller } & ParsedClaimHellerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ClosePlayer } & ParsedClosePlayerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.CreateRun } & ParsedCreateRunInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.DealErrand } & ParsedDealErrandInstruction<TProgram>)
   | ({
       instructionType: PawnishedInstruction.DelegatePlayer;
     } & ParsedDelegatePlayerInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.DropErrand } & ParsedDropErrandInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.JoinRun } & ParsedJoinRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveLobby } & ParsedLeaveLobbyInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.LeaveRun } & ParsedLeaveRunInstruction<TProgram>)
@@ -956,6 +1087,7 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.MovePlayer } & ParsedMovePlayerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.OpenBank } & ParsedOpenBankInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.OpenChest } & ParsedOpenChestInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.OpenErrand } & ParsedOpenErrandInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.PlaceBounty } & ParsedPlaceBountyInstruction<TProgram>)
   | ({
       instructionType: PawnishedInstruction.ProcessUndelegation;
@@ -963,7 +1095,9 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.ReadyRun } & ParsedReadyRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.Repay } & ParsedRepayInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ScrapTicket } & ParsedScrapTicketInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.SealErrand } & ParsedSealErrandInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.SellLoot } & ParsedSellLootInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.SendErrand } & ParsedSendErrandInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.SetName } & ParsedSetNameInstruction<TProgram>)
   | ({
       instructionType: PawnishedInstruction.SettlePlayer;
@@ -971,6 +1105,7 @@ export type ParsedPawnishedInstruction<
   | ({ instructionType: PawnishedInstruction.SettleRun } & ParsedSettleRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.StartRun } & ParsedStartRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.StockUp } & ParsedStockUpInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.TakeErrand } & ParsedTakeErrandInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ThrowCoins } & ParsedThrowCoinsInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.TickRun } & ParsedTickRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>)
@@ -1074,11 +1209,25 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseCreateRunInstruction(instruction),
       };
     }
+    case PawnishedInstruction.DealErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.DealErrand,
+        ...parseDealErrandInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.DelegatePlayer: {
       assertIsInstructionWithAccounts(instruction);
       return {
         instructionType: PawnishedInstruction.DelegatePlayer,
         ...parseDelegatePlayerInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.DropErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.DropErrand,
+        ...parseDropErrandInstruction(instruction),
       };
     }
     case PawnishedInstruction.JoinRun: {
@@ -1144,6 +1293,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseOpenChestInstruction(instruction),
       };
     }
+    case PawnishedInstruction.OpenErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.OpenErrand,
+        ...parseOpenErrandInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.PlaceBounty: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -1176,11 +1332,25 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseScrapTicketInstruction(instruction),
       };
     }
+    case PawnishedInstruction.SealErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.SealErrand,
+        ...parseSealErrandInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.SellLoot: {
       assertIsInstructionWithAccounts(instruction);
       return {
         instructionType: PawnishedInstruction.SellLoot,
         ...parseSellLootInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.SendErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.SendErrand,
+        ...parseSendErrandInstruction(instruction),
       };
     }
     case PawnishedInstruction.SetName: {
@@ -1216,6 +1386,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.StockUp,
         ...parseStockUpInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.TakeErrand: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.TakeErrand,
+        ...parseTakeErrandInstruction(instruction),
       };
     }
     case PawnishedInstruction.ThrowCoins: {
@@ -1278,10 +1455,12 @@ export type PawnishedPlugin = {
 };
 
 export type PawnishedPluginAccounts = {
+  asked: ReturnType<typeof getAskedCodec> & SelfFetchFunctions<AskedArgs, Asked>;
   bag: ReturnType<typeof getBagCodec> & SelfFetchFunctions<BagArgs, Bag>;
   bank: ReturnType<typeof getBankCodec> & SelfFetchFunctions<BankArgs, Bank>;
   charges: ReturnType<typeof getChargesCodec> & SelfFetchFunctions<ChargesArgs, Charges>;
   contract: ReturnType<typeof getContractCodec> & SelfFetchFunctions<ContractArgs, Contract>;
+  errand: ReturnType<typeof getErrandCodec> & SelfFetchFunctions<ErrandArgs, Errand>;
   exchange: ReturnType<typeof getExchangeCodec> & SelfFetchFunctions<ExchangeArgs, Exchange>;
   listing: ReturnType<typeof getListingCodec> & SelfFetchFunctions<ListingArgs, Listing>;
   monsters: ReturnType<typeof getMonstersCodec> & SelfFetchFunctions<MonstersArgs, Monsters>;
@@ -1347,10 +1526,18 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<CreateRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getCreateRunInstructionAsync> & SelfPlanAndSendFunctions;
+  dealErrand: (
+    input: DealErrandInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getDealErrandInstruction> & SelfPlanAndSendFunctions;
   delegatePlayer: (
     input: MakeOptional<DelegatePlayerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getDelegatePlayerInstructionAsync> & SelfPlanAndSendFunctions;
+  dropErrand: (
+    input: DropErrandInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getDropErrandInstruction> & SelfPlanAndSendFunctions;
   joinRun: (
     input: MakeOptional<JoinRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1387,6 +1574,10 @@ export type PawnishedPluginInstructions = {
     input: OpenChestInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getOpenChestInstruction> & SelfPlanAndSendFunctions;
+  openErrand: (
+    input: MakeOptional<OpenErrandAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getOpenErrandInstructionAsync> & SelfPlanAndSendFunctions;
   placeBounty: (
     input: PlaceBountyInput,
     config?: { programAddress?: Address | HasAddress },
@@ -1407,10 +1598,18 @@ export type PawnishedPluginInstructions = {
     input: ScrapTicketAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getScrapTicketInstructionAsync> & SelfPlanAndSendFunctions;
+  sealErrand: (
+    input: MakeOptional<SealErrandAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSealErrandInstructionAsync> & SelfPlanAndSendFunctions;
   sellLoot: (
     input: SellLootInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSellLootInstruction> & SelfPlanAndSendFunctions;
+  sendErrand: (
+    input: MakeOptional<SendErrandAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSendErrandInstructionAsync> & SelfPlanAndSendFunctions;
   setName: (
     input: MakeOptional<SetNameAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1431,6 +1630,10 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<StockUpAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getStockUpInstructionAsync> & SelfPlanAndSendFunctions;
+  takeErrand: (
+    input: MakeOptional<TakeErrandInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getTakeErrandInstruction> & SelfPlanAndSendFunctions;
   throwCoins: (
     input: ThrowCoinsInput,
     config?: { programAddress?: Address | HasAddress },
@@ -1474,6 +1677,9 @@ export type PawnishedPluginPdas = {
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
+  bufferErrand: typeof findBufferErrandPda;
+  delegationRecordErrand: typeof findDelegationRecordErrandPda;
+  delegationMetadataErrand: typeof findDelegationMetadataErrandPda;
   profile: typeof findProfilePda;
   claim: typeof findClaimPda;
   bufferRun: typeof findBufferRunPda;
@@ -1498,10 +1704,12 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
     return extendClient(client, {
       pawnished: <PawnishedPlugin>{
         accounts: {
+          asked: addSelfFetchFunctions(client, getAskedCodec()),
           bag: addSelfFetchFunctions(client, getBagCodec()),
           bank: addSelfFetchFunctions(client, getBankCodec()),
           charges: addSelfFetchFunctions(client, getChargesCodec()),
           contract: addSelfFetchFunctions(client, getContractCodec()),
+          errand: addSelfFetchFunctions(client, getErrandCodec()),
           exchange: addSelfFetchFunctions(client, getExchangeCodec()),
           listing: addSelfFetchFunctions(client, getListingCodec()),
           monsters: addSelfFetchFunctions(client, getMonstersCodec()),
@@ -1611,6 +1819,13 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          dealErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getDealErrandInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
           delegatePlayer: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1618,6 +1833,13 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
+            ),
+          dropErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getDropErrandInstruction(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
             ),
           joinRun: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -1685,6 +1907,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          openErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getOpenErrandInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           placeBounty: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1722,12 +1952,28 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
             ),
+          sealErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSealErrandInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           sellLoot: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
               getSellLootInstruction(input, {
                 programAddress: instructionConfig?.programAddress ?? config.programAddress,
               }),
+            ),
+          sendErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSendErrandInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
             ),
           setName: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -1765,6 +2011,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             addSelfPlanAndSendFunctions(
               client,
               getStockUpInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
+          takeErrand: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getTakeErrandInstruction(
                 { ...input, payer: input.payer ?? client.payer },
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
@@ -1867,6 +2121,18 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           delegationMetadataPlayer: (seeds, pdaConfig) =>
             findDelegationMetadataPlayerPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          bufferErrand: (seeds, pdaConfig) =>
+            findBufferErrandPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          delegationRecordErrand: (seeds, pdaConfig) =>
+            findDelegationRecordErrandPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          delegationMetadataErrand: (seeds, pdaConfig) =>
+            findDelegationMetadataErrandPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           profile: (seeds, pdaConfig) =>

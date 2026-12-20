@@ -63,6 +63,22 @@ impl RoomSize {
         }
     }
 
+    /// How many monsters the Usurer's errand asks a hero to kill here, and
+    /// how many of those that fly.
+    pub fn errand_kills(self) -> u16 {
+        match self {
+            RoomSize::Solo | RoomSize::Duel => ERRAND_KILLS,
+            RoomSize::Squad | RoomSize::Full => LONG_ERRAND_KILLS,
+        }
+    }
+
+    pub fn errand_fliers(self) -> u8 {
+        match self {
+            RoomSize::Solo | RoomSize::Duel => ERRAND_FLIERS,
+            RoomSize::Squad | RoomSize::Full => LONG_ERRAND_FLIERS,
+        }
+    }
+
     /// How long the hounds are out after time is up, before the run ends.
     pub fn overtime_slots(self) -> u64 {
         let seconds = match self {
@@ -863,6 +879,21 @@ impl Run {
         (home, fee_burned + lost * burn / 100)
     }
 
+    /// What the Usurer gives back of the toll to a hero who did `job` and
+    /// was paid `home`: no more than a share of the purse, and never the
+    /// part of the toll that is burned. It is the hero's own toll, which
+    /// is still in the escrow, so nothing is paid that was not paid in.
+    pub fn errand_refund(&self, player: &PlayerState, job: Job, home: u64) -> u64 {
+        // Whoever fell paid no toll, and whoever came home with nothing did
+        // not have enough to pay all of it.
+        if player.left_at_slot == 0 || home == 0 || !job.done(self, player, home) {
+            return 0;
+        }
+        let toll = self.toll_of(player, player.left_at_slot);
+        let kept = toll - toll * TOLL_BURN_PERCENT / 100;
+        kept.min(self.purse * ERRAND_REFUND_PERCENT / 100)
+    }
+
     /// One bounty in this room.
     pub fn bounty(&self) -> u64 {
         self.purse * BOUNTY_PERCENT / 100
@@ -991,6 +1022,138 @@ impl Run {
     }
 }
 
+/// What the Usurer may ask of a debtor in one run. Every job is done by
+/// walking out through the gate, and can be read off what the run leaves
+/// behind on Solana.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Job {
+    /// Kill as many monsters as the room asks.
+    Slayer,
+    /// Strike down the dungeon's master.
+    Kingslayer,
+    /// Kill the dungeon's fliers: Pinchbats, Wisps or Wyrmlings.
+    Fowler,
+    /// Open as many chests as the map asks.
+    Locksmith,
+    /// Home with half again what the purse was.
+    HalfAgain,
+    /// Borrow all the Usurer lends, and out through the gate all the same.
+    DeepInDebt,
+    /// Sell the Merchant plate for a share of the purse.
+    Smith,
+    /// Out through the gate with an arm that was found down there.
+    Armed,
+    /// Strike down another debtor, or the bot in their seat. Never dealt
+    /// to who plays alone, so it stands last.
+    Rival,
+}
+
+impl Job {
+    pub const ALL: [Job; 9] = [
+        Job::Slayer,
+        Job::Kingslayer,
+        Job::Fowler,
+        Job::Locksmith,
+        Job::HalfAgain,
+        Job::DeepInDebt,
+        Job::Smith,
+        Job::Armed,
+        Job::Rival,
+    ];
+
+    /// The jobs a player can be dealt: all of them, but for the one that
+    /// needs a rival where there is none, and the one they had last.
+    pub fn dealt(alone: bool, last: Option<Job>) -> Vec<Job> {
+        let mut jobs = Job::ALL[..Job::ALL.len() - alone as usize].to_vec();
+        jobs.retain(|job| Some(*job) != last);
+        jobs
+    }
+
+    /// Whether a hero who went out through the gate and came `home` with
+    /// that much has done it.
+    pub fn done(self, run: &Run, player: &PlayerState, home: u64) -> bool {
+        let deeds = &player.deeds;
+        match self {
+            Job::Slayer => deeds.kills >= run.room.errand_kills(),
+            Job::Kingslayer => deeds.master,
+            Job::Fowler => deeds.fliers >= run.room.errand_fliers(),
+            Job::Locksmith => deeds.chests as usize >= Map::of(run).errand_chests(),
+            Job::HalfAgain => home * 100 >= run.purse * ERRAND_PROFIT_PERCENT,
+            Job::DeepInDebt => player.borrowed >= run.loan_limit(),
+            Job::Smith => deeds.plate * 100 >= run.purse * ERRAND_PLATE_PERCENT,
+            Job::Armed => player.find.charges().0 > 0,
+            Job::Rival => deeds.rivals > 0,
+        }
+    }
+}
+
+/// What a hero has done in a run that an errand can ask for, counted as
+/// it happens.
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace,
+)]
+pub struct Deeds {
+    /// The monsters they killed that left loot. The Usurer's imps and
+    /// hounds leave none and are not counted, nor are the bots.
+    pub kills: u16,
+    /// Those of them that fly.
+    pub fliers: u8,
+    pub chests: u8,
+    /// The debtors and bots they struck down.
+    pub rivals: u8,
+    /// Whether theirs was the last blow at the dungeon's master.
+    pub master: bool,
+    /// The HELLER the Merchant paid them for plate.
+    pub plate: u64,
+}
+
+/// The Usurer's errand for one player in one run. It is taken in the lobby
+/// as an empty sheet and sent to MagicBlock's private rollup. There it is
+/// shut to everyone but `reader`, and only then is the job drawn and
+/// written in: the player can read it, their rivals cannot. Opened, it
+/// comes back to Solana for all to see, and `close_player` pays for a job
+/// done.
+#[account]
+#[derive(InitSpace)]
+pub struct Errand {
+    pub run: Pubkey,
+    pub wallet: Pubkey,
+    /// The key that plays the hero: the only one that may read the errand
+    /// while it is sealed.
+    pub reader: Pubkey,
+    /// Gets the rent back.
+    pub rent_payer: Pubkey,
+    /// None until the oracle has drawn it.
+    pub job: Option<Job>,
+    /// Whether its run is played alone, with nobody to strike down.
+    pub alone: bool,
+    /// What the Usurer asked of this wallet last time, not to be asked again.
+    pub last: Option<Job>,
+    /// When it was sealed, by the private rollup's clock.
+    pub sealed_at: Option<i64>,
+    pub bump: u8,
+}
+
+/// What the Usurer last asked of a wallet, kept from one run to the next
+/// so that no errand is dealt twice in a row, and what came of it.
+#[account]
+#[derive(InitSpace)]
+pub struct Asked {
+    pub job: Option<Job>,
+    pub bump: u8,
+    /// The run the last errand that was paid out belonged to.
+    pub run: Pubkey,
+    /// What it paid back of the toll. Nothing if it was left undone.
+    pub back: u64,
+}
+
+impl Asked {
+    pub fn address(wallet: &Pubkey, bump: u8) -> Result<Pubkey> {
+        Pubkey::create_program_address(&[ASKED_SEED, wallet.as_ref(), &[bump]], &crate::ID)
+            .map_err(|_| error!(PawnError::WrongPlayers))
+    }
+}
+
 /// One player in one run.
 #[account]
 #[derive(InitSpace)]
@@ -1076,6 +1239,7 @@ pub struct PlayerState {
     /// and what they put on the head of whoever struck them down.
     pub pledged: u64,
     pub revenge: u64,
+    pub deeds: Deeds,
     pub bump: u8,
 }
 
@@ -1123,6 +1287,7 @@ impl PlayerState {
             packed: [0; 4],
             pledged: 0,
             revenge: 0,
+            deeds: Deeds::default(),
             left_at_slot: 0,
             gate_sale: 0,
             bump,

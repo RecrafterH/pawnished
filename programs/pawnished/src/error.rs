@@ -142,4 +142,12 @@ pub enum PawnError {
     RenamedToday,
     #[msg("The name you had has to be given up with it")]
     NameKept,
+    #[msg("An errand is taken in the lobby, before the run")]
+    NotInLobby,
+    #[msg("That errand is sealed already")]
+    ErrandSealed,
+    #[msg("An errand is dealt once it is sealed")]
+    ErrandUnsealed,
+    #[msg("Only its reader opens an errand this early")]
+    ErrandNotYours,
 }

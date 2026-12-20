@@ -118,6 +118,12 @@ impl Map {
         self.chests
     }
 
+    /// How many of them the Usurer's errand asks one hero to open: both on
+    /// a small map, and fewer than half where more heroes are after them.
+    pub fn errand_chests(&self) -> usize {
+        (self.chests * 3 / 8).max(2)
+    }
+
     /// Where the dungeon's master sleeps: under the Old Mint, in front of the coin press.
     pub fn press(&self) -> (u8, u8) {
         self.press

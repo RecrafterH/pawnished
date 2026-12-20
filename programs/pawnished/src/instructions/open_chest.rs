@@ -67,5 +67,6 @@ pub fn handle_loot_chest<'info>(ctx: Context<'info, OpenChest<'info>>) -> Result
         .below(3) as usize;
     player.fragments[colour] = player.fragments[colour].saturating_add(CHEST_FRAGMENTS);
     player.chest_slot = 0;
+    player.deeds.chests = player.deeds.chests.saturating_add(1);
     Ok(())
 }

@@ -39,11 +39,16 @@ async function ping(url: string): Promise<number> {
 
 /**
  * A region named in `VITE_REGION` is played in whatever answers fastest, for
- * trying one out. The crank reads this file too, and has no such setting.
+ * trying one out. The scripts read this file too, and take it from their
+ * own surroundings.
  */
-const FIXED = { asia: Region.Asia, europe: Region.Europe, america: Region.America }[
-  String(import.meta.env?.VITE_REGION ?? "").toLowerCase()
-];
+const named = import.meta.env?.VITE_REGION ?? globalThis.process?.env.VITE_REGION ?? "";
+const FIXED = {
+  asia: Region.Asia,
+  europe: Region.Europe,
+  america: Region.America,
+  private: Region.Private,
+}[String(named).toLowerCase()];
 
 let nearest: Promise<Region> | undefined;
 

@@ -37,6 +37,7 @@ export const GOODS = [
     pressure: SALE_PRESSURE_BPS,
     up: "A buyer from the surface wants dust",
     down: "The Mint has dust enough for now",
+    from: "Slimes and chests leave it",
   },
   {
     good: Good.Plate,
@@ -48,6 +49,7 @@ export const GOODS = [
     pressure: SALE_PRESSURE_BPS,
     up: "The Mintmaster's press runs hot",
     down: "The press is jammed",
+    from: "It comes off whatever wears armour",
   },
   {
     good: Good.Feather,
@@ -59,6 +61,7 @@ export const GOODS = [
     pressure: FEATHER_PRESSURE_BPS,
     up: "The Usurer is writing contracts",
     down: "The Usurer has quills to spare",
+    from: "It comes off whatever flies",
   },
 ] as const;
 

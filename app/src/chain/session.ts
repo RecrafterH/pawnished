@@ -147,6 +147,7 @@ import {
   seated,
   seatsOf,
 } from "./lobbies";
+import { errandOf, paidBack, paidWith, Sealed, takeErrand } from "./errand";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -363,6 +364,13 @@ export class Session {
   private rollup?: Rollup;
   /** Where the run's accounts are. `players` is everyone's, in seat order. */
   private at?: { run: Address; monsters: Address; player: Address; players: Address[] };
+  /** What the Usurer asked of this player for the run, if they took an errand. */
+  errand?: Sealed;
+  /**
+   * What the errand paid back of the toll once the run was settled: nothing
+   * if it was left undone, and no answer if it was never counted.
+   */
+  errandBack?: bigint;
   private beat?: ReturnType<typeof setInterval>;
   /** Set while a bounty is on its way, so that one press is one bounty. */
   private pledging = false;
@@ -606,19 +614,37 @@ export class Session {
         }),
         worn,
       );
-    // A wallet is shown a transaction of its own: small, and nothing in it
-    // but its purse. A guest going down alone does it all in one, unless
-    // tickets are shown at the door: their accounts would not fit beside
-    // the send-off.
-    const apart = !alone || this.connected() !== undefined || worn.length > 0;
-    if (apart) await this.pay(async (signers) => [await create(signers)]);
-    if (!alone) return this.wait(run);
+    // The lobby is opened apart. A wallet is shown a transaction of its
+    // own, small and with nothing in it but its purse, and the errand that
+    // is taken next needs the seat to be there.
+    await this.pay(async (signers) => [await create(signers)]);
     await this.locate(run);
-    await this.pay(async (signers) => [
-      ...(apart ? [] : [await create(signers)]),
-      ...(await this.sendOff(signers.payer)),
-    ]);
+    // The errand is taken in a transaction of its own, alone as in a lobby:
+    // beside the send-off it does not fit for every wallet, and one that
+    // does not fit is only found out after a long wait.
+    await this.takeErrand();
+    if (!alone) return this.wait(run);
+    await this.pay(({ payer }) => this.sendOff(payer));
     await this.play(run);
+  }
+
+  /** What takes this player's errand in a lobby and sends it to the private rollup. */
+  private async errandFor(payer: TransactionSigner): Promise<Instruction[]> {
+    const { run, player } = this.at!;
+    return takeErrand(payer, run, player, this.owner);
+  }
+
+  /**
+   * Takes an errand from the Usurer while the room waits. The team pays for
+   * it as it paid for the seat. An errand is a bonus: if the room went down
+   * in that moment, or the team is not paying, the player goes without.
+   */
+  private async takeErrand(): Promise<void> {
+    try {
+      await this.sponsor.send(await this.errandFor(this.sponsor.signer));
+    } catch (error) {
+      console.warn("no errand this run:", error);
+    }
   }
 
   /** Takes a seat in a lobby. False if there was none left to take. */
@@ -652,6 +678,8 @@ export class Session {
       this.memory.set(null);
       return false;
     }
+    await this.locate(run);
+    await this.takeErrand();
     return true;
   }
 
@@ -1442,16 +1470,22 @@ export class Session {
     return this.stage === "playing" && !!player && !!floor && floor.atGate(player.x, player.y);
   }
 
+  /** What the Tollkeeper pays for the pouch as it is: less than the Merchant does. */
+  gateBid(): bigint {
+    const loot = this.player?.loot;
+    if (!loot) return 0n;
+    return GOODS.reduce((sum, { good }) => {
+      const worth = (loot[good] * this.price(good)) / 10_000n;
+      return sum + (worth * GATE_SALE_PERCENT) / 100n;
+    }, 0n);
+  }
+
   /** What leaving would come to, for a living hero at the open gate. */
   wayOut(): WayOut | undefined {
     const { run, player, rollup } = this;
     if (!run || !player || !rollup || !this.atGate() || this.health() === 0) return undefined;
     if (this.gateOpensIn() > 0 || player.leftAtSlot > 0n) return undefined;
-    const [toll, debt] = [this.toll(), this.debt()];
-    const loot = GOODS.reduce((sum, { good }) => {
-      const worth = (player.loot[good] * this.price(good)) / 10_000n;
-      return sum + (worth * GATE_SALE_PERCENT) / 100n;
-    }, 0n);
+    const [toll, debt, loot] = [this.toll(), this.debt(), this.gateBid()];
     const home = this.carried() + loot - debt - toll;
     const standing = this.standings?.[player.hero];
     return { loot, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
@@ -2149,6 +2183,8 @@ export class Session {
     this.map = this.floor = undefined;
     this.party = [];
     this.broughtHome = this.paid = this.cut = this.ticket = undefined;
+    this.errand?.close();
+    this.errand = this.errandBack = undefined;
     this.signing = false;
     this.ticksSent = this.waveAsked = this.readyAt = this.underway = 0;
     this.astray = false;
@@ -2167,8 +2203,12 @@ export class Session {
       seated(left).map(async (wallet) => (await findPlayerPda({ run, wallet }))[0]),
     );
     this.rollup = await Rollup.open(ROLLUPS[left.region], this.key);
+    // The errand, if one was taken, is read on the private rollup while the hero walks down.
+    const errand = await errandOf(run, this.owner);
+    if ((await this.atHome(errand)).exists) this.errand = new Sealed(errand, this.key);
     const found = "Fetching the run you were in…";
     if (atHome) return this.wrapUp(found);
+    void this.errand?.read();
 
     this.heading = left;
     this.note = WALKING_DOWN;
@@ -2400,6 +2440,8 @@ export class Session {
     clearInterval(this.beat);
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
+    // Opened now, so that it is on Solana by the time the coins are counted.
+    const opened = this.errand?.open(this.solana) ?? Promise.resolve(false);
 
     const settle = getSettleRunInstruction({ payer: this.key, run, monsters });
     const settleRun = {
@@ -2455,15 +2497,22 @@ export class Session {
       }
       const { hero } = this.player;
       this.note = "Counting your coins…";
-      const [before, walletHeller, contract] = await Promise.all([
+      const [before, walletHeller, contract, errand] = await Promise.all([
         this.count(),
         this.heller.accountOf(this.owner),
         contractOf(this.owner, hero),
+        opened.then((home) => (home ? this.errand!.address : undefined)),
       ]);
       const [record] = await findRecordPda({ wallet: this.owner });
       const repaid = this.standings![hero].repaid;
-      await this.pay(async () => [
-        await getClosePlayerInstructionAsync({
+      // An errand that is back on Solana is named after the rest with the note
+      // of what the wallet was last asked, and closed with the player.
+      const named = (errand ? await paidWith(errand, this.owner) : []).map((address) => ({
+        address,
+        role: AccountRole.WRITABLE,
+      }));
+      await this.pay(async () => {
+        const close = await getClosePlayerInstructionAsync({
           run,
           monsters,
           player,
@@ -2474,12 +2523,17 @@ export class Session {
           mint: this.heller.mint,
           walletHeller,
           bag: await this.bagOf(),
-        }),
-      ]).catch(async (error) => {
+        });
+        return [{ ...close, accounts: [...close.accounts, ...named] }];
+      }).catch(async (error) => {
         // The crank closes for whoever takes too long. Then it is done all the same.
         if ((await this.atHome(player)).exists) throw error;
       });
       this.broughtHome = (await this.count()) - before;
+      // The stamp on the errand is read from Solana, where the payout wrote it.
+      if (this.errand) {
+        this.errandBack = await paidBack(this.solana, run, this.owner).catch(() => undefined);
+      }
       this.cut = this.standings![hero].repaid - repaid;
       await this.collectTickets();
     }

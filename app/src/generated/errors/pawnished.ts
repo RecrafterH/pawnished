@@ -155,6 +155,14 @@ export const PAWNISHED_ERROR__BAD_NAME = 0x17b3; // 6067
 export const PAWNISHED_ERROR__RENAMED_TODAY = 0x17b4; // 6068
 /** NameKept: The name you had has to be given up with it */
 export const PAWNISHED_ERROR__NAME_KEPT = 0x17b5; // 6069
+/** NotInLobby: An errand is taken in the lobby, before the run */
+export const PAWNISHED_ERROR__NOT_IN_LOBBY = 0x17b6; // 6070
+/** ErrandSealed: That errand is sealed already */
+export const PAWNISHED_ERROR__ERRAND_SEALED = 0x17b7; // 6071
+/** ErrandUnsealed: An errand is dealt once it is sealed */
+export const PAWNISHED_ERROR__ERRAND_UNSEALED = 0x17b8; // 6072
+/** ErrandNotYours: Only its reader opens an errand this early */
+export const PAWNISHED_ERROR__ERRAND_NOT_YOURS = 0x17b9; // 6073
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -170,6 +178,9 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__BOUNTY_IN_DEBT
   | typeof PAWNISHED_ERROR__CANNOT_PAY
   | typeof PAWNISHED_ERROR__DEAD
+  | typeof PAWNISHED_ERROR__ERRAND_NOT_YOURS
+  | typeof PAWNISHED_ERROR__ERRAND_SEALED
+  | typeof PAWNISHED_ERROR__ERRAND_UNSEALED
   | typeof PAWNISHED_ERROR__FAUCET_EMPTY
   | typeof PAWNISHED_ERROR__GATE_CLOSED
   | typeof PAWNISHED_ERROR__GONE
@@ -196,6 +207,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NOTHING_TO_SELL
   | typeof PAWNISHED_ERROR__NOT_HUNTED
   | typeof PAWNISHED_ERROR__NO_TICKET
+  | typeof PAWNISHED_ERROR__NOT_IN_LOBBY
   | typeof PAWNISHED_ERROR__NOT_IN_NEED
   | typeof PAWNISHED_ERROR__NOT_OPENING
   | typeof PAWNISHED_ERROR__NOT_OVER
@@ -244,6 +256,9 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__BOUNTY_IN_DEBT]: `Borrowed HELLER goes on nobody's head`,
     [PAWNISHED_ERROR__CANNOT_PAY]: `What you carry does not cover the toll and your debt`,
     [PAWNISHED_ERROR__DEAD]: `This hero has fallen`,
+    [PAWNISHED_ERROR__ERRAND_NOT_YOURS]: `Only its reader opens an errand this early`,
+    [PAWNISHED_ERROR__ERRAND_SEALED]: `That errand is sealed already`,
+    [PAWNISHED_ERROR__ERRAND_UNSEALED]: `An errand is dealt once it is sealed`,
     [PAWNISHED_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
     [PAWNISHED_ERROR__GATE_CLOSED]: `The gate is not open yet`,
     [PAWNISHED_ERROR__GONE]: `This hero has left the run`,
@@ -270,6 +285,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NOTHING_TO_SELL]: `You carry none of that`,
     [PAWNISHED_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
     [PAWNISHED_ERROR__NO_TICKET]: `There is no pawn ticket to write out`,
+    [PAWNISHED_ERROR__NOT_IN_LOBBY]: `An errand is taken in the lobby, before the run`,
     [PAWNISHED_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
     [PAWNISHED_ERROR__NOT_OPENING]: `You are not opening a chest`,
     [PAWNISHED_ERROR__NOT_OVER]: `This run is not over yet`,

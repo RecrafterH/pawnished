@@ -30,6 +30,10 @@ export const ARMOURED_REST_TICKS: number = 8;
 
 export const ARMOURED_SIGHT: number = 6;
 
+export const ASKED_SEED: ReadonlyUint8Array = new Uint8Array([
+  101, 114, 114, 97, 110, 100, 95, 110, 111, 116, 101,
+]);
+
 export const ATTACK_SLOTS: bigint = 40n;
 
 export const BAG_MOST: number = 9;
@@ -125,6 +129,20 @@ export const EARLY_SLOTS: bigint = 10n;
 export const ENRAGED_REST_TICKS: number = 1;
 
 export const ENRAGED_WINDUP_TICKS: number = 2;
+
+export const ERRAND_FLIERS: number = 4;
+
+export const ERRAND_KILLS: number = 10;
+
+export const ERRAND_PLATE_PERCENT: bigint = 20n;
+
+export const ERRAND_PROFIT_PERCENT: bigint = 150n;
+
+export const ERRAND_REFUND_PERCENT: bigint = 10n;
+
+export const ERRAND_SEALED_SECONDS: bigint = 600n;
+
+export const ERRAND_SEED: ReadonlyUint8Array = new Uint8Array([101, 114, 114, 97, 110, 100]);
 
 export const ESCAPE_SECONDS: bigint = 6n;
 
@@ -280,6 +298,10 @@ export const LOAN_FEE_PERCENT: bigint = 5n;
 export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
+
+export const LONG_ERRAND_FLIERS: number = 6;
+
+export const LONG_ERRAND_KILLS: number = 14;
 
 export const LONG_OVERTIME_SECONDS: bigint = 60n;
 

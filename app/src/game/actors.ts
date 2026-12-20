@@ -46,6 +46,8 @@ const BASH = {
   [Direction.Left]: { x: -6, y: 0 },
 };
 
+/** How long a hero who is hit stays white: two frames. */
+const HURT_MS = 66;
 /** A word over a figure's head: small, outlined, and drawn finer than the tiles under it. */
 const TAG = {
   fontFamily: '"JetBrains Mono", monospace',
@@ -184,6 +186,13 @@ const FALL = { key: "fall_flash", size: 48, frames: 4, ms: 60, seenMs: 1000 };
 /** Added to the depth of a figure that is drawn over the others near it. */
 const OVER = 10_000;
 
+/**
+ * The ring on the floor under the player's own hero, which finds them in
+ * any room and among others: its front arc brightens now and then, and it
+ * turns to ember for a moment at a blow.
+ */
+export const RING = { key: "hero_ring", hurt: "hero_ring_hurt", everyMs: 600, hurtMs: 150 };
+
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   loader.spritesheet(FALL.key, `assets/fx/${FALL.key}_${FALL.size}.png`, {
     frameWidth: FALL.size,
@@ -224,6 +233,11 @@ export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
   });
   FEET.set(MINTMASTER.sheet, MINTMASTER.cell.feet);
   loader.image("shadow", "assets/fx/shadow.png");
+  loader.spritesheet(RING.key, "assets/fx/hero_ring_32x14.png", {
+    frameWidth: 32,
+    frameHeight: 14,
+  });
+  loader.image(RING.hurt, "assets/fx/hero_ring_hurt_32x14.png");
 }
 
 export function animateActors(anims: Phaser.Animations.AnimationManager): void {
@@ -591,8 +605,14 @@ export class HeroActor extends Actor {
     });
   }
 
+  /** A blow taken: the figure goes white for two frames, and never red. */
   hurt(): void {
-    this.blink();
+    this.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    this.scene.time.delayedCall(HURT_MS, () => {
+      if (!this.sprite.active) return;
+      this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+      this.dye(this.dyed);
+    });
     this.act("hit");
   }
 

@@ -22,6 +22,13 @@
 //! each player out of the escrow and cleans up, and `mint_ticket` writes out
 //! the pawn ticket for what a hero carried out.
 //!
+//! A player may also take an errand from the Usurer in the lobby
+//! (`take_errand`, `send_errand`). It is the one thing that is played on
+//! MagicBlock's private rollup, whichever rollup the run is on: `seal_errand`
+//! shuts it to everyone but the player, and only then does the oracle's
+//! answer, `deal_errand`, write the job into it. `open_errand` sends it back
+//! to Solana, where `close_player` gives a player who did it their toll back.
+//!
 //! Every debtor also has a contract with the Usurer that outlasts the runs.
 //! His cut of a run's profit counts toward it at `close_player`, and
 //! `repay` pays it down from the wallet.
@@ -253,7 +260,7 @@ pub mod pawnished {
     /// Back on Solana: pays a player out, less what they owe the Usurer and
     /// his cut toward their contract, and closes their account, and with the
     /// last one the run itself. The rent returns to whoever paid it.
-    pub fn close_player(ctx: Context<ClosePlayer>) -> Result<()> {
+    pub fn close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Result<()> {
         instructions::close_player::handle_close_player(ctx)
     }
 
@@ -297,6 +304,37 @@ pub mod pawnished {
     /// Moves one of a guest's pawn tickets there too.
     pub fn carry_ticket(ctx: Context<CarryTicket>) -> Result<()> {
         instructions::carry_over::handle_carry_ticket(ctx)
+    }
+
+    /// In the lobby: takes an errand from the Usurer, still unwritten.
+    pub fn take_errand(ctx: Context<TakeErrand>) -> Result<()> {
+        instructions::errand::handle_take_errand(ctx)
+    }
+
+    /// Sends the errand to MagicBlock's private rollup.
+    pub fn send_errand(ctx: Context<SendErrand>) -> Result<()> {
+        instructions::errand::handle_send_errand(ctx)
+    }
+
+    /// On the private rollup: shuts the errand to everyone but the player
+    /// and asks the oracle which job it is.
+    pub fn seal_errand(ctx: Context<SealErrand>) -> Result<()> {
+        instructions::errand::handle_seal_errand(ctx)
+    }
+
+    /// The oracle's answer: writes the job into the sealed errand.
+    pub fn deal_errand(ctx: Context<DealErrand>, randomness: [u8; 32]) -> Result<()> {
+        instructions::errand::handle_deal_errand(ctx, randomness)
+    }
+
+    /// Opens the errand and sends it back to Solana for all to read.
+    pub fn open_errand(ctx: Context<OpenErrand>) -> Result<()> {
+        instructions::errand::handle_open_errand(ctx)
+    }
+
+    /// Throws away an errand whose player was paid out without it.
+    pub fn drop_errand(ctx: Context<DropErrand>) -> Result<()> {
+        instructions::errand::handle_drop_errand(ctx)
     }
 
     /// Takes a name for a wallet, which no other wallet has.

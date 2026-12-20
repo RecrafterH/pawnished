@@ -48,3 +48,23 @@ pub fn request(
         IDENTITY,
     )
 }
+
+/// A request for one draw about a single account, which the answer writes to.
+pub fn request_for(payer: Pubkey, answer: &[u8], account: Pubkey) -> Instruction {
+    create_request_randomness_ix_const(
+        RequestRandomnessParams {
+            payer,
+            oracle_queue: QUEUE,
+            callback_program_id: crate::ID,
+            callback_discriminator: answer.to_vec(),
+            accounts_metas: Some(vec![SerializableAccountMeta {
+                pubkey: account,
+                is_signer: false,
+                is_writable: true,
+            }]),
+            caller_seed: account.to_bytes(),
+            callback_args: None,
+        },
+        IDENTITY,
+    )
+}

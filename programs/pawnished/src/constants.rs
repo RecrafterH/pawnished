@@ -29,6 +29,41 @@ pub const CONTRACT_SEED: &[u8] = b"debtor";
 #[constant]
 pub const RECORD_SEED: &[u8] = b"record";
 
+/// The Usurer's errand for one player in one run: `[ERRAND_SEED, run, wallet]`.
+#[constant]
+pub const ERRAND_SEED: &[u8] = b"errand";
+/// What a wallet was last asked, and what came of it: `[ASKED_SEED, wallet]`.
+#[constant]
+pub const ASKED_SEED: &[u8] = b"errand_note";
+
+/// Whoever does their errand gets their toll back from him, up to this
+/// share of the purse. It is never more than they paid at the gate.
+#[constant]
+pub const ERRAND_REFUND_PERCENT: u64 = 10;
+
+/// What "home with half again" means: this share of the purse, or more.
+#[constant]
+pub const ERRAND_PROFIT_PERCENT: u64 = 150;
+/// The kills an errand asks for in a short run and in a long one, and how
+/// many of them must be of what flies.
+#[constant]
+pub const ERRAND_KILLS: u16 = 10;
+#[constant]
+pub const LONG_ERRAND_KILLS: u16 = 14;
+#[constant]
+pub const ERRAND_FLIERS: u8 = 4;
+#[constant]
+pub const LONG_ERRAND_FLIERS: u8 = 6;
+/// The plate an errand asks a hero to sell the Merchant, as what he pays
+/// for it against the purse, in percent.
+#[constant]
+pub const ERRAND_PLATE_PERCENT: u64 = 20;
+
+/// Ten minutes after it was sealed anyone may open an errand: no run lasts
+/// that long.
+#[constant]
+pub const ERRAND_SEALED_SECONDS: i64 = 600;
+
 /// What a wallet has bought in town and not yet used up: `[BAG_SEED, wallet]`.
 #[constant]
 pub const BAG_SEED: &[u8] = b"bag";

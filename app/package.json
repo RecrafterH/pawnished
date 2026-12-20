@@ -11,6 +11,7 @@
     "payer": "tsx server/payer.ts",
     "crank": "tsx server/crank.ts",
     "smoke": "tsx scripts/smoke.ts",
+    "errand": "tsx scripts/errand.ts",
     "generate": "node scripts/generate.mjs",
     "format": "prettier --write .",
     "maps": "tsx scripts/maps.ts",

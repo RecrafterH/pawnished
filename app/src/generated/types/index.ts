@@ -8,12 +8,14 @@
 
 export * from "./chest";
 export * from "./collector";
+export * from "./deeds";
 export * from "./dice";
 export * from "./direction";
 export * from "./dungeon";
 export * from "./gear";
 export * from "./good";
 export * from "./hero";
+export * from "./job";
 export * from "./kind";
 export * from "./lure";
 export * from "./market";

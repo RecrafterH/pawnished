@@ -6,7 +6,7 @@ use crate::{
     error::PawnError,
     map::Map,
     market::Good,
-    monsters::{Monsters, Swing},
+    monsters::{Kind, Monsters, Swing},
     state::*,
 };
 
@@ -114,6 +114,7 @@ pub fn strike_hero(
     let blocked = rival.hero == Hero::Garrick && monsters.is_guarded(rival.seat);
     let tick = run.ticks_at(slot);
     if !blocked && monsters.strike(rival.seat, player.seat, hit, tick) {
+        player.deeds.rivals = player.deeds.rivals.saturating_add(1);
         let bounty = std::mem::take(&mut monsters.bounties[rival.seat as usize]);
         player.heller += run.spoils(rival, monsters) + bounty;
     }
@@ -134,7 +135,18 @@ pub fn land(
     dice: &mut Dice,
     slot: u64,
 ) -> bool {
+    let kind = monsters.list[i].kind;
     let blow = monsters.hit(run, players, i, swing, dice);
+    let deeds = &mut player.deeds;
+    if blow.killed && kind == Kind::Bot {
+        deeds.rivals = deeds.rivals.saturating_add(1);
+    } else if blow.pays {
+        deeds.kills = deeds.kills.saturating_add(1);
+        deeds.fliers = deeds
+            .fliers
+            .saturating_add((kind.good() == Good::Feather) as u8);
+    }
+    deeds.master |= blow.killed && blow.knocked > 0;
     player.loot[Good::Dust as usize] += run.master_drop(player.borrowed) * blow.knocked as u64;
     // Only a blow at the dungeon's master knocks anything off, and the
     // last one leaves what he had to whoever struck it.

@@ -131,76 +131,84 @@ body > div:not(#game, #touch, #title, #loading) {
   text-transform: uppercase;
 }
 
-/* Two turns are drawn: the picture stands for the word, which stays for whoever cannot see it. */
-#banner.escaped,
-#banner.fell,
-#banner.liquidated {
+/*
+ * Four turns are drawn: the picture stands for the word, which stays for
+ * whoever cannot see it. Each is as wide as its word and 44 high, shown
+ * at three times its size where there is room.
+ */
+#banner:is(.escaped, .fell, .locked, .liquidated) {
+  /* Higher than a warning: the hero lies in the middle of the screen, and stays in sight. */
+  top: 16%;
   background: none;
 }
 
-#banner.escaped b,
-#banner.fell b,
-#banner.locked b,
-#banner.liquidated b {
+#banner:is(.escaped, .fell, .locked, .liquidated) p b {
   display: block;
+  height: min(132px, 16vw);
   font-size: 0;
   image-rendering: pixelated;
 }
 
-#banner.escaped b {
-  width: min(720px, 92vw);
-  aspect-ratio: 240 / 44;
-  background: url("/assets/ui/banner_escaped_240x44.png") center / contain no-repeat;
+#banner.escaped p b {
+  aspect-ratio: 154 / 44;
+  background: url("/assets/ui/banner_escaped_word.png") center / contain no-repeat;
 }
 
-#banner.fell b {
-  width: min(720px, 92vw);
-  aspect-ratio: 240 / 44;
-  background: url("/assets/ui/banner_you_fell_240x44.png") center / contain no-repeat;
+#banner.fell p b {
+  aspect-ratio: 164 / 44;
+  background: url("/assets/ui/banner_you_fell_word.png") center / contain no-repeat;
 }
 
-#banner.locked b {
-  width: min(720px, 92vw);
-  aspect-ratio: 240 / 44;
-  background: url("/assets/ui/banner_locked_in_240x44.png") center / contain no-repeat;
+#banner.locked p b {
+  aspect-ratio: 176 / 44;
+  background: url("/assets/ui/banner_locked_in_word.png") center / contain no-repeat;
 }
 
-/* The purse that got out, in the slot the banner leaves for it. */
-#banner i {
-  display: none;
+#banner.liquidated p b {
+  aspect-ratio: 187 / 44;
+  background: url("/assets/ui/banner_liquidated_word.png") center / contain no-repeat;
 }
 
-#banner.fell p i {
+/* Under the word, one line: the sum first and larger, a loss in ember and a gain in amber. */
+#banner span b {
+  margin-right: 4px;
+  font:
+    600 26px "JetBrains Mono",
+    monospace;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+#banner.fell span b {
   color: var(--ember);
 }
 
-#banner:is(.escaped, .fell, .liquidated) i {
-  position: absolute;
-  top: 27%;
-  left: 72%;
-  display: grid;
-  place-items: center;
-  width: 22%;
-  height: 41%;
-  color: var(--bone);
-  font-size: clamp(10px, 2.2vw, 20px);
-  font-style: normal;
-  font-weight: 700;
-  text-shadow: none;
+#banner.escaped span b {
+  color: var(--amber);
 }
 
-/* The stamp comes down in four frames and stays. */
-#banner.liquidated b {
-  width: min(840px, 92vw);
-  aspect-ratio: 280 / 44;
-  background: url("/assets/ui/banner_liquidated_280x44.png") center / contain no-repeat;
-}
-
-/* His banner is longer, and its slot sits farther along. */
-#banner.liquidated i {
-  left: 76%;
-  width: 20%;
+#banner.liquidated span b {
   color: var(--violet);
+}
+
+/*
+ * A hero who has fallen: the dungeon goes grey around them and the bar,
+ * the clock and the news stand back. Only the purse stays.
+ */
+#game canvas {
+  transition: filter 0.6s;
+}
+
+.fallen #game canvas {
+  filter: grayscale(0.85) brightness(0.9);
+}
+
+:is(#carry, .clock, #omen, #boss, #status, #debt, #carrying) {
+  transition: opacity 0.4s;
+}
+
+.fallen :is(#carry, .clock, #omen, #boss, #status, #debt, #carrying) {
+  opacity: 0;
 }
 
 @keyframes frames {
@@ -620,6 +628,67 @@ kbd {
   display: none;
 }
 
+/*
+ * The fragments of all three colours in one slot: a column each, in the
+ * order heal, haste, strength. The sheet has a row for each colour and a
+ * frame for none to three held.
+ */
+#shards {
+  display: block;
+}
+
+#shards i {
+  position: absolute;
+  top: 6px;
+  width: 16px;
+  height: 54px;
+  background: url("/assets/ui/fragments/fragment_cols_8x27.png") 0 0 / 64px 162px;
+  image-rendering: pixelated;
+}
+
+#shards i:nth-child(1) {
+  left: 10px;
+}
+
+#shards i:nth-child(2) {
+  left: 26px;
+  background-position-y: -54px;
+}
+
+#shards i:nth-child(3) {
+  left: 42px;
+  background-position-y: -108px;
+}
+
+#shards i[data-held="1"] {
+  background-position-x: -16px;
+}
+
+#shards i[data-held="2"] {
+  background-position-x: -32px;
+}
+
+#shards i[data-held="3"] {
+  background-position-x: -48px;
+}
+
+/* A column that has just filled: white, then its glow, then full. */
+#shards i.brewing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/assets/ui/fragments/fragment_ready_8x27.png") 0 0 / 64px 162px;
+  background-position-y: inherit;
+  image-rendering: pixelated;
+  animation: brewing 0.18s steps(3, jump-none) forwards;
+}
+
+@keyframes brewing {
+  to {
+    background-position-x: -32px;
+  }
+}
+
 /* Its name stands over the plate. */
 #ability-name {
   position: absolute;
@@ -629,6 +698,18 @@ kbd {
   background: var(--ink);
   white-space: nowrap;
   font-size: 12px;
+  /* Read once at the start of a run, and after that under the pointer. */
+  animation: learned 0.4s 6s forwards;
+}
+
+#ability:hover #ability-name {
+  animation: none;
+}
+
+@keyframes learned {
+  to {
+    visibility: hidden;
+  }
 }
 
 #ability.none #ability-name {
@@ -684,7 +765,7 @@ kbd {
 
 .good b {
   font-weight: normal;
-  font-size: 14px;
+  font-size: 17px;
 }
 
 /* A good the hero has none of shows no amount and stands back, so that what they carry stands out. */
@@ -919,6 +1000,10 @@ kbd {
   color: var(--violet);
 }
 
+#omen[data-tone="good"] {
+  color: var(--verdigris);
+}
+
 #omen[data-tone="danger"] {
   color: var(--ember);
 }
@@ -1003,6 +1088,19 @@ kbd {
 /* The last seconds before a debt doubles. */
 #debt.calling {
   animation: calling 0.5s steps(2, jump-none) infinite;
+}
+
+/* The next call takes the purse: said in ember for as long as that holds. */
+#debt.doomed {
+  color: var(--ember);
+  border-color: var(--ember);
+  animation: doomed 1s ease-in-out infinite;
+}
+
+@keyframes doomed {
+  50% {
+    opacity: 0.6;
+  }
 }
 
 @keyframes calling {
@@ -2470,17 +2568,6 @@ button:active {
   z-index: 4;
   overflow: hidden;
   background: var(--ink);
-  animation: loading-in 150ms 400ms both;
-}
-
-@keyframes loading-in {
-  from {
-    opacity: 0;
-  }
-}
-
-#loading.now {
-  animation-delay: 0s;
 }
 
 #loading[hidden],
@@ -3056,8 +3143,7 @@ button:active {
 }
 
 /* A ticket that is here sits in the frame of its rarity: one picture, a frame to each. */
-.place[data-rarity] img,
-.lot[data-rarity] img {
+.place[data-rarity] img {
   box-sizing: border-box;
   aspect-ratio: 112 / 156;
   width: auto;
@@ -3067,15 +3153,15 @@ button:active {
   image-rendering: pixelated;
 }
 
-:is(.place, .lot)[data-rarity="rare"] img {
+:is(.place, .lot, .ticket)[data-rarity="rare"] img {
   background-position-x: 25%;
 }
 
-:is(.place, .lot)[data-rarity="epic"] img {
+:is(.place, .lot, .ticket)[data-rarity="epic"] img {
   background-position-x: 50%;
 }
 
-:is(.place, .lot)[data-rarity="gold"] img {
+:is(.place, .lot, .ticket)[data-rarity="gold"] img {
   background-position-x: 100%;
 }
 
@@ -3174,24 +3260,29 @@ button:active {
   white-space: nowrap;
 }
 
-/* The Exchange's two tabs. */
+/* The Exchange's two tabs: the open one is filled. */
 .tabs {
   display: flex;
   gap: 8px;
   margin-top: 14px;
 }
 
-.tabs button,
-.lot button {
-  height: 36px;
-  padding: 0 14px;
-  font-size: 14px;
+#exchange .tabs button {
+  width: 120px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid var(--verdigris);
+  background: var(--verdigris);
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 400;
 }
 
-.tabs button[aria-selected="false"] {
-  background: none;
-  box-shadow: none;
-  color: var(--inked);
+#exchange .tabs button[aria-selected="false"] {
+  border-color: var(--slate);
+  background: #14232a;
+  color: var(--mist);
 }
 
 #exchange-lots,
@@ -3202,33 +3293,54 @@ button:active {
   list-style: none;
 }
 
+#book-heirlooms ~ h2 {
+  margin-top: 28px;
+}
+
+/* A sale in two lines: what it was, then what it went for, when, and to whom. */
 #exchange-sales li {
-  display: grid;
-  grid-template-columns: 1fr auto 72px;
-  gap: 12px;
-  padding: 6px 0;
-  border-top: 2px dashed #3a2a1c40;
+  padding: 8px 0;
   font-size: 13px;
 }
 
-#exchange-sales small {
-  text-align: right;
-  opacity: 0.75;
+#exchange-sales b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-#book-heirlooms ~ h2,
-#exchange-sales ~ h2 {
-  margin-top: 28px;
+#exchange-sales p {
+  margin: 2px 0 0;
+  color: var(--mist);
+  font-size: 11px;
 }
 
-/* The rules are there for whoever asks, and out of the way of the sales. */
+#exchange-sales p span {
+  color: var(--bone);
+  font-size: 13px;
+}
+
+#exchange-sales p span::before {
+  content: "● ";
+  color: var(--amber);
+}
+
+#exchange-chain {
+  color: var(--mist);
+  font-size: 11px;
+}
+
+/* The house rules, folded into one line at the foot of the board. */
 #exchange-house {
-  margin-top: 28px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #24383d;
 }
 
 #exchange-house summary {
   color: var(--mist);
-  font-size: 13px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -3241,7 +3353,7 @@ button:active {
 
 #exchange-note {
   margin-top: 12px;
-  color: #a3261c;
+  color: var(--ember);
   opacity: 1;
 }
 
@@ -3256,9 +3368,13 @@ button:active {
 }
 
 /*
- * The Pawn Exchange is a dark board and not a page of the book: every kind
- * of ticket on a card of its own, with its price on the plate under it.
+ * The Pawn Exchange is a dark board on solid ground, and not a page of the
+ * book: nothing of the square shows through it.
  */
+#exchange {
+  background: #070d10;
+}
+
 #exchange section {
   --inked: var(--bone);
   width: min(400px, 100%);
@@ -3269,10 +3385,7 @@ button:active {
   image-rendering: pixelated;
 }
 
-/*
- * The sales are a short list: their board is as tall as what is on it and
- * no taller, and narrow enough to stand beside the tickets on a laptop.
- */
+/* On a narrow screen the sales stand under the tickets, as tall as what is on them. */
 #exchange section:last-of-type {
   align-self: start;
   width: min(380px, 100%);
@@ -3290,9 +3403,25 @@ button:active {
   gap: 12px;
 }
 
+#exchange-purse b {
+  color: var(--bone);
+}
+
+#exchange-purse b::before {
+  content: "● ";
+  color: var(--amber);
+}
+
+#exchange-lots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 200px);
+  gap: 16px 18px;
+  align-items: start;
+}
+
 /*
- * Beside each other the two boards fit the window: the page stays where it
- * is, and the tickets are scrolled under their title and tabs.
+ * Beside each other the two boards fill the window: the page stays where it
+ * is, and the tickets are scrolled under their title and tabs, four to a row.
  */
 @media (min-width: 900px) {
   #exchange {
@@ -3311,76 +3440,79 @@ button:active {
     max-height: 100%;
   }
 
+  #exchange section:first-of-type {
+    flex: 1;
+    align-self: stretch;
+    width: auto;
+    max-width: 940px;
+  }
+
+  #exchange section:last-of-type {
+    align-self: stretch;
+    width: min(300px, 100%);
+  }
+
   #exchange-lots {
     flex: 1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     min-height: 0;
     padding-right: 8px;
     overflow-y: auto;
     scrollbar-color: var(--verdigris) transparent;
     scrollbar-width: thin;
   }
-}
 
-#exchange .tabs button {
-  width: 192px;
-  height: 48px;
-  border: 0;
-  background: url("/assets/ui/exchange/tab_states_96x24.png") 0 0 / 384px 48px;
-  box-shadow: none;
-  color: var(--amber);
-}
-
-#exchange .tabs button[aria-selected="false"] {
-  background-position-x: -192px;
-  color: var(--mist);
-}
-
-#exchange-lots {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 136px);
-  gap: 22px 18px;
+  /* With nothing in it the list takes no room, and the word for that stands at the top. */
+  #exchange-lots:empty {
+    display: none;
+  }
 }
 
 /*
- * A card: the ticket on it, its price on the plate under the ticket, and
- * below the card its name, a line on it and what there is to do.
+ * A card: the ticket with what is left in it on the picture, then its
+ * name, a line on it, and its price beside what there is to do.
  */
 .lot {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 220px;
-  background: url("/assets/ui/exchange/listing_card_states_136x212.png") 0 0 / 408px 212px no-repeat;
-  font-size: 11px;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #24383d;
+  background: #14232a;
+  font-size: 12px;
 }
 
 .lot:hover {
-  background-position-x: -136px;
+  border-color: var(--slate);
 }
 
-/* The ticket at half its size, in its rarity's frame if there is one to be had. */
-.lot img {
+.lot .shot {
+  position: relative;
+  align-self: center;
+  width: 96px;
+  margin-bottom: 8px;
+}
+
+/* The ticket in its rarity's frame: one picture, a frame to each. */
+:is(.lot, .ticket) .shot img {
+  display: block;
+  box-sizing: border-box;
+  width: 96px;
+  aspect-ratio: 112 / 156;
+  padding: 2.6%;
+  background: url("/assets/ui/rarity_frame_112x156.png") 0 0 / 500% 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+}
+
+.lot.spent .shot::after {
+  content: "";
   position: absolute;
-  top: 12px;
-  left: 16px;
-  width: 104px;
-  height: 148px;
-}
-
-.lot[data-rarity] img {
-  top: 8px;
-  left: 12px;
-  width: 112px;
-  height: 156px;
-}
-
-.lot.empty img {
-  filter: opacity(0.55);
-}
-
-.lot.empty b {
-  opacity: 0.6;
+  inset: 0;
+  background: url("/assets/tickets/ticket_spent_overlay.png") 0 0 / 100% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 /* An arm with nothing left in it is cracked and stamped, here and in the Pawn Book. */
@@ -3388,7 +3520,7 @@ button:active {
   filter: saturate(0.35);
 }
 
-:is(.lot, .place).spent::after {
+.place.spent::after {
   content: "";
   position: absolute;
   top: 12px;
@@ -3403,8 +3535,8 @@ button:active {
 /* How many tickets of a kind the card stands for. */
 .lot .count {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: -6px;
+  right: -14px;
   padding: 0 6px;
   border: 2px solid var(--slate);
   background: var(--ink);
@@ -3415,92 +3547,265 @@ button:active {
   line-height: 18px;
 }
 
-/* On the card's plate, beside its coin: what it costs, or the price being named. */
-.lot .plate {
+/* The player's own offer wears a ribbon at the card's corner. */
+.lot .ribbon {
   position: absolute;
-  top: 176px;
-  left: 36px;
-  box-sizing: border-box;
-  width: 88px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--amber);
-  font: inherit;
-  font-size: 12px;
-  line-height: 24px;
-  white-space: nowrap;
-  appearance: textfield;
-}
-
-.lot .plate::placeholder,
-.lot.empty .plate {
-  color: var(--mist);
-}
-
-.lot.empty .plate {
-  font-size: 10px;
-}
-
-.plate i {
+  top: -1px;
+  right: -1px;
+  z-index: 1;
+  padding: 2px 10px;
+  background: var(--verdigris);
+  color: var(--ink);
   font-style: normal;
-}
-
-.plate .up {
-  color: var(--ember);
-}
-
-.plate .down {
-  color: #9be15d;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .lot b {
-  font-size: 13px;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lot span,
+.lot > span,
 .lot small {
   color: var(--mist);
+}
+
+.lot > span {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The player's own offer: a quiet word where the button would be. */
+.lot em {
+  color: var(--verdigris);
+  font-size: 14px;
+  font-style: normal;
+}
+
+/* A card that opens its kind is pressed as a whole. */
+.lot.opens {
+  cursor: pointer;
+}
+
+.lot.opens:focus-visible {
+  outline: 2px solid var(--verdigris);
 }
 
 .lot small:empty {
   display: none;
 }
 
-/* What is left in an arm: a pip for every run it still lasts, and under them the count. */
-.lot .wear {
+/* The price, large, and beside it the one thing there is to do. */
+.lot .row {
   display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 4px;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.lot .price {
   color: var(--bone);
+  font-size: 20px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
-.wear[data-runs]::before {
-  content: "";
-  flex: none;
-  width: 40px;
-  height: 12px;
-  background: url("/assets/ui/wear_pips_20x6.png") 0 0 / 160px 12px;
-  image-rendering: pixelated;
+.lot strong.price::before {
+  content: "●";
+  margin-right: 6px;
+  color: var(--amber);
+  font-size: 14px;
 }
 
-.wear[data-runs="2"]::before {
-  background-position-x: -40px;
+/*
+ * A price to name: the game's own field with the coin in it, a step down
+ * and a step up beside it.
+ */
+.lot .entry {
+  display: flex;
+  gap: 2px;
 }
 
-.wear[data-runs="1"]::before {
-  background-position-x: -80px;
+.entry label {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  width: 70px;
+  height: 32px;
+  padding: 0 6px;
+  border: 2px solid var(--verdigris);
+  background: var(--ink);
 }
 
-.wear[data-runs="0"]::before {
-  background-position-x: -120px;
+.entry label::before {
+  content: "●";
+  margin-right: 5px;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.entry input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--bone);
+  font: inherit;
+  font-size: 14px;
+}
+
+.entry input::placeholder {
+  color: var(--mist);
+  opacity: 0.6;
+}
+
+.entry label:focus-within {
+  border-color: var(--bone);
+}
+
+.lot .entry .step {
+  box-sizing: border-box;
+  width: 22px;
+  padding: 0;
+  border: 2px solid var(--verdigris);
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--verdigris);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+/* On Sell, what is on offer and what can be put on offer side by side, a line between them. */
+.sides {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+
+.sides > div {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.sides > div + div {
+  padding-left: 12px;
+  border-left: 1px solid #24383d;
+}
+
+.sides .heading {
+  margin: 0 0 10px;
+}
+
+.sides ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The field and "Pawn it" are one step and stay on one line. */
+.sides .lot {
+  padding: 12px 10px;
+}
+
+.sides .row {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.sides .entry + button {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+/* What the kind last sold for: one press names that price. */
+.lot .chip {
+  align-self: start;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--verdigris);
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--verdigris);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.lot .chip[hidden] {
+  display: none;
+}
+
+/* What is left in an arm, on the picture: a pip a use for the few, a pip a run for the rest. */
+.wear {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.wear i {
+  width: 6px;
+  height: 8px;
+  background: var(--bone);
+}
+
+.wear i.out {
+  background: #33474d;
+}
+
+.lot .shot .wear {
+  position: absolute;
+  bottom: 2px;
+  left: -2px;
+  padding: 3px 4px;
+  background: var(--ink);
+}
+
+/* What a ticket does, in the game's own panel, under the picture that is pointed at. */
+.lot .tip {
+  position: absolute;
+  top: 158px;
+  right: 6px;
+  left: 6px;
+  z-index: 1;
+  display: none;
+  padding: 8px 10px;
+  border: 2px solid var(--verdigris);
+  background: var(--ink);
+  color: var(--mist);
+  font-size: 11px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.shot:hover ~ .tip {
+  display: block;
+}
+
+.tip b {
+  color: var(--bone);
+  font-size: 12px;
+}
+
+.tip p {
+  margin: 4px 0 0;
 }
 
 .lot button {
-  height: 36px;
-  padding: 0;
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
   font-size: 14px;
 }
 
@@ -3511,7 +3816,8 @@ button:active {
 
 /* The way to every offer of a kind, and back from them: a line and not a button. */
 .lot .more,
-.back button {
+.ticket .more {
+  align-self: start;
   height: auto;
   padding: 0;
   border: 0;
@@ -3524,7 +3830,10 @@ button:active {
   text-decoration: underline;
 }
 
-/* The name of a lot of tickets on the Sell tab, over its cards. */
+#exchange a {
+  color: var(--verdigris);
+}
+
 /* Said in place of the offers when there are none. */
 #exchange-lots .word {
   grid-column: 1 / -1;
@@ -3533,41 +3842,221 @@ button:active {
 
 #exchange-lots .heading {
   grid-column: 1 / -1;
-  color: var(--mist);
+  color: var(--verdigris);
   font-size: 13px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.back {
-  display: flex;
+#exchange-lots .heading.dim {
+  margin-top: 12px;
+  color: var(--mist);
+  opacity: 0.7;
+}
+
+/* Beside the only card, what to do next. */
+#exchange-lots .hint {
+  grid-column: span 2;
+  align-self: center;
+  max-width: 260px;
+  color: var(--mist);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.hint button {
+  display: block;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--verdigris);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* What can be found but is not on offer: a small dim ticket and its name, four to a row. */
+.found {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-column: 1 / -1;
-  align-items: baseline;
-  gap: 14px;
+  gap: 18px;
+  color: var(--mist);
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.found span {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.found img {
+  width: 48px;
+  image-rendering: pixelated;
+}
+
+/* The spent arms, folded away under one bar. */
+.fold {
+  grid-column: 1 / -1;
+  border: 1px solid #24383d;
+  background: #14232a;
+}
+
+.fold button {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mist);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+
+/*
+ * A kind looked into, as a page: the way back, the ticket large on the
+ * left, and beside it what it is and every offer of it in a row.
+ */
+.ticket {
+  display: grid;
+  grid-template-columns: 192px 1fr;
+  grid-column: 1 / -1;
+  gap: 12px 32px;
+  align-items: start;
+}
+
+.ticket .more {
+  grid-column: 1 / -1;
+  justify-self: start;
+  color: var(--verdigris);
   font-size: 13px;
 }
 
-#exchange-sales li {
-  grid-template-columns: 1fr auto auto;
-  border-color: #e8e0cf26;
+.ticket .shot img {
+  width: 192px;
 }
 
-#exchange-sales b {
+.about h3 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 400;
+}
+
+.about h3 a {
+  margin-left: 14px;
+  font-size: 12px;
+}
+
+.about p {
+  max-width: 56ch;
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.about .dim::first-letter {
+  text-transform: uppercase;
+}
+
+.about .dim,
+.about small {
+  color: var(--mist);
+  font-size: 12px;
+}
+
+.about .sold {
+  margin-top: 14px;
+  color: var(--mist);
+}
+
+.about .sold span {
+  color: var(--bone);
+  font-size: 16px;
+}
+
+.about .sold span::before,
+.about .price::before {
+  content: "●";
+  margin-right: 6px;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.about h4 {
+  margin: 20px 0 8px;
+  color: var(--verdigris);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.about ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+/* An offer: who sells, what is left in it, its price, and the one thing to press. */
+.about li {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.4fr 96px;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #24383d;
+  background: #14232a;
+  font-size: 13px;
+}
+
+.about li b {
   overflow: hidden;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#exchange-sales span {
-  color: var(--amber);
+/* The price, and under it a word if it is far over the last sale. */
+.about .cost {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
 }
 
-#exchange-sales span::before {
-  content: "● ";
+.about .price {
+  font-size: 18px;
+  font-weight: 400;
 }
 
-#exchange-note {
+.about .steep {
   color: var(--ember);
+  font-size: 11px;
+  white-space: nowrap;
+  font-style: normal;
+}
+
+.about li > :last-child {
+  justify-self: end;
+}
+
+.about li > em:last-child {
+  color: var(--verdigris);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.about li button {
+  width: 100%;
+  height: 32px;
+  font-size: 14px;
 }
 
 /* How the last run ended, as the Usurer tells it: one card over the dimmed square. */
@@ -4012,5 +4501,274 @@ button:active {
   #ticket .sealed::before,
   #debt.cracked .bar::after {
     animation: none;
+  }
+}
+
+/* The Usurer's letter in the bar: sealed until the errand has been read, then open. */
+#letter.none {
+  display: none;
+}
+
+/* Four looks in one sheet: sealed, opened, done with a tick, and greyed once it cannot be done. */
+#letter i {
+  background: url("/assets/ui/errand/errand_letter_32_states.png") 0 0 / 400% 100%;
+}
+
+#letter.open i {
+  background-position-x: 33.333%;
+}
+
+#letter.done i {
+  background-position-x: 66.667%;
+}
+
+#letter.lost i {
+  background-position-x: 100%;
+}
+
+/* How far a counted errand has come, on a key cap at the slot's other corner. */
+#letter .tally {
+  position: absolute;
+  right: -6px;
+  bottom: -10px;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 1px;
+  border: 0 solid transparent;
+  border-width: 4px 6px 8px;
+  border-image: url("/assets/ui/key_cap_12.png") 2 3 4 fill / 4px 6px 8px;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+#letter .tally:empty {
+  display: none;
+}
+
+/* Done: the slot swells once. */
+#letter.done {
+  animation: kept 0.5s ease-out;
+}
+
+@keyframes kept {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/*
+ * The errand's slip on the results, at twice its size: the name in violet,
+ * what it asked in ink on the dotted line, and the stamp in its box.
+ */
+#story-errand {
+  margin-top: 14px;
+}
+
+#story-errand p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+#story-errand small {
+  display: block;
+  margin-top: 2px;
+  opacity: 0.6;
+}
+
+#story-errand small[hidden] {
+  display: none;
+}
+
+.slip {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 320 / 40;
+  container-type: inline-size;
+  background: url("/assets/ui/errand/errand_slip_320x40.png") 0 0 / 100% 100%;
+  image-rendering: pixelated;
+}
+
+.slip b,
+.slip span {
+  position: absolute;
+  left: 7%;
+  right: 28%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.slip b {
+  top: 12%;
+  color: #6b3fd0;
+  font-size: 3.1cqw;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.slip span {
+  top: 44%;
+  color: #3c281e;
+  font-size: 3.3cqw;
+}
+
+/* The stamp box runs from 238 to 313 of the slip's 320. */
+.slip i {
+  position: absolute;
+  top: 50%;
+  left: 86.1%;
+  height: 50%;
+  transform: translate(-50%, -50%);
+  background: 0 0 / 100% 100% no-repeat;
+}
+
+.slip i.kept {
+  aspect-ratio: 48 / 20;
+  background-image: url("/assets/ui/errand/stamp_kept.png");
+}
+
+.slip i.broken {
+  aspect-ratio: 66 / 20;
+  background-image: url("/assets/ui/errand/stamp_broken.png");
+}
+
+.slip i.unread {
+  height: 60%;
+  aspect-ratio: 28 / 24;
+  background-image: url("/assets/ui/errand/seal_unread_28x24.png");
+}
+
+.slip i.waiting {
+  visibility: hidden;
+}
+
+/* Coming down: four frames at twice the stamp's box, the last of them the stamp as it stays. */
+.slip i.landing {
+  height: 100%;
+  background-size: 400% 100%;
+  animation: landing 0.24s steps(4, jump-none) both;
+}
+
+.slip i.kept.landing {
+  aspect-ratio: 96 / 40;
+  background-image: url("/assets/ui/errand/stamp_kept_land_4.png");
+}
+
+.slip i.broken.landing {
+  aspect-ratio: 132 / 40;
+  background-image: url("/assets/ui/errand/stamp_broken_land_4.png");
+}
+
+@keyframes landing {
+  from {
+    background-position-x: 0;
+  }
+
+  to {
+    background-position-x: 100%;
+  }
+}
+
+/* The mouse reaches the slots of the bar, so that each says what it is when pointed at. */
+#carry .slot {
+  pointer-events: auto;
+}
+
+/*
+ * The Usurer's letter laid open over the run: a sheet of his paper with
+ * the errand on it, at the top between the purse and the clock, clear of
+ * the hero. It takes no clicks, and no key but its own.
+ */
+#errand-card {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: min(520px, 90vw);
+  padding: 12px 18px;
+  border: 3px solid var(--violet);
+  background: #e6d3a3;
+  box-shadow: 0 6px 0 var(--ink);
+  color: #3a2a1c;
+  transform: translateX(-50%);
+  animation: unfold 0.2s ease-out;
+  transition:
+    transform var(--leaves) ease-in,
+    opacity var(--leaves) ease-in;
+  pointer-events: none;
+}
+
+/* Put away, it shrinks into its slot in the bar, so that it is seen where it went. */
+#errand-card.away {
+  opacity: 0;
+}
+
+/* Laid open by itself it shows how long it will lie there. */
+#errand-card.timed::after {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--violet);
+  transform-origin: left;
+  animation: drain var(--lies) linear forwards;
+  content: "";
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+#errand-card[hidden] {
+  display: none;
+}
+
+#errand-card i {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  background: url("/assets/ui/errand/errand_letter_48.png") 100% 0 / 200% 100%;
+  image-rendering: pixelated;
+}
+
+#errand-card p {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+#errand-card .caption {
+  color: #5b34b8;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#errand-card h3 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+#errand-card .pays {
+  font-size: 13px;
+}
+
+#errand-card :is(.pays, small) {
+  opacity: 0.75;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-12px);
   }
 }

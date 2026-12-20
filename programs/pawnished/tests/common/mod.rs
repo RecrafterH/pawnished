@@ -15,7 +15,10 @@ use {
     },
     anchor_spl::{associated_token, token, token_2022},
     ephemeral_rollups_sdk::{
-        consts::{MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID},
+        access_control::structs::EphemeralPermission,
+        consts::{
+            MAGIC_ACCOUNT_VAULT_ID, MAGIC_CONTEXT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID,
+        },
         cpi::DELEGATION_PROGRAM_ID,
         pda::{DELEGATE_BUFFER_TAG, DELEGATION_METADATA_TAG, DELEGATION_RECORD_TAG},
         vrf::consts::VRF_PROGRAM_ID,
@@ -38,8 +41,9 @@ pub use {
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
-        gear::ticket_mint, map::Map, Bag, Contract, Direction, Dungeon, Gear, Good, Hero, Monsters,
-        Phase, PlayerState, Potion, Profile, Record, Region, RoomSize, Run, Stub, Ware,
+        gear::ticket_mint, map::Map, Bag, Contract, Direction, Dungeon, Errand, Gear, Good, Hero,
+        Job, Monsters, Phase, PlayerState, Potion, Profile, Record, Region, RoomSize, Run, Stub,
+        Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -1019,6 +1023,155 @@ impl World {
         }
     }
 
+    /// The same, naming the errand the player took.
+    pub fn close_on_an_errand(&mut self, run: Pubkey, wallet: &Pubkey) -> Result<(), String> {
+        self.close_naming(run, wallet, errand_address(&run, wallet))
+    }
+
+    /// Pays a player out, naming this errand as theirs.
+    pub fn close_naming(
+        &mut self,
+        run: Pubkey,
+        wallet: &Pubkey,
+        errand: Pubkey,
+    ) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        let mut close = instruction(self.closing(run, wallet, team.pubkey()), ix::ClosePlayer {});
+        close.accounts.push(AccountMeta::new(errand, false));
+        close
+            .accounts
+            .push(AccountMeta::new(asked_address(wallet), false));
+        self.send_to(Base, close, &[&team])
+    }
+
+    /// In the lobby: the team pays for a player's errand, as it paid for their seat.
+    pub fn take_errand(&mut self, run: Pubkey, wallet: &Pubkey) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        self.take_errand_as(&team, run, wallet)
+    }
+
+    pub fn take_errand_as(
+        &mut self,
+        payer: &Keypair,
+        run: Pubkey,
+        wallet: &Pubkey,
+    ) -> Result<(), String> {
+        self.send(
+            accounts::TakeErrand {
+                payer: payer.pubkey(),
+                run,
+                player: player_address(&run, wallet),
+                errand: errand_address(&run, wallet),
+                asked: asked_address(wallet),
+                system_program: system_program::ID,
+            },
+            ix::TakeErrand {},
+            payer,
+        )
+    }
+
+    /// Sends the errand to the rollup.
+    pub fn send_errand(&mut self, run: Pubkey, wallet: &Pubkey) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        let errand = errand_address(&run, wallet);
+        let [buffer_errand, delegation_record_errand, delegation_metadata_errand] =
+            handover(&errand);
+        self.send(
+            accounts::SendErrand {
+                payer: team.pubkey(),
+                buffer_errand,
+                delegation_record_errand,
+                delegation_metadata_errand,
+                errand,
+                owner_program: pawnished::id(),
+                delegation_program: DELEGATION_PROGRAM_ID,
+                system_program: system_program::ID,
+            },
+            ix::SendErrand {},
+            &team,
+        )
+    }
+
+    /// Seals it there and asks the oracle for its job, as a stranger.
+    pub fn seal_errand(&mut self, run: Pubkey, wallet: &Pubkey) -> Result<(), String> {
+        let stranger = Keypair::new();
+        let errand = errand_address(&run, wallet);
+        let seal = instruction(
+            accounts::SealErrand {
+                payer: stranger.pubkey(),
+                errand,
+                permission: EphemeralPermission::find_pda(&errand).0,
+                permission_program: PERMISSION_PROGRAM_ID,
+                ephemeral_vault: MAGIC_ACCOUNT_VAULT_ID,
+                magic_program: MAGIC_PROGRAM_ID,
+                oracle_queue: oracle::QUEUE,
+                program_identity: oracle::IDENTITY,
+                vrf_program: VRF_PROGRAM_ID,
+                slot_hashes: SlotHashes::id(),
+                system_program: system_program::ID,
+            },
+            ix::SealErrand {},
+        );
+        self.send_to(Ephemeral, seal, &[&stranger])
+    }
+
+    /// Opens it, which sends it back to Solana.
+    pub fn open_errand(
+        &mut self,
+        run: Pubkey,
+        wallet: &Pubkey,
+        who: &Keypair,
+    ) -> Result<(), String> {
+        let errand = errand_address(&run, wallet);
+        let open = instruction(
+            accounts::OpenErrand {
+                payer: who.pubkey(),
+                errand,
+                permission: EphemeralPermission::find_pda(&errand).0,
+                permission_program: PERMISSION_PROGRAM_ID,
+                ephemeral_vault: MAGIC_ACCOUNT_VAULT_ID,
+                magic_program: MAGIC_PROGRAM_ID,
+                magic_context: MAGIC_CONTEXT_ID,
+            },
+            ix::OpenErrand {},
+        );
+        self.send_to(Ephemeral, open, &[who])?;
+        self.forget_handover(&errand);
+        Ok(())
+    }
+
+    /// What `reader` is shown of an errand on the rollup: nothing, unless
+    /// its permission lets them.
+    pub fn errand_shown_to(
+        &mut self,
+        run: Pubkey,
+        wallet: &Pubkey,
+        reader: Pubkey,
+    ) -> Option<Errand> {
+        self.svm.set_authorized_user(Some(reader));
+        let shown = self
+            .svm
+            .get_account_for(Ephemeral, &errand_address(&run, wallet))
+            .map(|account| Errand::try_deserialize(&mut account.data.as_slice()).unwrap());
+        self.svm.set_authorized_user(None);
+        shown
+    }
+
+    /// Writes a job into a sealed errand, in place of the one the oracle drew.
+    pub fn set_job(&mut self, run: Pubkey, wallet: &Pubkey, job: Job) {
+        let address = errand_address(&run, wallet);
+        let mut account = self.svm.ephemeral().get_account(&address).unwrap();
+        let mut errand = Errand::try_deserialize(&mut account.data.as_slice()).unwrap();
+        errand.job = Some(job);
+        errand
+            .try_serialize(&mut account.data.as_mut_slice())
+            .unwrap();
+        self.svm
+            .ephemeral_mut()
+            .set_account(address, account)
+            .unwrap();
+    }
+
     pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
         let team = self.team.insecure_clone();
         self.send(accounts, ix::ClosePlayer {}, &team)
@@ -1426,6 +1579,13 @@ impl World {
         self.svm.set_sysvar(&clock);
     }
 
+    /// The same on the rollup, which has a clock of its own.
+    pub fn wait_seconds_on_the_rollup(&mut self, seconds: i64) {
+        let mut clock: Clock = self.svm.ephemeral().get_sysvar();
+        clock.unix_timestamp += seconds;
+        self.svm.ephemeral_mut().set_sysvar(&clock);
+    }
+
     pub fn slot(&self) -> u64 {
         self.svm.ephemeral().get_sysvar::<Clock>().slot
     }
@@ -1778,6 +1938,14 @@ pub fn bag_address(wallet: &Pubkey) -> Pubkey {
 
 pub fn record_address(wallet: &Pubkey) -> Pubkey {
     address(&[pawnished::RECORD_SEED, wallet.as_ref()])
+}
+
+pub fn asked_address(wallet: &Pubkey) -> Pubkey {
+    address(&[pawnished::ASKED_SEED, wallet.as_ref()])
+}
+
+pub fn errand_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {
+    address(&[pawnished::ERRAND_SEED, run.as_ref(), wallet.as_ref()])
 }
 
 pub fn player_address(run: &Pubkey, wallet: &Pubkey) -> Pubkey {

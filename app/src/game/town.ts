@@ -59,7 +59,7 @@ const BOARD_AT = { x: 11, y: 3 };
 /** The Usurer stands taller than the wall behind him: the camera leaves this much above the square. */
 const HEADROOM = 32;
 /** How long the price board shows a page, and how often what stands on it is looked at again. */
-const PAGE_MS = 5_000;
+const PAGE_MS = 7_000;
 const BOARD_MS = 500;
 /** A good at par stands at this. */
 const PAR = 10_000n;
@@ -168,6 +168,8 @@ export class Town extends Phaser.Scene {
    */
   private strikeUp(): void {
     if (this.scene.isSleeping()) return;
+    // Nor is it struck up for whoever is on the way back into a run.
+    if (this.session.stage === "entering" || this.session.inRun()) return;
     if (this.sound.locked) {
       return void this.sound.once(Phaser.Sound.Events.UNLOCKED, this.strikeUp, this);
     }
@@ -334,6 +336,8 @@ export class Town extends Phaser.Scene {
       if (this.heard) this.scene.switch("play");
       return;
     }
+    // Whoever turned out to be on the square after all hears it now.
+    if (!this.music!.isPlaying && !this.sound.locked) this.strikeUp();
     if (!square) return;
     square.update(time);
     // The hero on the square is the debtor picked to go down next.

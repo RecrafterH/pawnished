@@ -43,7 +43,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * token that says so: the rollup hands out a challenge, the key signs it,
  * and the token it gets back goes on every request.
  */
-async function signedIn(url: string, signer: TransactionSigner): Promise<string> {
+export async function signedIn(url: string, signer: TransactionSigner): Promise<string> {
   if (!isMessagePartialSigner(signer)) throw new Error("This key cannot sign in to the rollup.");
   const asked = await fetch(`${url}/auth/challenge?pubkey=${signer.address}`);
   const { challenge } = (await asked.json()) as { challenge?: string };
