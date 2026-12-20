@@ -22,8 +22,8 @@ import {
 } from "@solana/kit";
 
 /**
- * Kept with the monsters. Only a sale and the oracle write it; between
- * them the price moves by the clock on its own.
+ * The market of one good, kept with the monsters. Only a sale and the
+ * oracle write it; between them the price moves by the clock on its own.
  */
 export type Market = {
   /**
@@ -40,8 +40,6 @@ export type Market = {
    */
   marks: Array<number>;
   wave: number;
-  /** The last wave in which the oracle was asked for a mark. */
-  asked: number;
 };
 
 export type MarketArgs = Market;
@@ -52,7 +50,6 @@ export function getMarketEncoder(): FixedSizeEncoder<MarketArgs> {
     ["tick", getU32Encoder()],
     ["marks", getArrayEncoder(getU16Encoder(), { size: 3 })],
     ["wave", getU32Encoder()],
-    ["asked", getU32Encoder()],
   ]);
 }
 
@@ -62,7 +59,6 @@ export function getMarketDecoder(): FixedSizeDecoder<Market> {
     ["tick", getU32Decoder()],
     ["marks", getArrayDecoder(getU16Decoder(), { size: 3 })],
     ["wave", getU32Decoder()],
-    ["asked", getU32Decoder()],
   ]);
 }
 

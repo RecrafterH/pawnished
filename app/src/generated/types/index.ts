@@ -12,6 +12,7 @@ export * from "./dice";
 export * from "./direction";
 export * from "./dungeon";
 export * from "./gear";
+export * from "./good";
 export * from "./hero";
 export * from "./kind";
 export * from "./lure";

@@ -1,8 +1,8 @@
 import { proceeds, type Lot } from "./chain/exchange";
-import { GEAR, type Ticket } from "./chain/gear";
+import { GEAR, wear, type Ticket } from "./chain/gear";
 import { coins } from "./chain/heller";
 import type { Session } from "./chain/session";
-import { EXCHANGE_FEE_PERCENT, H_E_L_L_E_R, type Gear } from "./generated";
+import { EXCHANGE_FEE_PERCENT, H_E_L_L_E_R, SCRAP_PRICE, type Gear } from "./generated";
 import { element, takeKeys } from "./hud";
 
 const KINDS = Object.keys(GEAR).map(Number) as Ticket["gear"][];
@@ -13,16 +13,35 @@ function tag<K extends keyof HTMLElementTagNameMap>(name: K, text = "", classNam
   return made;
 }
 
-/** One ticket on a tab: its picture, its name and a line, and on the right what there is to do. */
-function row(gear: Ticket["gear"], line: string, held: boolean, ...deal: HTMLElement[]) {
+/**
+ * A card on a tab: the ticket on it, on its plate a price or a word, under
+ * it the ticket's name and a line, and then what there is to do. A card can
+ * stand for several tickets of a kind, and an arm's says what is left in it.
+ */
+function card(
+  gear: Ticket["gear"],
+  line: string,
+  { held = true, count = 1, left }: { held?: boolean; count?: number; left?: number },
+  plate: HTMLElement,
+  ...deal: (HTMLElement | undefined)[]
+) {
   const made = tag("li", "", held ? "lot" : "lot empty");
   if (held) made.dataset.rarity = GEAR[gear].rarity;
+  made.classList.toggle("spent", left === 0);
   const image = tag("img");
   [image.src, image.alt] = [`/assets/tickets/${GEAR[gear].file}.png`, ""];
-  const [about, right] = [tag("div"), tag("div", "", "deal")];
-  about.append(tag("b", GEAR[gear].name), tag("span", line));
-  right.append(...deal);
-  made.append(image, about, right);
+  plate.classList.add("plate");
+  made.append(image, plate, tag("b", GEAR[gear].name));
+  if (count > 1) made.append(tag("i", `×${count}`, "count"));
+  if (line) made.append(tag("span", line));
+  const worn = wear(gear, left);
+  if (worn) {
+    const pips = tag("span", worn.says, "wear");
+    // The pips are drawn for an arm that lasts three runs.
+    if (worn.whole === 3) pips.dataset.runs = String(worn.runs);
+    made.append(pips);
+  }
+  made.append(...deal.filter((part) => part !== undefined));
   return made;
 }
 
@@ -53,7 +72,8 @@ function ago(seconds: bigint): string {
 
 /**
  * The Pawn Exchange, opened from the square on X or its button. Buy shows
- * each kind of ticket at its cheapest price, Sell the wallet's own tickets.
+ * each kind of ticket at its cheapest price, and every offer of a kind
+ * that is looked into. Sell shows the wallet's own tickets.
  * Every price is in HELLER and is what the buyer pays: the fee comes out of
  * it.
  */
@@ -66,6 +86,8 @@ export function showExchange(session: Session): void {
   ];
   const tabs = { buy: element("exchange-buy"), sell: element("exchange-sell") };
   let tab: keyof typeof tabs = "buy";
+  /** The kind whose every offer is laid out on the Buy tab, if one was looked into. */
+  let opened: Ticket["gear"] | undefined;
 
   /** Does one thing on the Exchange and shows what came of it. */
   const deal = async (doing: Promise<void>) => {
@@ -77,63 +99,112 @@ export function showExchange(session: Session): void {
     fill();
   };
 
-  /** The cheapest of a kind that someone else offers: one that can be bought now, if any. */
-  const cheapest = (gear: Gear): Lot | undefined => {
-    const others = session.lots
+  /** What others offer of a kind: what can be bought now first, and of that the cheapest. */
+  const offered = (gear: Gear): Lot[] =>
+    session.lots
       .filter((lot) => lot.gear === gear && !session.isMine(lot))
       .sort((a, b) => Number(a.inRun) - Number(b.inRun) || Number(a.price - b.price));
-    return others[0];
+
+  /** One lot to buy, with its price against what its kind last sold for. */
+  const offer = (lot: Lot, line: string, more?: HTMLElement) => {
+    const last = session.trade.lastPrice[lot.gear] ?? 0n;
+    const price = tag("strong", coins(lot.price));
+    if (last && lot.price !== last) {
+      const dearer = lot.price > last;
+      price.append(tag("i", dearer ? " ▲" : " ▼", dearer ? "up" : "down"));
+    }
+    const short = (session.pocket ?? 0n) < lot.price;
+    const able = !lot.inRun && !short && !session.trading;
+    const buy = button("Buy", able ? () => void deal(session.buyTicket(lot)) : undefined);
+    const why = lot.inRun ? "Worn in a run just now" : short ? "More than you have" : "";
+    return card(lot.gear, line, { left: lot.left }, price, buy, tag("small", why), more);
   };
 
-  const buying = () =>
-    KINDS.map((gear) => {
-      const lot = cheapest(gear);
+  const buying = () => {
+    const lots = opened === undefined ? [] : offered(opened);
+    // A kind that was looked into and has sold out is shut again.
+    if (lots.length === 0) opened = undefined;
+    if (opened !== undefined) {
+      const back = tag("li", "", "back");
+      const shut = button("← All tickets", () => {
+        opened = undefined;
+        fill();
+      });
+      back.append(shut, tag("b", `${GEAR[opened].name} · ${lots.length} on offer`));
+      return [back, ...lots.map((lot) => offer(lot, `Offered by ${session.names.of(lot.seller)}`))];
+    }
+    return KINDS.map((gear) => {
+      const [cheapest, ...others] = offered(gear);
       const last = session.trade.lastPrice[gear] ?? 0n;
       const sold = last ? `Last sold for ${heller(last)}.` : "None sold yet.";
-      if (!lot) return row(gear, sold, false, tag("small", "None on offer"));
-      const price = tag("strong", heller(lot.price));
-      if (last && lot.price !== last) {
-        const dearer = lot.price > last;
-        price.append(tag("i", dearer ? " ▲" : " ▼", dearer ? "up" : "down"));
-      }
-      const short = (session.pocket ?? 0n) < lot.price;
-      const able = !lot.inRun && !short && !session.trading;
-      const buy = button("Buy", able ? () => void deal(session.buyTicket(lot)) : undefined);
-      const why = lot.inRun ? "Worn in a run just now" : short ? "More than you have" : "";
-      return row(gear, GEAR[gear].does, true, price, buy, tag("small", why));
-    });
-
-  const selling = () =>
-    session.tickets.map((ticket) => {
-      const lot = session.lotOf(ticket);
-      if (lot) {
-        const down = button(
-          "Take down",
-          session.trading ? undefined : () => void deal(session.takeDown(lot)),
-        );
-        return row(ticket.gear, "On offer.", true, tag("strong", heller(lot.price)), down);
-      }
-      const last = session.trade.lastPrice[ticket.gear] ?? 0n;
-      const price = tag("input");
-      Object.assign(price, { type: "number", min: "0", step: "any", placeholder: "0" });
-      price.setAttribute("aria-label", `Price for ${GEAR[ticket.gear].name} in HELLER`);
-      if (last) price.value = coins(last);
-      const asked = tag("label");
-      asked.append(price, " HELLER");
-      const [sell, get] = [button("List"), tag("small")];
-      const reckon = () => {
-        const sum = typed(price.value);
-        get.textContent = sum ? `You receive ${heller(proceeds(sum))}` : "Name your price";
-        sell.disabled = !sum || session.trading;
-      };
-      price.addEventListener("input", reckon);
-      sell.addEventListener("click", () => {
-        const sum = typed(price.value);
-        if (sum) void deal(session.listTicket(ticket, sum));
+      if (!cheapest) return card(gear, sold, { held: false }, tag("small", "None on offer"));
+      const all = button(`All ${others.length + 1} on offer`, () => {
+        opened = gear;
+        fill();
       });
-      reckon();
-      const sold = last ? `Last sold for ${heller(last)}.` : "None sold yet.";
-      return row(ticket.gear, sold, true, asked, sell, get);
+      all.className = "more";
+      return offer(cheapest, GEAR[gear].does, others.length > 0 ? all : undefined);
+    });
+  };
+
+  /** A ticket of the wallet's to put a price on. `count` of them are alike, and one is listed. */
+  const unlisted = (ticket: Ticket, count: number) => {
+    const last = session.trade.lastPrice[ticket.gear] ?? 0n;
+    const price = tag("input");
+    Object.assign(price, { type: "number", min: "0", step: "any", placeholder: "Price" });
+    price.setAttribute("aria-label", `Price for ${GEAR[ticket.gear].name} in HELLER`);
+    if (last) price.value = coins(last);
+    const [sell, get] = [button(count > 1 ? "List one" : "List"), tag("small")];
+    const reckon = () => {
+      const sum = typed(price.value);
+      get.textContent = sum ? `You receive ${heller(proceeds(sum))}` : "Name your price";
+      sell.disabled = !sum || session.trading;
+    };
+    price.addEventListener("input", reckon);
+    price.addEventListener("keydown", ({ key }) => key === "Enter" && sell.click());
+    sell.addEventListener("click", () => {
+      const sum = typed(price.value);
+      if (sum) void deal(session.listTicket(ticket, sum));
+    });
+    reckon();
+    const sold = last ? `Last sold for ${heller(last)}.` : "None sold yet.";
+    return card(ticket.gear, sold, { count, left: ticket.charges?.left }, price, sell, get);
+  };
+
+  /** The wallet's own lot, to take down again. */
+  const listed = (ticket: Ticket, lot: Lot) => {
+    const down = button(
+      "Take down",
+      session.trading ? undefined : () => void deal(session.takeDown(lot)),
+    );
+    const left = ticket.charges?.left;
+    return card(ticket.gear, "On offer.", { left }, tag("strong", coins(lot.price)), down);
+  };
+
+  /** An arm with nothing left in it: the Merchant takes it for its iron, or it is kept. */
+  const spent = (ticket: Ticket) => {
+    const scrap = button(
+      "Scrap it",
+      session.trading ? undefined : () => void deal(session.scrapTicket(ticket)),
+    );
+    const pays = `The Merchant pays ${heller(SCRAP_PRICE)} for the iron.`;
+    const keep = tag("small", "Or keep it: a keepsake in your Pawn Book.");
+    return card(ticket.gear, pays, { left: 0 }, tag("strong", coins(SCRAP_PRICE)), scrap, keep);
+  };
+
+  /** The wallet's tickets, kind by kind. Those that are alike share a card; every arm has its own. */
+  const selling = () =>
+    KINDS.flatMap((gear) => {
+      const mine = session.tickets.filter((ticket) => ticket.gear === gear);
+      const up = mine.flatMap((ticket) => {
+        const lot = session.lotOf(ticket);
+        return lot ? [listed(ticket, lot)] : [];
+      });
+      const rest = mine.filter((ticket) => !session.lotOf(ticket));
+      if (rest.length === 0) return up;
+      if (!GEAR[gear].arm) return [...up, unlisted(rest[0], rest.length)];
+      const arms = rest.map((arm) => (arm.charges?.left === 0 ? spent(arm) : unlisted(arm, 1)));
+      return [...up, ...arms];
     });
 
   function fill(): void {

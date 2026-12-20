@@ -20,6 +20,17 @@ pub fn charges_of(mint: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[CHARGES_SEED, mint.as_ref()], &crate::ID).0
 }
 
+/// What is left in an arm, read from the record of its charges. Nothing
+/// for what is no arm: only an arm has anything to count, and a ticket
+/// written out before there were arms has no record at all.
+pub fn left_in(gear: Gear, record: &AccountInfo) -> Result<Option<u16>> {
+    if gear.charges().0 == 0 {
+        return Ok(None);
+    }
+    let data = record.try_borrow_data()?;
+    Ok(Some(Charges::try_deserialize(&mut &data[..])?.left))
+}
+
 /// Puts on what a hero wears into a run, and returns it with the charges
 /// their arm has for this run. Three accounts follow for each ticket the
 /// wallet shows: its own token account with the one token of the ticket's
@@ -27,7 +38,8 @@ pub fn charges_of(mint: &Pubkey) -> Pubkey {
 /// last wearer. An arm has a fourth, the record of its charges, and what
 /// the hero takes into the run comes off that for good. Whoever bought a
 /// ticket wears it like the one who found it, but nobody wears it while
-/// that last wearer is still in a run.
+/// that last wearer is still in a run, or while it is on offer on the
+/// Pawn Exchange: a buyer gets it as it was listed.
 pub fn put_on<'info>(
     wallet: &Pubkey,
     player: Pubkey,
@@ -50,6 +62,7 @@ pub fn put_on<'info>(
                 token.owner == *wallet && token.amount == 1,
                 PawnError::NotYours
             );
+            require!(token.delegate.is_none(), PawnError::OnOffer);
             token.mint
         };
         // Only this program writes stubs, and one for every ticket's mint.

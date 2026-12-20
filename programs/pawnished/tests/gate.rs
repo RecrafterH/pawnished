@@ -22,7 +22,7 @@ fn at_the_gate_with_a_drop() -> (World, Keypair, Pubkey) {
 /// What the Tollkeeper pays right now for the dust of that one slime.
 fn for_the_dust(w: &World, run: Pubkey) -> u64 {
     let state: Run = w.read(Ephemeral, &run);
-    state.gate_sale(DROP, &w.monsters(run).market, w.slot())
+    state.gate_sale(&[DROP, 0, 0], &w.monsters(run), w.slot())
 }
 
 #[test]
@@ -104,12 +104,12 @@ fn whoever_leaves_takes_home_what_they_carry_less_the_toll() {
     // The Tollkeeper buys the dust, for less than the Merchant would pay.
     let sold = for_the_dust(&w, run);
     let state: Run = w.read(Ephemeral, &run);
-    let price = state.dust_price(&w.monsters(run).market, w.slot());
+    let price = w.monsters(run).price(Good::Dust, state.ticks_at(w.slot()));
     assert_eq!(sold, DROP * price / 10_000 * GATE_SALE_PERCENT / 100);
     w.leave_run(run, &host, 0).unwrap();
     let left = w.player(run, &host);
     // What the dust fetched stays on their account as a figure of its own.
-    assert_eq!((left.dust, left.heller, left.gate_sale), (0, sold, sold));
+    assert_eq!((left.pouch(), left.heller, left.gate_sale), (0, sold, sold));
     // The toll goes on falling for those still inside. Not for them.
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
@@ -165,7 +165,7 @@ fn whoever_is_still_inside_when_the_run_ends_is_treated_as_fallen() {
     w.run_out(run);
     assert!(!w.monsters(run).is_dead(0));
     // The dust in the pouch was never HELLER, so it is simply gone.
-    assert_eq!(w.player(run, &host).dust, DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP);
     w.bring_home(run, &[host.pubkey()]);
 
     let kept = PURSE * KEPT_ON_DEATH_PERCENT / 100;

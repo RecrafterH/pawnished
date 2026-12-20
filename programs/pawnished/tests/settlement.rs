@@ -50,8 +50,8 @@ fn a_run_goes_back_to_solana_when_time_is_up() {
     w.settle(run).unwrap();
     assert!(is_ours(&w, &run) && is_ours(&w, &monsters));
     assert_eq!(w.read::<Run>(Base, &run).phase, Phase::Ended);
-    // Three minutes and the hounds' twenty seconds, at four ticks a second.
-    assert_eq!(w.read::<Monsters>(Base, &monsters).ticks, 800);
+    // Three minutes and the hounds' forty-five seconds, at four ticks a second.
+    assert_eq!(w.read::<Monsters>(Base, &monsters).ticks, 900);
     assert!(!is_ours(&w, &players[0]));
 
     for who in [&guest, &host] {

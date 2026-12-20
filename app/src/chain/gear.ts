@@ -11,9 +11,11 @@ import {
 } from "@solana/kit";
 import {
   BLADE_A_RUN,
+  BLADE_CHARGES,
   BLADE_PRICE,
   BOLT_FAR,
   CROSSBOW_A_RUN,
+  CROSSBOW_CHARGES,
   fetchAllMaybeCharges,
   fetchAllMaybeStub,
   findChargesPda,
@@ -22,12 +24,15 @@ import {
   GLOW_TILES,
   H_E_L_L_E_R as HELLER,
   HAMMER_A_RUN,
+  HAMMER_CHARGES,
   HAMMER_SLOW_PERCENT,
   LASH_A_RUN,
+  LASH_CHARGES,
   LASH_FAR,
   LASH_PRICE,
   PAWNISHED_PROGRAM_ADDRESS,
   PIKE_A_RUN,
+  PIKE_CHARGES,
   PIKE_FAR,
   RING_PERCENT,
   STUB_HOLD_SLOTS,
@@ -47,23 +52,36 @@ export type Rarity = "common" | "rare" | "epic" | "gold";
 /** Where the things that are not trophies come from. */
 const CHEST = "From a chest, in any dungeon.";
 
-/** What can be found in a run and carried out, as its pawn ticket names it. */
+/**
+ * What can be found in a run and carried out, as its pawn ticket names it.
+ * An arm also says what one use of it is called, and how many of them a
+ * hero takes into one run.
+ */
 export const GEAR: Record<
   Exclude<Gear, Gear.None>,
-  { name: string; file: string; does: string; from: string; rarity: Rarity; slot?: Slot }
+  {
+    name: string;
+    file: string;
+    does: string;
+    from: string;
+    rarity: Rarity;
+    slot?: Slot;
+    arm?: { use: string; holds: number; aRun: number };
+  }
 > = {
   [Gear.Hammer]: {
     name: "The Mintmaster's Hammer",
     file: "ticket_hammer",
-    does: `A slam on T throws back and holds what stands around you, and what it fells leaves its dust twice. ${HAMMER_A_RUN} slams in it, and you walk ${HAMMER_SLOW_PERCENT}% slower while one is left.`,
+    does: `A slam on T throws back and holds what stands around you, and what it fells leaves its loot twice. ${HAMMER_A_RUN} slams in it, and you walk ${HAMMER_SLOW_PERCENT}% slower while one is left.`,
     from: "From the Mintmaster, under the Old Mint.",
     rarity: "gold",
     slot: 2,
+    arm: { use: "slam", holds: HAMMER_CHARGES, aRun: HAMMER_A_RUN },
   },
   [Gear.Ring]: {
     name: "Ring of Greed",
     file: "ticket_ring",
-    does: `Kills leave ${RING_PERCENT}% more dust, and monsters notice you from ${GLOW_TILES} tiles further off.`,
+    does: `Kills leave ${RING_PERCENT}% more loot, and monsters notice you from ${GLOW_TILES} tiles further off.`,
     from: CHEST,
     rarity: "common",
     slot: 0,
@@ -113,6 +131,7 @@ export const GEAR: Record<
     from: CHEST,
     rarity: "epic",
     slot: 2,
+    arm: { use: "bolt", holds: CROSSBOW_CHARGES, aRun: CROSSBOW_A_RUN },
   },
   [Gear.Pike]: {
     name: "Pike",
@@ -121,14 +140,16 @@ export const GEAR: Record<
     from: CHEST,
     rarity: "epic",
     slot: 2,
+    arm: { use: "thrust", holds: PIKE_CHARGES, aRun: PIKE_A_RUN },
   },
   [Gear.Lash]: {
     name: "The Usurer's Lash",
     file: "ticket_lash",
-    does: `A crack on T reaches ${LASH_FAR} tiles, drags a monster closer and shakes dust out of it. ${LASH_A_RUN} cracks a run, and each adds ${LASH_PRICE / HELLER} HELLER to what you owe.`,
+    does: `A crack on T reaches ${LASH_FAR} tiles, drags a monster closer and shakes loot out of it. ${LASH_A_RUN} cracks a run, and each adds ${LASH_PRICE / HELLER} HELLER to what you owe.`,
     from: "From the Alpha in Blackwood, and now and then from a chest.",
     rarity: "rare",
     slot: 2,
+    arm: { use: "crack", holds: LASH_CHARGES, aRun: LASH_A_RUN },
   },
   [Gear.Blade]: {
     name: "Brimstone Blade",
@@ -137,8 +158,20 @@ export const GEAR: Record<
     from: "From the Dragon, on his hoard.",
     rarity: "epic",
     slot: 2,
+    arm: { use: "blow", holds: BLADE_CHARGES, aRun: BLADE_A_RUN },
   },
 };
+
+/**
+ * How worn an arm is: what is left in it in words, how many runs that
+ * still lasts, and how many a whole one lasts. Nothing for what is no arm.
+ */
+export function wear(gear: Ticket["gear"], left?: number) {
+  const { arm } = GEAR[gear];
+  if (!arm || left === undefined) return undefined;
+  const says = left === 0 ? "Spent" : `${left} of ${arm.holds} ${arm.use}s left`;
+  return { says, runs: Math.ceil(left / arm.aRun), whole: Math.ceil(arm.holds / arm.aRun) };
+}
 
 /** How far an arm reaches ahead, in tiles. The hammer and the blade are not aimed. */
 export const ARM_FAR: Partial<Record<Gear, number>> = {
@@ -176,11 +209,23 @@ export async function ticketMint(gear: Gear, run: Address, finder: Address): Pro
 type Held = { mint: Address; tokenAmount: { amount: string; decimals: number } };
 
 /**
- * The pawn tickets a wallet holds. A token only counts as one if the program
- * keeps a stub of its mint, so nothing that merely calls itself a ticket is
- * shown.
+ * A wallet's pawn tickets: the ones it holds, and the kinds it held once
+ * and has sold or scrapped since.
  */
-export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promise<Ticket[]> {
+export type Tickets = { held: Ticket[]; once: Ticket["gear"][] };
+
+/** What is left in each of these arms, by the record of its charges. */
+export async function leftIn(rpc: Rpc<SolanaRpcApi>, records: Address[]) {
+  const read = await fetchAllMaybeCharges(rpc, records, { commitment: "confirmed" });
+  return new Map(read.map((charges) => [charges.address, charges.exists ? charges.data.left : 0]));
+}
+
+/**
+ * The pawn tickets of a wallet. A token only counts as one if the program
+ * keeps a stub of its mint, so nothing that merely calls itself a ticket is
+ * shown. The wallet's emptied token accounts say what it held once.
+ */
+export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promise<Tickets> {
   const { value: accounts } = await rpc
     .getTokenAccountsByOwner(
       wallet,
@@ -190,11 +235,12 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
     .send();
   const single = accounts.flatMap(({ pubkey, account }) => {
     const token = (account.data as { parsed?: { info?: Held } }).parsed?.info;
-    return token?.tokenAmount.amount === "1" && token.tokenAmount.decimals === 0
-      ? [{ held: pubkey, mint: token.mint }]
+    const amount = token?.tokenAmount.amount;
+    return token && (amount === "1" || amount === "0") && token.tokenAmount.decimals === 0
+      ? [{ held: pubkey, mint: token.mint, gone: amount === "0" }]
       : [];
   });
-  if (single.length === 0) return [];
+  if (single.length === 0) return { held: [], once: [] };
 
   const places = await Promise.all(single.map(({ mint }) => findStubPda({ mint })));
   const stubs = await fetchAllMaybeStub(
@@ -202,10 +248,12 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
     places.map(([stub]) => stub),
     { commitment: "confirmed" },
   );
-  const kept = single.flatMap((token, i) => {
+  const all = single.flatMap((token, i) => {
     const stub = stubs[i];
     return stub.exists && stub.data.gear !== Gear.None ? [{ ...token, stub }] : [];
   });
+  const once = all.filter(({ gone }) => gone).map(({ stub }) => stub.data.gear as Ticket["gear"]);
+  const kept = all.filter(({ gone }) => !gone);
   // A ticket is its last wearer's until their run is paid out, or a day is over.
   const [wearers, slot] = await Promise.all([
     fetchEncodedAccounts(
@@ -222,14 +270,11 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
         : undefined,
     ),
   );
-  const records = arms.filter((record) => record !== undefined);
-  const left = new Map(
-    (await fetchAllMaybeCharges(rpc, records, { commitment: "confirmed" })).map((charges) => [
-      charges.address,
-      charges.exists ? charges.data.left : 0,
-    ]),
+  const left = await leftIn(
+    rpc,
+    arms.filter((record) => record !== undefined),
   );
-  return kept.map(({ held, mint, stub }, i) => ({
+  const held = kept.map(({ held, mint, stub }, i) => ({
     charges: arms[i] && { record: arms[i], left: left.get(arms[i]) ?? 0 },
     gear: stub.data.gear as Ticket["gear"],
     mint,
@@ -241,6 +286,7 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
       wearers[i].exists &&
       slot <= stub.data.wornAtSlot + STUB_HOLD_SLOTS,
   }));
+  return { held, once };
 }
 
 /**

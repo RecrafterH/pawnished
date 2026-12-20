@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, market::Good, monsters::Monsters, state::*};
 
 /// Sets to work on the chest the hero stands next to. Its lock takes a
 /// moment in which they can do nothing else, and `loot_chest` then takes
@@ -11,7 +11,7 @@ pub struct OpenChest<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
@@ -60,7 +60,7 @@ pub fn handle_loot_chest<'info>(ctx: Context<'info, OpenChest<'info>>) -> Result
 
     // Every chest holds the same dust, so only the colour of its fragments
     // is left to these dice: see `Dice::for_kill`.
-    player.dust += run.slime_drop(player.borrowed);
+    player.loot[Good::Dust as usize] += run.slime_drop(player.borrowed);
     let colour = monsters
         .dice
         .for_kill(slot, &player.wallet, player.last_action)

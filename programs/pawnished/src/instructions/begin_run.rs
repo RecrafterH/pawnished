@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use ephemeral_rollups_sdk::anchor::vrf_callback;
 
-use crate::{dice::Dice, map::Map, monsters::Monsters, state::*};
+use crate::{dice::Dice, map::Map, market::Good, monsters::Monsters, state::*};
 
 /// Only the oracle can send this: it is the answer to `ready_run`. The
 /// player accounts follow in seat order, as `ready_run` named them.
@@ -11,7 +11,7 @@ pub struct BeginRun<'info> {
     #[account(mut)]
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
 }
 
 pub fn handle_begin_run<'info>(
@@ -39,8 +39,10 @@ pub fn handle_begin_run<'info>(
     }
 
     monsters.place(run, &mut dice);
-    monsters.market.open(&mut dice);
-    monsters.dust_left = run.dust_budget();
+    for good in Good::ALL {
+        monsters.markets[good as usize].open(good, &mut dice);
+    }
+    monsters.loot_left = run.loot_budget();
     monsters.dice = dice;
     Ok(())
 }

@@ -5,6 +5,7 @@ use crate::{
     dice::Dice,
     error::PawnError,
     map::Map,
+    market::Good,
     monsters::{Monsters, Swing},
     state::*,
 };
@@ -19,7 +20,7 @@ pub struct Attack<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
@@ -119,9 +120,9 @@ pub fn strike_hero(
 }
 
 /// A hero's blow on monster `i`, by weapon or by ability, and what it leaves
-/// them: the dust the Mintmaster sheds, a fragment, and for a kill its dust
+/// them: the dust the Mintmaster sheds, a fragment, and for a kill its loot
 /// and now and then half a heart back. It answers whether it was a kill
-/// that left dust.
+/// that left loot.
 #[allow(clippy::too_many_arguments)]
 pub fn land(
     run: &Run,
@@ -134,7 +135,7 @@ pub fn land(
     slot: u64,
 ) -> bool {
     let blow = monsters.hit(run, players, i, swing, dice);
-    player.dust += run.master_drop(player.borrowed) * blow.knocked as u64;
+    player.loot[Good::Dust as usize] += run.master_drop(player.borrowed) * blow.knocked as u64;
     // Only a blow at the dungeon's master knocks anything off, and the
     // last one leaves what he had to whoever struck it.
     if blow.killed && blow.knocked > 0 {
@@ -145,7 +146,7 @@ pub fn land(
         *held = held.saturating_add(1);
     }
     if blow.pays {
-        player.dust += monsters.leave_dust(run, player);
+        monsters.leave_loot(run, player, i);
         let wounds = &mut monsters.damage[player.seat as usize];
         let due = *wounds > 0 && slot >= player.next_heart_slot;
         if due && dice.below(HEART_ONE_IN) == 0 {

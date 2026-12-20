@@ -1,6 +1,12 @@
 use anchor_lang::prelude::*;
 
-use crate::{constants::*, error::PawnError, map::Map, market::Market, monsters::Monsters};
+use crate::{
+    constants::*,
+    error::PawnError,
+    map::Map,
+    market::{Good, GOODS},
+    monsters::Monsters,
+};
 
 /// The dungeons under the town. Each has its own maps, its own pack and
 /// its own master.
@@ -320,6 +326,28 @@ impl Stub {
             || last.data_is_empty()
             || slot > self.worn_at_slot + STUB_HOLD_SLOTS
     }
+}
+
+/// What a wallet calls itself.
+#[account]
+#[derive(InitSpace)]
+pub struct Profile {
+    pub wallet: Pubkey,
+    #[max_len(NAME_MAX)]
+    pub name: String,
+    pub named_at_slot: u64,
+    pub bump: u8,
+}
+
+/// The claim on a name, at an address made from the name in small letters.
+/// While it stands, nobody else takes that name.
+#[account]
+#[derive(InitSpace)]
+pub struct NameClaim {
+    pub wallet: Pubkey,
+    /// Whoever paid the rent, which goes back to them.
+    pub payer: Pubkey,
+    pub bump: u8,
 }
 
 /// A pawn ticket offered on the Pawn Exchange. It may hand the ticket to
@@ -751,15 +779,22 @@ impl Run {
     pub fn drop_budget(&self) -> u64 {
         let chests = Map::of(self).chests() as u64 * self.slime_drop(self.loan_limit());
         let hoard = self.room.master_health() as u64 * self.master_drop(self.loan_limit());
-        (self.dust_budget() + chests + hoard) * PRICE_CEILING_BPS / 10_000
+        (self.loot_budget() + chests + hoard) * PRICE_CEILING_BPS / 10_000
     }
 
-    /// All the dust a run's slimes and their like ever leave, counted at
-    /// par. They keep coming back, so each kill takes a share of what is
-    /// left of this and the dungeon slowly runs dry. A chest is opened once
-    /// and the Mintmaster falls once, so theirs needs no such pool.
-    pub fn dust_budget(&self) -> u64 {
+    /// All that a run's slimes and their like ever leave, of every good
+    /// and counted at par. They keep coming back, so each kill takes a
+    /// share of what is left of this and the dungeon slowly runs dry. A
+    /// chest is opened once and the Mintmaster falls once, so theirs needs
+    /// no such pool.
+    pub fn loot_budget(&self) -> u64 {
         self.room.paid_kills() * self.slime_drop(self.loan_limit())
+    }
+
+    /// The good this run is after, known from the lobby on. It goes round
+    /// with the number of the run.
+    pub fn wanted(&self) -> Good {
+        Good::ALL[(self.run_id % GOODS as u64) as usize]
     }
 
     /// The tick at which the gate opens.
@@ -767,21 +802,21 @@ impl Run {
         (self.room.gate_slots() / TICK_SLOTS) as u32
     }
 
-    /// The Merchant's price for dust at `slot`, in hundredths of a percent
-    /// of par.
-    pub fn dust_price(&self, market: &Market, slot: u64) -> u64 {
-        market.price(self.ticks_at(slot))
-    }
-
-    /// What the Tollkeeper pays for the dust a hero still has at the gate.
-    pub fn gate_sale(&self, dust: u64, market: &Market, slot: u64) -> u64 {
-        dust * self.dust_price(market, slot) / 10_000 * GATE_SALE_PERCENT / 100
+    /// What the Tollkeeper pays for what a hero still carries at the gate,
+    /// each good at his share of the Merchant's price for it.
+    pub fn gate_sale(&self, loot: &[u64; GOODS], monsters: &Monsters, slot: u64) -> u64 {
+        let tick = self.ticks_at(slot);
+        let worth = |good: Good| loot[good as usize] * monsters.price(good, tick) / 10_000;
+        Good::ALL
+            .into_iter()
+            .map(|good| worth(good) * GATE_SALE_PERCENT / 100)
+            .sum()
     }
 
     /// The HELLER a player carries: the purse, what they have won and what
     /// is left of a loan after its fee, less what the Usurer and his
     /// imps collected, what they threw at him and what a Pinchbat has of
-    /// theirs, and what they put on other heads. Dust is not HELLER until
+    /// theirs, and what they put on other heads. Loot is not HELLER until
     /// it is sold.
     pub fn carried(&self, player: &PlayerState, monsters: &Monsters) -> u64 {
         self.purse + player.heller + player.borrowed
@@ -871,15 +906,17 @@ impl Run {
     }
 
     /// What a player owes at `slot`. Interest runs until the gate opens.
-    /// Then the loans are called in, and a debt doubles at every call. What
-    /// the lash and the blade have cost comes on top and does not double.
-    /// One the Usurer has collected is paid.
+    /// Then the loans are called in, and a debt doubles at every call until
+    /// time is up: after that the hounds do his collecting. What the lash
+    /// and the blade have cost comes on top and does not double. One the
+    /// Usurer has collected is paid.
     pub fn debt(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> u64 {
         if monsters.collected[player.seat as usize] > 0 {
             return 0;
         }
         let gate = self.gate_opens_at_slot();
-        let calls = slot.saturating_sub(gate) / self.room.call_in_slots();
+        let called = slot.min(self.time_up_slot()).saturating_sub(gate);
+        let calls = called / self.room.call_in_slots();
         (player.debt_at(slot.min(gate)) << calls) + player.charged
     }
 
@@ -977,11 +1014,11 @@ pub struct PlayerState {
     pub last_action: u32,
     /// The rollup slot at which the next one is due.
     pub next_action_slot: u64,
-    /// HELLER won in this run so far, from selling dust and from other heroes.
+    /// HELLER won in this run so far, from selling loot and from other heroes.
     pub heller: u64,
-    /// Gilded dust in the pouch, counted by what it fetches at par. Whoever
-    /// falls with it loses it.
-    pub dust: u64,
+    /// What is in the pouch of each good, counted by what it fetches at
+    /// par. Whoever falls with it loses it.
+    pub loot: [u64; GOODS],
     /// HELLER thrown in the Usurer's way. It stays in the run's escrow and
     /// goes back to the vault with the rest.
     pub thrown: u64,
@@ -1014,7 +1051,7 @@ pub struct PlayerState {
     /// The rollup slot at which the hero went out through the gate. Zero
     /// while they are inside.
     pub left_at_slot: u64,
-    /// What the Tollkeeper paid them for the dust they still had there.
+    /// What the Tollkeeper paid them for what they still carried there.
     pub gate_sale: u64,
     /// What they have found in this run: the Mintmaster's hammer if they
     /// struck him down, or what a chest held. Out through the gate with
@@ -1064,7 +1101,7 @@ impl PlayerState {
             last_action: 0,
             next_action_slot: 0,
             heller: 0,
-            dust: 0,
+            loot: [0; GOODS],
             thrown: 0,
             borrowed: 0,
             borrowed_at_slot: 0,

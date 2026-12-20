@@ -1,9 +1,12 @@
 import Phaser from "phaser";
 import type { Session } from "../chain/session";
-import { Direction, SLOTS_PER_SECOND, STEP_SLOTS } from "../generated";
+import { Direction, SLOTS_PER_SECOND, STEP_SLOTS, TILT_PERCENT, Gear } from "../generated";
 import { animateActors, Bystander, HeroActor, loadActors } from "./actors";
-import { loadBoard, PriceBoard } from "./board";
-import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, TILE, TOWN } from "./dungeon";
+import { aPiece, GOODS } from "../chain/market";
+import { coins } from "../chain/heller";
+import { WANTED_MS, wantedAt } from "../chain/session";
+import { DOWN, loadBoard, PriceBoard, UP, type Page } from "./board";
+import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, RUN_HEIGHT, TILE, TOWN } from "./dungeon";
 import { ahead } from "./floor";
 import { animateRun, loadRun } from "./play";
 import { loadPointers, Pointer, POINTS } from "./pointer";
@@ -11,7 +14,7 @@ import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 import { loadWalking, Walking } from "./walking";
 
 /** A place in town where something can be done. */
-export type Station = "gate" | "usurer" | "merchant";
+export type Station = "gate" | "usurer" | "merchant" | "exchange" | "debtors";
 
 /**
  * The markers of the drawn town that make a station. A marker on the floor
@@ -27,6 +30,8 @@ const STATIONS: Record<string, { station: Station; below?: number }> = {
   usurer_stall: { station: "usurer" },
   "landmark:usurer_stall": { station: "usurer", below: 2 },
   [MERCHANT_STALL]: { station: "merchant", below: 1 },
+  "prop:stall_cosmetics": { station: "exchange", below: 1 },
+  bounty_board: { station: "debtors", below: 2 },
 };
 /**
  * The name plates that hang in the square: the marker each hangs over, and
@@ -36,15 +41,50 @@ const STATIONS: Record<string, { station: Station; below?: number }> = {
 const PLATES: Record<string, { plate: string; above: number }> = {
   [MERCHANT_STALL]: { plate: "merchant", above: 24 },
   "npc:tollkeeper": { plate: "tollkeeper", above: 20 },
+  "prop:stall_cosmetics": { plate: "pawn_exchange", above: 24 },
+  bounty_board: { plate: "debtors", above: 4 },
 };
 /** Over everything that stands in the square. */
 const PLATE_DEPTH = 900_000;
 /** How the stalls of the townsfolk are named, each after who keeps it. */
 const STALL = "prop:stall_";
-/** The price board stands at the square's right edge: the tile its posts end on. */
-const BOARD_AT = { x: 12, y: 5 };
+/**
+ * The price board stands on the square's right, beside the Tollkeeper
+ * and clear of the card the page lays over the bottom corner:
+ * the tile its posts end on.
+ */
+const BOARD_AT = { x: 11, y: 3 };
 /** The Usurer stands taller than the wall behind him: the camera leaves this much above the square. */
 const HEADROOM = 32;
+/** How long the price board shows a page, and how often what stands on it is looked at again. */
+const PAGE_MS = 5_000;
+const BOARD_MS = 500;
+/** A good at par stands at this. */
+const PAR = 10_000n;
+const CLOSES_KEY = "pawnished.closes";
+const named = (name: string) => name[0].toUpperCase() + name.slice(1);
+
+/**
+ * What the goods stood at when the player's last run ended. The session
+ * knows it until the page is loaded again, and the browser after that.
+ */
+function lastCloses(fresh?: bigint[]): bigint[] | undefined {
+  if (fresh) {
+    const kept = JSON.stringify(fresh.map(String));
+    if (localStorage.getItem(CLOSES_KEY) !== kept) localStorage.setItem(CLOSES_KEY, kept);
+    return fresh;
+  }
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(CLOSES_KEY) ?? "null");
+    const whole = Array.isArray(kept) && kept.length === GOODS.length;
+    return whole ? kept.map((price) => BigInt(String(price))) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The camera keeps the hero this far below the middle of the screen, in the map's pixels. */
+const LOOK_UP = 1.5 * TILE;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 /** About the height of the card and the panels the page lays over the foot of the screen, in its pixels. */
 const FOOT = 230;
@@ -66,6 +106,7 @@ export class Town extends Phaser.Scene {
   private usurers: Usurer[] = [];
   private keepers: Bystander[] = [];
   private board?: PriceBoard;
+  private boardDue = 0;
   /** An arrow to the Merchant and one to the gate, each with the place it points at. */
   private ways: { pointer: Pointer; to: { x: number; y: number } }[] = [];
   private stations: { station: Station; x: number; y: number; reach: number }[] = [];
@@ -126,6 +167,68 @@ export class Town extends Phaser.Scene {
     this.tweens.killTweensOf(music);
     music.play({ volume: 0 });
     this.tweens.add({ targets: music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
+  }
+
+  /**
+   * What the price board says just now. It turns its pages by the clock:
+   * the good the next runs are after, what the goods stood at when the
+   * player's last run ended, the cheapest tickets on offer, and what was
+   * sold last.
+   */
+  private page(): Page {
+    const { session } = this;
+    const now = Date.now();
+    const left = WANTED_MS - (now % WANTED_MS);
+    const [minutes, seconds] = [Math.floor(left / 60_000), Math.floor(left / 1000) % 60];
+    const wanted: Page = {
+      caption: "WANTED BELOW",
+      rows: [
+        { left: named(GOODS[wantedAt(now)].name), right: `+${TILT_PERCENT}% ▲`, colour: UP },
+        { left: "more from kills" },
+        { left: `next in ${minutes}:${String(seconds).padStart(2, "0")}` },
+      ],
+    };
+
+    const closes = lastCloses(session.closes);
+    const closed: Page[] = closes
+      ? [
+          {
+            caption: "YOUR LAST CLOSE",
+            rows: GOODS.map(({ good, name }) => {
+              const above = closes[good] >= PAR;
+              return {
+                left: named(name),
+                right: `${aPiece(good, closes[good])} ${above ? "▲" : "▼"}`,
+                colour: above ? UP : DOWN,
+              };
+            }),
+          },
+        ]
+      : [];
+
+    const cheapest = [...session.lots].sort((a, b) => Number(a.price - b.price)).slice(0, 3);
+    const offers = cheapest.map((lot) => ({ left: Gear[lot.gear], right: coins(lot.price) }));
+
+    const { sales } = session.trade;
+    const sold = sales.slice(0, 3).map((sale, at) => {
+      // Against what the same kind went for the time before.
+      const before = sales.slice(at + 1).find(({ gear }) => gear === sale.gear);
+      const same = !before || before.price === sale.price;
+      const dearer = !same && sale.price > before.price;
+      return {
+        left: Gear[sale.gear],
+        right: `${coins(sale.price)}${same ? "" : dearer ? " ▲" : " ▼"}`,
+        colour: same ? undefined : dearer ? UP : DOWN,
+      };
+    });
+
+    const pages = [
+      wanted,
+      ...closed,
+      { caption: "ON OFFER", rows: offers.length ? offers : [{ left: "No offers yet" }] },
+      { caption: "LAST SOLD", rows: sold.length ? sold : [{ left: "No sales yet" }] },
+    ];
+    return pages[Math.floor(now / PAGE_MS) % pages.length];
   }
 
   /** Looks at the Pawn Exchange for the price board. A look that fails leaves the board as it is. */
@@ -190,26 +293,24 @@ export class Town extends Phaser.Scene {
   }
 
   /**
-   * Sets how far the camera may go with the hero. A screen that takes in the
-   * whole square shows it in the middle and stays there. On a smaller one
-   * the camera follows, and far enough down that the hero is never under
-   * what the page lays over the foot of the screen.
+   * Sets how the camera shows the square: as close as a dungeon. A screen
+   * that takes in the whole square shows it in the middle of what the page
+   * leaves free above its foot, and stays there. On a smaller one the
+   * camera follows the hero and looks a little ahead of them up the
+   * square, so the gate and the Usurer are in view from where they come up.
    */
   private frame(): void {
     const { square } = this;
     if (!square) return;
-    fitCamera(this);
+    fitCamera(this, RUN_HEIGHT);
     const camera = this.cameras.main;
     const view = { width: this.scale.width / camera.zoom, height: this.scale.height / camera.zoom };
     const width = Math.max(square.width, view.width);
-    const reach = HEADROOM + square.height + FOOT / camera.zoom;
+    const foot = FOOT / camera.zoom;
+    const reach = HEADROOM + square.height + foot;
     const fits = view.height >= reach;
-    camera.setBounds(
-      (square.width - width) / 2,
-      fits ? (square.height - view.height) / 2 : -HEADROOM,
-      width,
-      fits ? view.height : reach,
-    );
+    const above = Math.max(HEADROOM, (view.height - foot - square.height) / 2);
+    camera.setBounds((square.width - width) / 2, -above, width, fits ? view.height : reach);
   }
 
   update(time: number): void {
@@ -229,7 +330,7 @@ export class Town extends Phaser.Scene {
       // where it is and glides on, as it did behind the one before.
       const camera = this.cameras.main;
       const { scrollX, scrollY } = camera;
-      camera.startFollow(this.hero.sprite, true, 0.2, 0.2);
+      camera.startFollow(this.hero.sprite, true, 0.2, 0.2, 0, LOOK_UP);
       if (swapped) camera.setScroll(scrollX, scrollY);
     }
     const direction = this.walking!.held();
@@ -251,7 +352,11 @@ export class Town extends Phaser.Scene {
     )?.station;
     this.usurers.forEach((usurer) => usurer.offer(this.station === "usurer"));
     this.keepers.forEach((keeper) => keeper.notice(this.hero!.sprite));
-    this.board?.show(session.trade);
+    // The board turns its pages by the clock, not by the frame.
+    if (time >= this.boardDue) {
+      this.boardDue = time + BOARD_MS;
+      this.board?.show(this.page());
+    }
     this.ways.forEach(({ pointer, to }) => pointer.point(to));
   }
 }

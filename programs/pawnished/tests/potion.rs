@@ -32,7 +32,7 @@ fn three_fragments_of_a_colour_brew_its_potion() {
     assert_eq!(player.potions, [1, 0, 0]);
     assert_eq!(w.monsters(run).damage[0], 35 - POTION_HEAL);
     // It is not money: nothing else about the hero changed.
-    assert_eq!((player.heller, player.dust), (0, 0));
+    assert_eq!((player.heller, player.pouch()), (0, 0));
 }
 
 #[test]

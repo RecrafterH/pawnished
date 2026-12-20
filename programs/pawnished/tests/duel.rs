@@ -159,7 +159,7 @@ fn what_a_debtor_won_is_not_for_the_killer() {
     w.place(run, b, (x - 1, y));
     hunt(&mut w, run, b, 0);
     assert_eq!(
-        w.player(run, b).dust,
+        w.player(run, b).pouch(),
         3 * PURSE * pawnished::SLIME_DROP_PERCENT / 100
     );
     w.place(run, b, merchant(RoomSize::Duel));

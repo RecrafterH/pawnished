@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import type { Drawn } from "../chain/lobbies";
-import { compose, type Lights, type Marker, type Tiled } from "./compose";
+import { compose, ROOM, type Lights, type Marker, type Tiled } from "./compose";
 import { KIT } from "./kit";
 
 /** One tile, in pixels of the art. */
@@ -64,8 +64,31 @@ const LIGHTS: Record<string, typeof LIGHT> = {
 type Tileset = {
   name: string;
   image: string;
-  tiles?: { id: number; animation?: { tileid: number; duration: number }[] }[];
+  columns: number;
+  tiles?: { id: number; type?: string; animation?: { tileid: number; duration: number }[] }[];
 };
+/**
+ * In the wood no floor ends in a straight line. Where two kinds of ground
+ * meet, the one grows into the other in tufts this deep at most, in steps
+ * of two pixels like everything drawn here. A trodden path is always the
+ * ground that gets grown over.
+ */
+const OVERGROWN = {
+  place: "blackwood",
+  layer: "floor_style",
+  path: "floor_path",
+  step: 2,
+  deep: 4,
+};
+/**
+ * Every room of the wood has ground of its own, and in a doorway the two
+ * met in a straight line. A doorway is trodden to a path instead, which
+ * both rooms grow into. A doorway is a gap of at most this many tiles in
+ * the trees along the edge of a room.
+ */
+const DOORWAY = 2;
+/** Fog is drawn as whole square tiles, which shows in a lit room. It is left out. */
+const LEFT_OUT = "fog";
 /** A tile that changes its picture: where it is and the pictures it runs through. */
 type Flicker = {
   tile: Phaser.Tilemaps.Tile;
@@ -224,21 +247,32 @@ export class Dungeon {
         animated.set(first + tile.id, frames);
       }
     });
+    // What each tile is called, without the number of its variant.
+    const kinds = new Map<number, string>();
+    tilesets.forEach((set, i) => {
+      for (const { id, type: called } of set.tiles ?? []) {
+        if (called) kinds.set(drawn.tilesets[i].firstgid + id, called.replace(/_\d+$/, ""));
+      }
+    });
 
-    for (const { name, type, data } of drawn.layers) {
+    for (const { name, type, data: laid } of drawn.layers) {
       // The collision layer is for the program, not for the eye.
-      if (type !== "tilelayer" || name === "collision" || !data?.some(Boolean)) continue;
+      if (type !== "tilelayer" || name === "collision" || !laid?.some(Boolean)) continue;
+      const wood = place === OVERGROWN.place && name === OVERGROWN.layer;
+      const data = wood ? this.trodden(drawn, laid, kinds) : laid;
       const layer = map.createBlankLayer(name, sheets)!.setDepth(FLOOR_DEPTH);
       data.forEach((cell, at) => {
         if (cell === 0) return;
         // The top bits say which way the tile is turned.
         const gid = cell & ~TURNED;
+        if (kinds.get(gid) === LEFT_OUT) return;
         const tile = layer.putTileAt(gid, at % drawn.width, Math.floor(at / drawn.width))!;
         tile.flipX = (cell & FLIPPED_X) !== 0;
         tile.flipY = (cell & FLIPPED_Y) !== 0;
         const frames = animated.get(gid);
         if (frames) this.flickers.push({ tile, frames, length: frames[frames.length - 1].until });
       });
+      if (wood) this.things.push(this.overgrow(scene, drawn, tilesets, data, kinds));
     }
 
     for (const marker of markers) {
@@ -330,6 +364,95 @@ export class Dungeon {
       const at = time % length;
       tile.index = frames.find((frame) => at < frame.until)!.index;
     }
+  }
+
+  /** The ground of a map with a path laid through every doorway between two rooms. */
+  private trodden(drawn: Tiled, ground: number[], kinds: Map<number, string>): number[] {
+    const paths = [...kinds].filter(([, kind]) => kind === OVERGROWN.path).map(([gid]) => gid);
+    if (paths.length === 0) return ground;
+    const wide = DOORWAY;
+    const wall = (x: number, y: number) =>
+      x < 0 || y < 0 || x >= drawn.width || y >= drawn.height || this.walls[y * drawn.width + x];
+    /** Whether a tile is on the edge of its room. */
+    const edge = (at: number) => at % ROOM === 0 || at % ROOM === ROOM - 1;
+    /** How wide the gap in the wall is that a tile stands in, along one line. */
+    const gap = (x: number, y: number, dx: number, dy: number) => {
+      let [back, on] = [1, 1];
+      while (back <= wide && !wall(x - back * dx, y - back * dy)) back++;
+      while (on <= wide && !wall(x + on * dx, y + on * dy)) on++;
+      return back + on - 1;
+    };
+    return ground.map((cell, at) => {
+      const [x, y] = [at % drawn.width, Math.floor(at / drawn.width)];
+      const doorway =
+        !wall(x, y) &&
+        ((edge(x) && gap(x, y, 0, 1) <= wide) || (edge(y) && gap(x, y, 1, 0) <= wide));
+      return doorway ? paths[(x + y) % paths.length] : cell;
+    });
+  }
+
+  /**
+   * Draws the tufts where two kinds of ground meet, over the layer they are
+   * on: a picture as large as the map, made once.
+   */
+  private overgrow(
+    scene: Phaser.Scene,
+    drawn: Tiled,
+    tilesets: Tileset[],
+    ground: number[],
+    kinds: Map<number, string>,
+  ): Phaser.GameObjects.Image {
+    const key = "overgrown";
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    const canvas = scene.textures.createCanvas(key, this.width, this.height)!;
+    const pen = canvas.getContext();
+    const { step, deep, path } = OVERGROWN;
+    /** Where a tile is on its sheet. */
+    const cut = (gid: number) => {
+      let i = drawn.tilesets.length - 1;
+      while (drawn.tilesets[i].firstgid > gid) i--;
+      const at = gid - drawn.tilesets[i].firstgid;
+      const { name, columns } = tilesets[i];
+      const sheet = scene.textures.get(name).getSourceImage() as CanvasImageSource;
+      return { sheet, x: (at % columns) * TILE, y: Math.floor(at / columns) * TILE };
+    };
+    const floor = (x: number, y: number) =>
+      x < drawn.width && y < drawn.height && !this.walls[y * drawn.width + x]
+        ? ground[y * drawn.width + x] & ~TURNED
+        : 0;
+    for (let y = 0; y < drawn.height; y++) {
+      for (let x = 0; x < drawn.width; x++) {
+        const here = floor(x, y);
+        if (!here) continue;
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+        ]) {
+          const there = floor(x + dx, y + dy);
+          if (!there || kinds.get(here) === kinds.get(there)) continue;
+          // The path is grown over, whichever side of the edge it is on.
+          const inward = kinds.get(here) === path;
+          const from = inward ? there : here;
+          const [tx, ty] = inward ? [x, y] : [x + dx, y + dy];
+          const { sheet, x: sx, y: sy } = cut(from);
+          for (let along = 0; along < TILE; along += step) {
+            // The same edge always grows the same tufts.
+            const dice = Math.imul(
+              (x * 73856093) ^ (y * 19349663) ^ (along * 83492791) ^ dx,
+              2654435761,
+            );
+            const depth = step * ((dice >>> 16) % (deep + 1));
+            if (depth === 0) continue;
+            // The strip of the tile grown into that lies against the edge.
+            const far = inward ? TILE - depth : 0;
+            const [lx, ly, w, h] = dx ? [far, along, depth, step] : [along, far, step, depth];
+            pen.drawImage(sheet, sx + lx, sy + ly, w, h, tx * TILE + lx, ty * TILE + ly, w, h);
+          }
+        }
+      }
+    }
+    canvas.refresh();
+    return scene.add.image(0, 0, key).setOrigin(0).setDepth(FLOOR_DEPTH);
   }
 
   destroy(): void {

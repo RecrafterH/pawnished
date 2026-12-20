@@ -38,8 +38,8 @@ pub use {
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
-        gear::ticket_mint, map::Map, Bag, Contract, Direction, Dungeon, Gear, Hero, Monsters,
-        Phase, PlayerState, Potion, Record, Region, RoomSize, Run, Stub, Ware,
+        gear::ticket_mint, map::Map, Bag, Contract, Direction, Dungeon, Gear, Good, Hero, Monsters,
+        Phase, PlayerState, Potion, Profile, Record, Region, RoomSize, Run, Stub, Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -813,15 +813,26 @@ impl World {
         self.send_to(Ephemeral, borrow, &[who])
     }
 
+    /// Sells the dust a hero carries.
     pub fn sell(&mut self, run: Pubkey, who: &Keypair, min_heller: u64) -> Result<(), String> {
+        self.sell_good(run, who, Good::Dust, min_heller)
+    }
+
+    pub fn sell_good(
+        &mut self,
+        run: Pubkey,
+        who: &Keypair,
+        good: Good,
+        min_heller: u64,
+    ) -> Result<(), String> {
         let sell = instruction(
-            accounts::SellDust {
+            accounts::SellLoot {
                 session: who.pubkey(),
                 run,
                 monsters: monsters_address(&run),
                 player: player_address(&run, &who.pubkey()),
             },
-            ix::SellDust { min_heller },
+            ix::SellLoot { good, min_heller },
         );
         self.send_to(Ephemeral, sell, &[who])
     }
@@ -1144,6 +1155,7 @@ impl World {
                 mint: *mint,
                 ticket: ticket_address(&seller.pubkey(), mint),
                 stub: stub_address(mint),
+                charges: charges_address(mint),
                 listing: listing_address(mint, &seller.pubkey()),
                 exchange: exchange_address(),
                 token_program: token_2022::ID,
@@ -1168,13 +1180,27 @@ impl World {
         )
     }
 
-    /// Buys what a seller has listed, at the price the buyer saw.
+    /// Buys what a seller has listed, at the price the buyer saw and with
+    /// what is left in it right now.
     pub fn buy_ticket(
         &mut self,
         buyer: &Keypair,
         seller: &Pubkey,
         mint: &Pubkey,
         price: u64,
+    ) -> Result<(), String> {
+        let left = self.charges(mint);
+        self.buy_ticket_seen(buyer, seller, mint, price, left)
+    }
+
+    /// Buys a listed ticket that the buyer saw with `left` in it.
+    pub fn buy_ticket_seen(
+        &mut self,
+        buyer: &Keypair,
+        seller: &Pubkey,
+        mint: &Pubkey,
+        price: u64,
+        left: u16,
     ) -> Result<(), String> {
         let buyer_heller = self.stock(&buyer.pubkey());
         self.send(
@@ -1187,6 +1213,7 @@ impl World {
                 mint: *mint,
                 stub: stub_address(mint),
                 wearer: self.read::<Stub>(Base, &stub_address(mint)).wearer,
+                charges: charges_address(mint),
                 ticket: ticket_address(seller, mint),
                 bought: ticket_address(&buyer.pubkey(), mint),
                 bank: bank_address(),
@@ -1199,8 +1226,108 @@ impl World {
                 associated_token_program: associated_token::ID,
                 system_program: system_program::ID,
             },
-            ix::BuyTicket { price },
+            ix::BuyTicket { price, left },
             buyer,
+        )
+    }
+
+    /// Takes a name for a wallet. Whoever had one gives it up with it.
+    pub fn set_name(&mut self, wallet: &Keypair, name: &str) -> Result<(), String> {
+        let profile = profile_address(&wallet.pubkey());
+        let had = self
+            .svm
+            .get_account_for(Base, &profile)
+            .filter(|account| !account.data.is_empty())
+            .map(|_| self.read::<Profile>(Base, &profile).name);
+        self.set_name_giving_up(wallet, name, had.as_deref())
+    }
+
+    pub fn set_name_giving_up(
+        &mut self,
+        wallet: &Keypair,
+        name: &str,
+        given_up: Option<&str>,
+    ) -> Result<(), String> {
+        self.send(
+            accounts::SetName {
+                payer: self.team.pubkey(),
+                wallet: wallet.pubkey(),
+                profile: profile_address(&wallet.pubkey()),
+                claim: name_address(name),
+                given_up: given_up.map(name_address),
+                refund: given_up.map(|_| self.team.pubkey()),
+                system_program: system_program::ID,
+            },
+            ix::SetName { name: name.into() },
+            wallet,
+        )
+    }
+
+    /// Moves a guest's HELLER to another wallet.
+    pub fn carry_heller(&mut self, guest: &Keypair, wallet: &Pubkey) -> Result<(), String> {
+        let guest_heller = self.stock(&guest.pubkey());
+        self.send(
+            accounts::CarryHeller {
+                payer: self.team.pubkey(),
+                guest: guest.pubkey(),
+                wallet: *wallet,
+                bank: bank_address(),
+                mint: self.mint,
+                guest_heller,
+                wallet_heller: self.heller_address(wallet),
+                token_program: token::ID,
+                associated_token_program: associated_token::ID,
+                system_program: system_program::ID,
+            },
+            ix::CarryHeller {},
+            guest,
+        )
+    }
+
+    /// And one of their pawn tickets.
+    pub fn carry_ticket(
+        &mut self,
+        guest: &Keypair,
+        wallet: &Pubkey,
+        mint: &Pubkey,
+    ) -> Result<(), String> {
+        self.send(
+            accounts::CarryTicket {
+                payer: self.team.pubkey(),
+                guest: guest.pubkey(),
+                wallet: *wallet,
+                mint: *mint,
+                stub: stub_address(mint),
+                wearer: self.read::<Stub>(Base, &stub_address(mint)).wearer,
+                ticket: ticket_address(&guest.pubkey(), mint),
+                carried: ticket_address(wallet, mint),
+                ticket_program: token_2022::ID,
+                associated_token_program: associated_token::ID,
+                system_program: system_program::ID,
+            },
+            ix::CarryTicket {},
+            guest,
+        )
+    }
+
+    /// Sells an arm with nothing left in it to the Merchant.
+    pub fn scrap(&mut self, wallet: &Keypair, mint: &Pubkey) -> Result<(), String> {
+        self.send(
+            accounts::ScrapTicket {
+                wallet: wallet.pubkey(),
+                mint: *mint,
+                ticket: ticket_address(&wallet.pubkey(), mint),
+                stub: stub_address(mint),
+                wearer: self.read::<Stub>(Base, &stub_address(mint)).wearer,
+                charges: charges_address(mint),
+                bank: bank_address(),
+                vault: vault_address(),
+                wallet_heller: self.heller_address(&wallet.pubkey()),
+                token_program: token::ID,
+                ticket_program: token_2022::ID,
+            },
+            ix::ScrapTicket {},
+            wallet,
         )
     }
 
@@ -1573,6 +1700,15 @@ pub fn instruction(accounts: impl ToAccountMetas, data: impl InstructionData) ->
     )
 }
 
+pub fn profile_address(wallet: &Pubkey) -> Pubkey {
+    address(&[pawnished::PROFILE_SEED, wallet.as_ref()])
+}
+
+/// Where the claim on a name sits, whatever the case it is written in.
+pub fn name_address(name: &str) -> Pubkey {
+    address(&[pawnished::NAME_SEED, name.to_ascii_lowercase().as_bytes()])
+}
+
 pub fn run_address(creator: &Pubkey, run_id: u64) -> Pubkey {
     address(&[pawnished::RUN_SEED, creator.as_ref(), &run_id.to_le_bytes()])
 }
@@ -1662,4 +1798,15 @@ fn handover(account: &Pubkey) -> [Pubkey; 3] {
 pub fn fails_with(result: Result<(), String>, name: &str) {
     let logs = result.expect_err("should have failed");
     assert!(logs.contains(name), "expected {name}, got:\n{logs}");
+}
+
+/// All a hero carries for the Merchant, of every good, at par.
+pub trait Pouch {
+    fn pouch(&self) -> u64;
+}
+
+impl Pouch for PlayerState {
+    fn pouch(&self) -> u64 {
+        self.loot.iter().sum()
+    }
 }

@@ -92,13 +92,13 @@ export type PlayerState = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: bigint;
-  /** HELLER won in this run so far, from selling dust and from other heroes. */
+  /** HELLER won in this run so far, from selling loot and from other heroes. */
   heller: bigint;
   /**
-   * Gilded dust in the pouch, counted by what it fetches at par. Whoever
-   * falls with it loses it.
+   * What is in the pouch of each good, counted by what it fetches at
+   * par. Whoever falls with it loses it.
    */
-  dust: bigint;
+  loot: Array<bigint>;
   /**
    * HELLER thrown in the Usurer's way. It stays in the run's escrow and
    * goes back to the vault with the rest.
@@ -143,7 +143,7 @@ export type PlayerState = {
    * while they are inside.
    */
   leftAtSlot: bigint;
-  /** What the Tollkeeper paid them for the dust they still had there. */
+  /** What the Tollkeeper paid them for what they still carried there. */
   gateSale: bigint;
   /**
    * What they have found in this run: the Mintmaster's hammer if they
@@ -205,13 +205,13 @@ export type PlayerStateArgs = {
   lastAction: number;
   /** The rollup slot at which the next one is due. */
   nextActionSlot: number | bigint;
-  /** HELLER won in this run so far, from selling dust and from other heroes. */
+  /** HELLER won in this run so far, from selling loot and from other heroes. */
   heller: number | bigint;
   /**
-   * Gilded dust in the pouch, counted by what it fetches at par. Whoever
-   * falls with it loses it.
+   * What is in the pouch of each good, counted by what it fetches at
+   * par. Whoever falls with it loses it.
    */
-  dust: number | bigint;
+  loot: Array<number | bigint>;
   /**
    * HELLER thrown in the Usurer's way. It stays in the run's escrow and
    * goes back to the vault with the rest.
@@ -256,7 +256,7 @@ export type PlayerStateArgs = {
    * while they are inside.
    */
   leftAtSlot: number | bigint;
-  /** What the Tollkeeper paid them for the dust they still had there. */
+  /** What the Tollkeeper paid them for what they still carried there. */
   gateSale: number | bigint;
   /**
    * What they have found in this run: the Mintmaster's hammer if they
@@ -310,7 +310,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["lastAction", getU32Encoder()],
       ["nextActionSlot", getU64Encoder()],
       ["heller", getU64Encoder()],
-      ["dust", getU64Encoder()],
+      ["loot", getArrayEncoder(getU64Encoder(), { size: 3 })],
       ["thrown", getU64Encoder()],
       ["borrowed", getU64Encoder()],
       ["borrowedAtSlot", getU64Encoder()],
@@ -355,7 +355,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["lastAction", getU32Decoder()],
     ["nextActionSlot", getU64Decoder()],
     ["heller", getU64Decoder()],
-    ["dust", getU64Decoder()],
+    ["loot", getArrayDecoder(getU64Decoder(), { size: 3 })],
     ["thrown", getU64Decoder()],
     ["borrowed", getU64Decoder()],
     ["borrowedAtSlot", getU64Decoder()],
@@ -447,5 +447,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 305;
+  return 321;
 }

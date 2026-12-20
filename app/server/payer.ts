@@ -58,8 +58,10 @@ const EMPTY_LAMPORTS = 50_000_000n;
 /**
  * What the team pays for: the faucet, everything a run needs on Solana, a
  * pawn ticket, the fee of a payment at the Usurer's stall, a purchase from
- * the Merchant in town, and a listing or a sale on the Pawn Exchange. The
- * rent of a listing comes back when it is sold or taken down.
+ * the Merchant in town, a listing or a sale on the Pawn Exchange, a name,
+ * and what a guest brings along when they sign in. The rent of a listing
+ * comes back when it is sold or taken down, and that of a name when it is
+ * given up.
  */
 const SPONSORED = new Set([
   PawnishedInstruction.ClaimHeller,
@@ -75,6 +77,9 @@ const SPONSORED = new Set([
   PawnishedInstruction.ListTicket,
   PawnishedInstruction.CancelListing,
   PawnishedInstruction.BuyTicket,
+  PawnishedInstruction.CarryHeller,
+  PawnishedInstruction.CarryTicket,
+  PawnishedInstruction.SetName,
 ]);
 /** The ones that cost rent and rollup fees. */
 const COSTLY = new Set([
@@ -85,6 +90,9 @@ const COSTLY = new Set([
   PawnishedInstruction.StockUp,
   PawnishedInstruction.ListTicket,
   PawnishedInstruction.BuyTicket,
+  PawnishedInstruction.CarryHeller,
+  PawnishedInstruction.CarryTicket,
+  PawnishedInstruction.SetName,
 ]);
 
 const sponsor = await createKeyPairSignerFromBytes(

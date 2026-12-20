@@ -16,6 +16,8 @@ import {
   getProgramDerivedAddress,
   getStructDecoder,
   getStructEncoder,
+  getU16Decoder,
+  getU16Encoder,
   getU64Decoder,
   getU64Encoder,
   SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
@@ -45,7 +47,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findBankPda, findExchangePda, findListingPda, findStubPda } from "../pdas";
+import { findBankPda, findChargesPda, findExchangePda, findListingPda, findStubPda } from "../pdas";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const BUY_TICKET_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -66,6 +68,7 @@ export type BuyTicketInstruction<
   TAccountMint extends string | AccountMeta<string> = string,
   TAccountStub extends string | AccountMeta<string> = string,
   TAccountWearer extends string | AccountMeta<string> = string,
+  TAccountCharges extends string | AccountMeta<string> = string,
   TAccountTicket extends string | AccountMeta<string> = string,
   TAccountBought extends string | AccountMeta<string> = string,
   TAccountBank extends string | AccountMeta<string> = string,
@@ -97,6 +100,7 @@ export type BuyTicketInstruction<
       TAccountMint extends string ? ReadonlyAccount<TAccountMint> : TAccountMint,
       TAccountStub extends string ? ReadonlyAccount<TAccountStub> : TAccountStub,
       TAccountWearer extends string ? ReadonlyAccount<TAccountWearer> : TAccountWearer,
+      TAccountCharges extends string ? ReadonlyAccount<TAccountCharges> : TAccountCharges,
       TAccountTicket extends string ? WritableAccount<TAccountTicket> : TAccountTicket,
       TAccountBought extends string ? WritableAccount<TAccountBought> : TAccountBought,
       TAccountBank extends string ? ReadonlyAccount<TAccountBank> : TAccountBank,
@@ -124,15 +128,20 @@ export type BuyTicketInstruction<
     ]
   >;
 
-export type BuyTicketInstructionData = { discriminator: ReadonlyUint8Array; price: bigint };
+export type BuyTicketInstructionData = {
+  discriminator: ReadonlyUint8Array;
+  price: bigint;
+  left: number;
+};
 
-export type BuyTicketInstructionDataArgs = { price: number | bigint };
+export type BuyTicketInstructionDataArgs = { price: number | bigint; left: number };
 
 export function getBuyTicketInstructionDataEncoder(): FixedSizeEncoder<BuyTicketInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["price", getU64Encoder()],
+      ["left", getU16Encoder()],
     ]),
     (value) => ({ ...value, discriminator: BUY_TICKET_DISCRIMINATOR }),
   );
@@ -142,6 +151,7 @@ export function getBuyTicketInstructionDataDecoder(): FixedSizeDecoder<BuyTicket
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["price", getU64Decoder()],
+    ["left", getU16Decoder()],
   ]);
 }
 
@@ -161,6 +171,7 @@ export type BuyTicketAsyncInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountStub extends InstructionAccountInput = InstructionAccountInput,
   TAccountWearer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountBought extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
@@ -182,6 +193,7 @@ export type BuyTicketAsyncInput<
   mint: TAccountMint;
   stub?: TAccountStub;
   wearer: TAccountWearer;
+  charges?: TAccountCharges;
   ticket: TAccountTicket;
   bought?: TAccountBought;
   bank?: TAccountBank;
@@ -194,6 +206,7 @@ export type BuyTicketAsyncInput<
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
   price: BuyTicketInstructionDataArgs["price"];
+  left: BuyTicketInstructionDataArgs["left"];
 };
 
 export async function getBuyTicketInstructionAsync<
@@ -205,6 +218,7 @@ export async function getBuyTicketInstructionAsync<
   TAccountMint extends InstructionAccountInput,
   TAccountStub extends InstructionAccountInput,
   TAccountWearer extends InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountBought extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
@@ -227,6 +241,7 @@ export async function getBuyTicketInstructionAsync<
     TAccountMint,
     TAccountStub,
     TAccountWearer,
+    TAccountCharges,
     TAccountTicket,
     TAccountBought,
     TAccountBank,
@@ -257,6 +272,10 @@ export async function getBuyTicketInstructionAsync<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
     ResolvedInstructionAccountMeta<TAccountWearer, InstructionAccountInputAddress<TAccountWearer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountBought, InstructionAccountInputAddress<TAccountBought>>,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
@@ -309,6 +328,7 @@ export async function getBuyTicketInstructionAsync<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     stub: { value: input.stub ?? null, isSigner: false, isWritable: false },
     wearer: { value: input.wearer ?? null, isSigner: false, isWritable: false },
+    charges: { value: input.charges ?? null, isSigner: false, isWritable: false },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     bought: { value: input.bought ?? null, isSigner: false, isWritable: true },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
@@ -345,6 +365,12 @@ export async function getBuyTicketInstructionAsync<
   }
   if (!accounts.stub.value) {
     accounts.stub.value = await findStubPda(
+      { mint: getAddressFromResolvedInstructionAccount("mint", accounts.mint.value) },
+      { programAddress },
+    );
+  }
+  if (!accounts.charges.value) {
+    accounts.charges.value = await findChargesPda(
       { mint: getAddressFromResolvedInstructionAccount("mint", accounts.mint.value) },
       { programAddress },
     );
@@ -419,6 +445,7 @@ export async function getBuyTicketInstructionAsync<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("stub", accounts.stub),
       getAccountMeta("wearer", accounts.wearer),
+      getAccountMeta("charges", accounts.charges),
       getAccountMeta("ticket", accounts.ticket),
       getAccountMeta("bought", accounts.bought),
       getAccountMeta("bank", accounts.bank),
@@ -449,6 +476,10 @@ export async function getBuyTicketInstructionAsync<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
     ResolvedInstructionAccountMeta<TAccountWearer, InstructionAccountInputAddress<TAccountWearer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountBought, InstructionAccountInputAddress<TAccountBought>>,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
@@ -493,6 +524,7 @@ export type BuyTicketInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountStub extends InstructionAccountInput = InstructionAccountInput,
   TAccountWearer extends InstructionAccountInput = InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountBought extends InstructionAccountInput = InstructionAccountInput,
   TAccountBank extends InstructionAccountInput = InstructionAccountInput,
@@ -514,6 +546,7 @@ export type BuyTicketInput<
   mint: TAccountMint;
   stub: TAccountStub;
   wearer: TAccountWearer;
+  charges: TAccountCharges;
   ticket: TAccountTicket;
   bought: TAccountBought;
   bank: TAccountBank;
@@ -526,6 +559,7 @@ export type BuyTicketInput<
   associatedTokenProgram?: TAccountAssociatedTokenProgram;
   systemProgram?: TAccountSystemProgram;
   price: BuyTicketInstructionDataArgs["price"];
+  left: BuyTicketInstructionDataArgs["left"];
 };
 
 export function getBuyTicketInstruction<
@@ -537,6 +571,7 @@ export function getBuyTicketInstruction<
   TAccountMint extends InstructionAccountInput,
   TAccountStub extends InstructionAccountInput,
   TAccountWearer extends InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountBought extends InstructionAccountInput,
   TAccountBank extends InstructionAccountInput,
@@ -559,6 +594,7 @@ export function getBuyTicketInstruction<
     TAccountMint,
     TAccountStub,
     TAccountWearer,
+    TAccountCharges,
     TAccountTicket,
     TAccountBought,
     TAccountBank,
@@ -585,6 +621,7 @@ export function getBuyTicketInstruction<
   ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
   ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
   ResolvedInstructionAccountMeta<TAccountWearer, InstructionAccountInputAddress<TAccountWearer>>,
+  ResolvedInstructionAccountMeta<TAccountCharges, InstructionAccountInputAddress<TAccountCharges>>,
   ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
   ResolvedInstructionAccountMeta<TAccountBought, InstructionAccountInputAddress<TAccountBought>>,
   ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
@@ -636,6 +673,7 @@ export function getBuyTicketInstruction<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     stub: { value: input.stub ?? null, isSigner: false, isWritable: false },
     wearer: { value: input.wearer ?? null, isSigner: false, isWritable: false },
+    charges: { value: input.charges ?? null, isSigner: false, isWritable: false },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     bought: { value: input.bought ?? null, isSigner: false, isWritable: true },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
@@ -688,6 +726,7 @@ export function getBuyTicketInstruction<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("stub", accounts.stub),
       getAccountMeta("wearer", accounts.wearer),
+      getAccountMeta("charges", accounts.charges),
       getAccountMeta("ticket", accounts.ticket),
       getAccountMeta("bought", accounts.bought),
       getAccountMeta("bank", accounts.bank),
@@ -718,6 +757,10 @@ export function getBuyTicketInstruction<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
     ResolvedInstructionAccountMeta<TAccountWearer, InstructionAccountInputAddress<TAccountWearer>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountBought, InstructionAccountInputAddress<TAccountBought>>,
     ResolvedInstructionAccountMeta<TAccountBank, InstructionAccountInputAddress<TAccountBank>>,
@@ -768,17 +811,18 @@ export type ParsedBuyTicketInstruction<
     mint: TAccountMetas[5];
     stub: TAccountMetas[6];
     wearer: TAccountMetas[7];
-    ticket: TAccountMetas[8];
-    bought: TAccountMetas[9];
-    bank: TAccountMetas[10];
-    heller: TAccountMetas[11];
-    buyerHeller: TAccountMetas[12];
-    sellerHeller: TAccountMetas[13];
-    exchange: TAccountMetas[14];
-    tokenProgram: TAccountMetas[15];
-    ticketProgram: TAccountMetas[16];
-    associatedTokenProgram: TAccountMetas[17];
-    systemProgram: TAccountMetas[18];
+    charges: TAccountMetas[8];
+    ticket: TAccountMetas[9];
+    bought: TAccountMetas[10];
+    bank: TAccountMetas[11];
+    heller: TAccountMetas[12];
+    buyerHeller: TAccountMetas[13];
+    sellerHeller: TAccountMetas[14];
+    exchange: TAccountMetas[15];
+    tokenProgram: TAccountMetas[16];
+    ticketProgram: TAccountMetas[17];
+    associatedTokenProgram: TAccountMetas[18];
+    systemProgram: TAccountMetas[19];
   };
   data: BuyTicketInstructionData;
 };
@@ -791,10 +835,10 @@ export function parseBuyTicketInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedBuyTicketInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 19) {
+  if (instruction.accounts.length < 20) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 19,
+      expectedAccountMetas: 20,
     });
   }
   let accountIndex = 0;
@@ -814,6 +858,7 @@ export function parseBuyTicketInstruction<
       mint: getNextAccount(),
       stub: getNextAccount(),
       wearer: getNextAccount(),
+      charges: getNextAccount(),
       ticket: getNextAccount(),
       bought: getNextAccount(),
       bank: getNextAccount(),

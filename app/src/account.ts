@@ -1,23 +1,32 @@
 import { coins } from "./chain/heller";
+import { Refused } from "./chain/errors";
+import { nameFault, Taken } from "./chain/names";
 import type { Session } from "./chain/session";
 import { element, tag, takeKeys } from "./hud";
+import { NAME_MAX } from "./generated";
 import { canSignIn, sendCode, signedInAs, signIn, signOut } from "./signin";
 import { connect, disconnect, wallets } from "./wallet";
 
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 
+/** How long the copy button says that it has copied. */
+const COPIED_MS = 1200;
+const explorer = (address: string) =>
+  `https://explorer.solana.com/address/${address}?cluster=devnet`;
+
 /** How many digits a code has, and how long to wait before asking for another. */
 const CODE_DIGITS = 6;
 const RESEND_SECONDS = 30;
 
-let asked = false;
+/** What the title was asked for, to be shown as soon as the panel is up. */
+let asked: "email" | "wallet" | undefined;
 let open: (() => void) | undefined;
 /** What Enter does in the field that is up. */
 let onEnter: (() => void) | undefined;
 
 /** Opens the account's panel as soon as there is one: the title asks before the game is up. */
-export function askToSignIn(): void {
-  asked = true;
+export function askToSignIn(how: "email" | "wallet" = "email"): void {
+  asked = how;
   open?.();
 }
 
@@ -33,10 +42,10 @@ const row = (...buttons: HTMLElement[]) => {
   return made;
 };
 
-/** A field to type in, and what Enter does in it. */
-function field(type: string, hint: string, length: number, enter: () => void) {
+/** A field to type in, what the browser may fill it with, and what Enter does in it. */
+function field(type: string, fills: AutoFill, hint: string, length: number, enter: () => void) {
   const input = Object.assign(tag("input"), { type, placeholder: hint, maxLength: length });
-  input.autocomplete = type === "email" ? "email" : "one-time-code";
+  input.autocomplete = fills;
   onEnter = enter;
   return input;
 }
@@ -46,7 +55,7 @@ function field(type: string, hint: string, length: number, enter: () => void) {
  * paste, or the code a phone offers from the e-mail. A full code is handed on.
  */
 function codeBoxes(wrong: boolean, full: (code: string) => void) {
-  const input = field("text", "", CODE_DIGITS, () => full(input.value));
+  const input = field("text", "one-time-code", "", CODE_DIGITS, () => full(input.value));
   input.inputMode = "numeric";
   const boxes = Array.from({ length: CODE_DIGITS }, () => tag("i"));
   const show = () => {
@@ -95,7 +104,7 @@ export function showAccount(session: Session): void {
       if (!email.checkValidity() || address === "") return email.focus();
       sendTo(address);
     };
-    const email = field("email", "you@example.com", 254, send);
+    const email = field("email", "email", "you@example.com", 254, send);
     body.replaceChildren(
       tag("p", "Your wallet on every browser.", "lead"),
       tag("label", "E-mail"),
@@ -183,6 +192,61 @@ export function showAccount(session: Session): void {
     );
   };
 
+  /** A wallet's address, short, with a button that copies all of it and a way to look it up. */
+  const wallet = (address: string) => {
+    const copy = button("Copy", () => {
+      void navigator.clipboard.writeText(address).then(() => {
+        copy.textContent = "Copied";
+        setTimeout(() => (copy.textContent = "Copy"), COPIED_MS);
+      });
+    });
+    copy.title = "Copy the whole address";
+    const look = Object.assign(tag("a", "View on Explorer"), {
+      href: explorer(address),
+      target: "_blank",
+      rel: "noopener",
+    });
+    const made = tag("p", "", "wallet");
+    made.append(tag("span", "Wallet"), tag("code", short(address)), copy, look);
+    return made;
+  };
+
+  /** Asks for a name, and takes it for the wallet. */
+  const askName = (fault = "") => {
+    const take = async () => {
+      const wanted = name.value.trim();
+      const wrong = nameFault(wanted);
+      if (wrong) return askName(wrong);
+      body.replaceChildren(tag("p", "One moment…", "waiting"));
+      try {
+        await session.rename(wanted);
+        draw();
+      } catch (error) {
+        console.warn(error);
+        // The program's own reason is short enough to show. Anything else is not for the player.
+        const why = error instanceof Refused || error instanceof Taken ? error.message : "";
+        askName(why || "That did not work. Try again.");
+      }
+    };
+    const name = field("text", "off", session.name(), NAME_MAX, () => void take());
+    body.replaceChildren(
+      tag("p", "What the others call you.", "lead"),
+      tag("label", "Name"),
+      name,
+      ...(fault ? [tag("p", fault, "error")] : []),
+      row(
+        button("Take this name", () => void take(), false),
+        button("Back", draw),
+      ),
+      tag(
+        "p",
+        "3 to 16 letters, digits or underscores. Nobody else has yours. It is written on Solana for all to read, and can be changed once a day.",
+        "small",
+      ),
+    );
+    name.focus();
+  };
+
   /** Lets go of whoever plays, and goes on as a guest. */
   const leave = (goodbye: () => Promise<void>) => () =>
     void goodbye()
@@ -196,34 +260,53 @@ export function showAccount(session: Session): void {
     write();
     const holds =
       session.pocket === undefined ? "" : `${coins(session.pocket)} HELLER in this wallet.`;
-    if (!session.canChangeWallet()) {
-      return body.replaceChildren(
-        tag("p", "A run is on. The wallet can only change between runs."),
-      );
-    }
-    if (connected && email) {
-      return body.replaceChildren(
-        tag("p", `Signed in as ${email}`, "lead"),
-        tag("p", `Wallet ${short(connected)}. ${holds}`),
-        tag("p", "It is the same wallet wherever you sign in with this address.", "small"),
-        row(button("Sign out", leave(signOut))),
-      );
-    }
+    // Who plays is said at any time. It can only change between runs, and
+    // not while the page is still finding out whether one is on.
+    const fixed = !session.canChangeWallet();
+    const later = tag(
+      "p",
+      "You can change it once you are back on the square, between runs.",
+      "small",
+    );
     if (connected) {
+      const came = session.broughtOver;
+      const tickets = came?.tickets === 1 ? "1 pawn ticket" : `${came?.tickets} pawn tickets`;
+      const what = [
+        ...(came?.heller ? [`${coins(came.heller)} HELLER`] : []),
+        ...(came?.tickets ? [tickets] : []),
+      ].join(" and ");
       return body.replaceChildren(
-        tag("p", `Your own wallet, ${short(connected)}`, "lead"),
+        tag("p", session.name(), "lead"),
+        tag("p", email ? `Signed in as ${email}` : "Playing for your own wallet", "small"),
+        wallet(connected),
         tag("p", holds),
-        row(button("Disconnect", leave(disconnect))),
+        ...(came ? [tag("p", `${what} came over from your guest account.`, "small")] : []),
+        fixed
+          ? later
+          : row(
+              button("Change name", () => askName()),
+              button(email ? "Sign out" : "Disconnect", leave(email ? signOut : disconnect)),
+            ),
       );
     }
+    const guest = [
+      tag("p", session.name(), "lead"),
+      tag(
+        "p",
+        "A guest account. Its wallet was made in this browser and lives only here.",
+        "small",
+      ),
+      wallet(session.wallet()),
+      tag("p", holds),
+    ];
+    if (fixed) return body.replaceChildren(...guest, later);
     body.replaceChildren(
-      tag("p", "You are playing as a guest.", "lead"),
-      tag("p", `A wallet was made for you in this browser. ${holds}`),
+      ...guest,
       tag(
         "p",
         canSignIn
-          ? "Sign in, and you play for a wallet of your own that follows you to every browser. What the guest holds stays with the guest."
-          : "Bring a wallet of your own to play for it. What the guest holds stays with the guest.",
+          ? "Sign in, and you play for a wallet that follows you to every browser. Your HELLER and pawn tickets come along, and you can take a name."
+          : "Connect a wallet to play for it. Your HELLER and pawn tickets come along, and you can take a name.",
         "small",
       ),
       row(
@@ -235,17 +318,31 @@ export function showAccount(session: Session): void {
 
   /** Who plays, in the corner of the bar. */
   const write = () => {
-    const [connected, email] = [session.connected(), signedInAs()];
-    name.textContent = connected ? (email ?? short(connected)) : "Guest";
+    const connected = session.connected();
+    name.textContent = session.name();
+    // A guest is told so wherever the bar shows, and what that means.
+    element("account-note").textContent = connected ? "" : "this browser only";
   };
 
   open = () => {
     if (session.inRun()) return;
     draw();
     page.hidden = false;
-    // A guest who asks to sign in is taken straight to it.
-    if (asked && canSignIn && !session.connected() && session.canChangeWallet()) askEmail();
-    asked = false;
+    // A guest who asked on the title is taken straight to it.
+    if (asked && !session.connected() && session.canChangeWallet()) {
+      if (asked === "wallet") choose();
+      else if (canSignIn) askEmail();
+    }
+    asked = undefined;
+    // The page may still be finding its way when the panel opens. Then it
+    // only says who plays, and is drawn again once that can be changed.
+    if (session.canChangeWallet()) return;
+    const settle = setInterval(() => {
+      if (page.hidden) return clearInterval(settle);
+      if (!session.canChangeWallet()) return;
+      clearInterval(settle);
+      draw();
+    }, 500);
   };
   const shut = () => {
     page.hidden = true;

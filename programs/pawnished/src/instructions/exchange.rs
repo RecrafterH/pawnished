@@ -6,12 +6,13 @@ use anchor_spl::{
     token_interface::{Mint as TicketMint, TokenAccount as TicketAccount},
 };
 
-use crate::{constants::*, error::PawnError, heller, state::*};
+use crate::{constants::*, error::PawnError, gear, heller, state::*};
 
 /// Offers a pawn ticket on the Pawn Exchange for a fixed price. The ticket
 /// stays in the seller's wallet: the listing is only allowed to hand it to
-/// whoever pays, and the seller can take that back at any time. Anyone may
-/// pay the rent, and gets it back when the listing is gone.
+/// whoever pays, and the seller can take that back at any time. An arm with
+/// nothing left in it is not offered. Anyone may pay the rent, and gets it
+/// back when the listing is gone.
 #[derive(Accounts)]
 pub struct ListTicket<'info> {
     #[account(mut)]
@@ -29,6 +30,9 @@ pub struct ListTicket<'info> {
     /// Only this program writes stubs, so the token is a pawn ticket.
     #[account(seeds = [STUB_SEED, mint.key().as_ref()], bump)]
     pub stub: Account<'info, Stub>,
+    /// CHECK: the record of what is left in an arm, by its address.
+    #[account(seeds = [CHARGES_SEED, mint.key().as_ref()], bump)]
+    pub charges: UncheckedAccount<'info>,
     #[account(
         init,
         payer = payer,
@@ -52,6 +56,8 @@ pub struct ListTicket<'info> {
 
 pub fn handle_list_ticket(ctx: Context<ListTicket>, price: u64) -> Result<()> {
     require!(price > 0, PawnError::NoPrice);
+    let left = gear::left_in(ctx.accounts.stub.gear, &ctx.accounts.charges)?;
+    require!(left != Some(0), PawnError::Spent);
     ctx.accounts.listing.set_inner(Listing {
         payer: ctx.accounts.payer.key(),
         seller: ctx.accounts.seller.key(),
@@ -138,6 +144,9 @@ pub struct BuyTicket<'info> {
     /// CHECK: the player account of whoever wore the ticket last.
     #[account(address = stub.wearer)]
     pub wearer: UncheckedAccount<'info>,
+    /// CHECK: the record of what is left in an arm, by its address.
+    #[account(seeds = [CHARGES_SEED, mint.key().as_ref()], bump)]
+    pub charges: UncheckedAccount<'info>,
     #[account(
         mut,
         token::mint = mint,
@@ -175,10 +184,15 @@ pub struct BuyTicket<'info> {
 }
 
 /// `price` is what the buyer saw: a listing that was taken down and put up
-/// again for more in the meantime is not bought.
-pub fn handle_buy_ticket(ctx: Context<BuyTicket>, price: u64) -> Result<()> {
+/// again for more in the meantime is not bought. `left` is what they saw
+/// left in an arm, and it is bought with exactly that in it or not at all.
+pub fn handle_buy_ticket(ctx: Context<BuyTicket>, price: u64, left: u16) -> Result<()> {
     let listing = &ctx.accounts.listing;
     require!(listing.price == price, PawnError::PriceChanged);
+    if let Some(holds) = gear::left_in(listing.gear, &ctx.accounts.charges)? {
+        require!(holds > 0, PawnError::Spent);
+        require!(holds == left, PawnError::NotAsShown);
+    }
     let clock = Clock::get()?;
     let free = ctx.accounts.stub.is_free(&ctx.accounts.wearer, clock.slot);
     require!(free, PawnError::WornElsewhere);

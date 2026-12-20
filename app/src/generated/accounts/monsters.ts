@@ -182,10 +182,17 @@ export type Monsters = {
   shadedUntil: Array<number>;
   /** The last false purse thrown. A new one takes the place of the old. */
   lure: Lure;
-  /** The Merchant's price for dust lives here too: see `Market`. */
-  market: Market;
-  /** The dust the monsters of this run have still to leave, at par. */
-  dustLeft: bigint;
+  /**
+   * The Merchant's prices live here too, one market to a good: see
+   * `Market`. And the last wave in which the oracle was asked for marks.
+   */
+  markets: Array<Market>;
+  tideAsked: number;
+  /**
+   * What the monsters of this run have still to leave, of all goods
+   * together and at par.
+   */
+  lootLeft: bigint;
   /**
    * Picks where the dead wake, and goes into what a kill leaves. The
    * oracle starts it afresh with every mark of the tide.
@@ -282,10 +289,17 @@ export type MonstersArgs = {
   shadedUntil: Array<number>;
   /** The last false purse thrown. A new one takes the place of the old. */
   lure: LureArgs;
-  /** The Merchant's price for dust lives here too: see `Market`. */
-  market: MarketArgs;
-  /** The dust the monsters of this run have still to leave, at par. */
-  dustLeft: number | bigint;
+  /**
+   * The Merchant's prices live here too, one market to a good: see
+   * `Market`. And the last wave in which the oracle was asked for marks.
+   */
+  markets: Array<MarketArgs>;
+  tideAsked: number;
+  /**
+   * What the monsters of this run have still to leave, of all goods
+   * together and at par.
+   */
+  lootLeft: number | bigint;
   /**
    * Picks where the dead wake, and goes into what a kill leaves. The
    * oracle starts it afresh with every mark of the tide.
@@ -324,8 +338,9 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["writs", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["shadedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["lure", getLureEncoder()],
-      ["market", getMarketEncoder()],
-      ["dustLeft", getU64Encoder()],
+      ["markets", getArrayEncoder(getMarketEncoder(), { size: 3 })],
+      ["tideAsked", getU32Encoder()],
+      ["lootLeft", getU64Encoder()],
       ["dice", getDiceEncoder()],
       ["bump", getU8Encoder()],
     ]),
@@ -362,8 +377,9 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["writs", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["shadedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["lure", getLureDecoder()],
-    ["market", getMarketDecoder()],
-    ["dustLeft", getU64Decoder()],
+    ["markets", getArrayDecoder(getMarketDecoder(), { size: 3 })],
+    ["tideAsked", getU32Decoder()],
+    ["lootLeft", getU64Decoder()],
     ["dice", getDiceDecoder()],
     ["bump", getU8Decoder()],
   ]);

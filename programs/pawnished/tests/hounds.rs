@@ -131,14 +131,14 @@ fn no_hound_comes_for_an_empty_dungeon() {
 #[test]
 fn a_hound_of_the_first_waves_dies_and_leaves_nothing() {
     let (mut w, host, run) = hound_at_their_side(1);
-    let left = w.monsters(run).dust_left;
+    let left = w.monsters(run).loot_left;
     for _ in 0..HOUND_HEALTH {
         swing(&mut w, run, &host, Left).unwrap();
     }
     assert!(hounds(&w, run).is_empty());
     let player = w.player(run, &host);
-    assert_eq!((player.dust, player.fragments), (0, [0; 3]));
-    assert_eq!(w.monsters(run).dust_left, left);
+    assert_eq!((player.pouch(), player.fragments), (0, [0; 3]));
+    assert_eq!(w.monsters(run).loot_left, left);
 }
 
 #[test]

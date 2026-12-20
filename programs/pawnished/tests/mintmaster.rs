@@ -174,13 +174,13 @@ fn he_goes_back_to_his_press_when_nobody_is_near() {
 fn every_hit_knocks_dust_off_him() {
     let (mut w, host, run) = before_him(1);
     swing(&mut w, run, &host, Left).unwrap();
-    assert_eq!(w.player(run, &host).dust, DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP);
     assert_eq!(mintmaster(&w, run).health, HEALTH - 1);
 
     // More for a hero who has borrowed, as with any kill.
     w.set_player(run, &host, |player| player.borrowed = PURSE);
     swing(&mut w, run, &host, Left).unwrap();
-    assert_eq!(w.player(run, &host).dust, 3 * DROP);
+    assert_eq!(w.player(run, &host).pouch(), 3 * DROP);
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn a_blow_of_double_strength_knocks_off_twice_as_much() {
     let (mut w, host, run) = before_him(1);
     w.set_player(run, &host, |player| player.strong_until_slot = u64::MAX);
     swing(&mut w, run, &host, Left).unwrap();
-    assert_eq!(w.player(run, &host).dust, 2 * DROP);
+    assert_eq!(w.player(run, &host).pouch(), 2 * DROP);
     assert_eq!(mintmaster(&w, run).health, HEALTH - 2);
 }
 
@@ -250,7 +250,7 @@ fn the_blow_that_fells_him_pays_like_a_slime_on_top() {
     put_him(&mut w, run, PRESS, 1);
     swing(&mut w, run, &host, Left).unwrap();
     assert_eq!(mintmaster(&w, run).health, 0);
-    assert_eq!(w.player(run, &host).dust, DROP + SLIME_DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP + SLIME_DROP);
 
     fails_with(swing(&mut w, run, &host, Left), "Missed");
     w.ticks(run, 2 * RESPAWN_TICKS as u32);

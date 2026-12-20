@@ -14,6 +14,7 @@ import {
   EXCHANGE_FEE_PERCENT,
   fetchAllMaybeStub,
   fetchMaybeExchange,
+  findChargesPda,
   findExchangePda,
   findStubPda,
   Gear,
@@ -21,12 +22,13 @@ import {
   getCancelListingInstruction,
   getListingSize,
   getListTicketInstructionAsync,
+  getScrapTicketInstructionAsync,
   LISTING_DISCRIMINATOR,
   PAWNISHED_PROGRAM_ADDRESS,
   STUB_HOLD_SLOTS,
   type Sale,
 } from "../generated";
-import { NOBODY, TOKEN_2022, type Ticket } from "./gear";
+import { GEAR, leftIn, NOBODY, TOKEN_2022, type Ticket } from "./gear";
 
 /** A pawn ticket someone offers on the Pawn Exchange. */
 export type Lot = {
@@ -43,6 +45,8 @@ export type Lot = {
   wearer: Address;
   /** Whether a hero still wears it in a run: it is sold once they are home. */
   inRun: boolean;
+  /** For an arm: what is left in it. The buyer gets it with exactly that. */
+  left?: number;
 };
 
 /** What the Pawn Exchange remembers: its last sales, newest first, and what each kind went for last. */
@@ -67,7 +71,8 @@ async function heldBy(wallet: Address, mint: Address): Promise<Address> {
 /**
  * Every ticket that can be bought right now. A listing only counts while
  * its ticket is still in the seller's wallet and the listing may hand it
- * over: what was sold or given away elsewhere is left out.
+ * over: what was sold or given away elsewhere is left out, and so is an
+ * arm with nothing left in it.
  */
 export async function lots(rpc: Rpc<SolanaRpcApi>): Promise<Lot[]> {
   const found = await rpc
@@ -104,13 +109,28 @@ export async function lots(rpc: Rpc<SolanaRpcApi>): Promise<Lot[]> {
     ),
     rpc.getSlot(confirmed).send(),
   ]);
-  const wearers = await each(
-    kept.map((stub) => (stub.exists ? stub.data.wearer : NOBODY)),
-    (some) => fetchEncodedAccounts(rpc, some, confirmed),
+  const arms = await Promise.all(
+    listings.map(({ data }) =>
+      GEAR[data.gear as Ticket["gear"]]?.arm
+        ? findChargesPda({ mint: data.mint }).then(([record]) => record)
+        : undefined,
+    ),
   );
+  const [wearers, charges] = await Promise.all([
+    each(
+      kept.map((stub) => (stub.exists ? stub.data.wearer : NOBODY)),
+      (some) => fetchEncodedAccounts(rpc, some, confirmed),
+    ),
+    leftIn(
+      rpc,
+      arms.filter((record) => record !== undefined),
+    ),
+  ]);
   return listings.flatMap(({ address: listing, data }, i) => {
     const [token, stub] = [tokens[i], kept[i]];
     if (!token.exists || !stub.exists || data.gear === Gear.None) return [];
+    const left = arms[i] && (charges.get(arms[i]) ?? 0);
+    if (left === 0) return [];
     const { amount, delegate } = decodeToken(token).data;
     const allowed = delegate.__option === "Some" && delegate.value === listing;
     if (amount !== 1n || !allowed) return [];
@@ -125,6 +145,7 @@ export async function lots(rpc: Rpc<SolanaRpcApi>): Promise<Lot[]> {
       held: places[i],
       wearer,
       inRun: wearer !== NOBODY && wearers[i].exists && slot <= wornAtSlot + STUB_HOLD_SLOTS,
+      left,
     };
   });
 }
@@ -170,7 +191,7 @@ export const cancel = (seller: TransactionSigner, lot: Lot) =>
     tokenProgram: TOKEN_2022,
   });
 
-/** Buys a lot at the price it showed. */
+/** Buys a lot at the price it showed, with what it showed left in it. */
 export const buy = (
   payer: TransactionSigner,
   buyer: TransactionSigner,
@@ -190,4 +211,16 @@ export const buy = (
     buyerHeller,
     ticketProgram: TOKEN_2022,
     price: lot.price,
+    left: lot.left ?? 0,
+  });
+
+/** Sells an arm with nothing left in it to the Merchant for its iron. */
+export const scrap = (wallet: TransactionSigner, ticket: Ticket, walletHeller: Address) =>
+  getScrapTicketInstructionAsync({
+    wallet,
+    mint: ticket.mint,
+    ticket: ticket.held,
+    wearer: ticket.wearer,
+    walletHeller,
+    ticketProgram: TOKEN_2022,
   });

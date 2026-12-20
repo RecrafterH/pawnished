@@ -20,7 +20,7 @@ export const WARE_LIMITS = JSON.parse(WARE_CARRY) as number[];
 export const TOWN_WARE_PRICES = (JSON.parse(TOWN_WARE_PRICE) as number[]).map(BigInt);
 
 /** One thing off the Merchant's shelf in town: a potion or a ware. */
-export type Good = { potion: Potion; ware?: undefined } | { ware: Ware; potion?: undefined };
+export type Stock = { potion: Potion; ware?: undefined } | { ware: Ware; potion?: undefined };
 
 /**
  * What the Merchant sells down below, in the order of `Ware`. A flask and a

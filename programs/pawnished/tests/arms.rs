@@ -203,15 +203,15 @@ fn an_arm_found_in_a_chest_is_in_the_hand_at_once() {
 fn a_crack_of_the_lash_drags_a_monster_in_and_shakes_dust_out_of_it() {
     let (mut w, host, run, _) = armed(Gear::Lash);
     slime_at(&mut w, run, 3);
-    let pool = w.monsters(run).dust_left;
+    let pool = w.monsters(run).loot_left;
     loose(&mut w, run, &host, Left).unwrap();
     let slime = w.monsters(run).list[NEAR];
     assert_eq!(slime.health, SLIME_HEALTH + HEAVY_BLOW - 1);
     assert_eq!((slime.x, slime.y), (6, 4));
     let player = w.player(run, &host);
-    assert_eq!(player.dust, LASH_DUST);
+    assert_eq!(player.pouch(), LASH_DUST);
     // The dust comes out of what the run's monsters had to give.
-    assert_eq!(w.monsters(run).dust_left, pool - LASH_DUST);
+    assert_eq!(w.monsters(run).loot_left, pool - LASH_DUST);
     assert_eq!(player.arm_left, LASH_A_RUN - 1);
 }
 
@@ -224,7 +224,7 @@ fn every_crack_goes_on_the_debt_even_of_a_hero_who_never_borrowed() {
     loose(&mut w, run, &host, Left).unwrap();
     let player = w.player(run, &host);
     assert_eq!(player.charged, 2 * LASH_PRICE);
-    assert_eq!(player.dust, LASH_DUST);
+    assert_eq!(player.pouch(), LASH_DUST);
     let owed = w.run(run).debt(&player, &w.monsters(run), w.slot());
     assert_eq!(owed, 2 * LASH_PRICE);
 }
@@ -352,7 +352,7 @@ fn what_a_slam_fells_leaves_its_dust_twice() {
     });
     loose(&mut w, run, &host, Right).unwrap();
     let once = w.run(run).slime_drop(0);
-    let dust = w.player(run, &host).dust;
+    let dust = w.player(run, &host).pouch();
     assert!(dust > once && dust <= 2 * once, "{dust} of {once}");
 }
 

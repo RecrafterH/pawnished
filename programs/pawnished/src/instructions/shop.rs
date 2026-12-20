@@ -17,7 +17,7 @@ pub struct BuyWare<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
@@ -57,7 +57,7 @@ pub struct UseWare<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }

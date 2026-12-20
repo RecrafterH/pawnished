@@ -42,16 +42,17 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
+import { getGoodDecoder, getGoodEncoder, type Good, type GoodArgs } from "../types";
 
-export const SELL_DUST_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
-  253, 177, 190, 127, 101, 1, 229, 105,
+export const SELL_LOOT_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
+  220, 110, 173, 180, 219, 64, 113, 16,
 ]);
 
-export function getSellDustDiscriminatorBytes(): ReadonlyUint8Array {
-  return fixEncoderSize(getBytesEncoder(), 8).encode(SELL_DUST_DISCRIMINATOR);
+export function getSellLootDiscriminatorBytes(): ReadonlyUint8Array {
+  return fixEncoderSize(getBytesEncoder(), 8).encode(SELL_LOOT_DISCRIMINATOR);
 }
 
-export type SellDustInstruction<
+export type SellLootInstruction<
   TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountSession extends string | AccountMeta<string> = string,
   TAccountRun extends string | AccountMeta<string> = string,
@@ -72,35 +73,41 @@ export type SellDustInstruction<
     ]
   >;
 
-export type SellDustInstructionData = { discriminator: ReadonlyUint8Array; minHeller: bigint };
+export type SellLootInstructionData = {
+  discriminator: ReadonlyUint8Array;
+  good: Good;
+  minHeller: bigint;
+};
 
-export type SellDustInstructionDataArgs = { minHeller: number | bigint };
+export type SellLootInstructionDataArgs = { good: GoodArgs; minHeller: number | bigint };
 
-export function getSellDustInstructionDataEncoder(): FixedSizeEncoder<SellDustInstructionDataArgs> {
+export function getSellLootInstructionDataEncoder(): FixedSizeEncoder<SellLootInstructionDataArgs> {
   return transformEncoder(
     getStructEncoder([
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
+      ["good", getGoodEncoder()],
       ["minHeller", getU64Encoder()],
     ]),
-    (value) => ({ ...value, discriminator: SELL_DUST_DISCRIMINATOR }),
+    (value) => ({ ...value, discriminator: SELL_LOOT_DISCRIMINATOR }),
   );
 }
 
-export function getSellDustInstructionDataDecoder(): FixedSizeDecoder<SellDustInstructionData> {
+export function getSellLootInstructionDataDecoder(): FixedSizeDecoder<SellLootInstructionData> {
   return getStructDecoder([
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
+    ["good", getGoodDecoder()],
     ["minHeller", getU64Decoder()],
   ]);
 }
 
-export function getSellDustInstructionDataCodec(): FixedSizeCodec<
-  SellDustInstructionDataArgs,
-  SellDustInstructionData
+export function getSellLootInstructionDataCodec(): FixedSizeCodec<
+  SellLootInstructionDataArgs,
+  SellLootInstructionData
 > {
-  return combineCodec(getSellDustInstructionDataEncoder(), getSellDustInstructionDataDecoder());
+  return combineCodec(getSellLootInstructionDataEncoder(), getSellLootInstructionDataDecoder());
 }
 
-export type SellDustInput<
+export type SellLootInput<
   TAccountSession extends InstructionSignerInput = InstructionSignerInput,
   TAccountRun extends InstructionAccountInput = InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput = InstructionAccountInput,
@@ -110,19 +117,20 @@ export type SellDustInput<
   run: TAccountRun;
   monsters: TAccountMonsters;
   player: TAccountPlayer;
-  minHeller: SellDustInstructionDataArgs["minHeller"];
+  good: SellLootInstructionDataArgs["good"];
+  minHeller: SellLootInstructionDataArgs["minHeller"];
 };
 
-export function getSellDustInstruction<
+export function getSellLootInstruction<
   TAccountSession extends InstructionSignerInput,
   TAccountRun extends InstructionAccountInput,
   TAccountMonsters extends InstructionAccountInput,
   TAccountPlayer extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
-  input: SellDustInput<TAccountSession, TAccountRun, TAccountMonsters, TAccountPlayer>,
+  input: SellLootInput<TAccountSession, TAccountRun, TAccountMonsters, TAccountPlayer>,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
-): SellDustInstruction<
+): SellLootInstruction<
   TProgramAddress,
   ResolvedInstructionAccountMeta<TAccountSession, InstructionAccountInputAddress<TAccountSession>>,
   ResolvedInstructionAccountMeta<TAccountRun, InstructionAccountInputAddress<TAccountRun>>,
@@ -162,9 +170,9 @@ export function getSellDustInstruction<
       getAccountMeta("monsters", accounts.monsters),
       getAccountMeta("player", accounts.player),
     ],
-    data: getSellDustInstructionDataEncoder().encode(args as SellDustInstructionDataArgs),
+    data: getSellLootInstructionDataEncoder().encode(args as SellLootInstructionDataArgs),
     programAddress,
-  } as SellDustInstruction<
+  } as SellLootInstruction<
     TProgramAddress,
     ResolvedInstructionAccountMeta<
       TAccountSession,
@@ -179,7 +187,7 @@ export function getSellDustInstruction<
   >);
 }
 
-export type ParsedSellDustInstruction<
+export type ParsedSellLootInstruction<
   TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
@@ -190,17 +198,17 @@ export type ParsedSellDustInstruction<
     monsters: TAccountMetas[2];
     player: TAccountMetas[3];
   };
-  data: SellDustInstructionData;
+  data: SellLootInstructionData;
 };
 
-export function parseSellDustInstruction<
+export function parseSellLootInstruction<
   TProgram extends string,
   TAccountMetas extends readonly AccountMeta[],
 >(
   instruction: Instruction<TProgram> &
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
-): ParsedSellDustInstruction<TProgram, TAccountMetas> {
+): ParsedSellLootInstruction<TProgram, TAccountMetas> {
   if (instruction.accounts.length < 4) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
@@ -221,6 +229,6 @@ export function parseSellDustInstruction<
       monsters: getNextAccount(),
       player: getNextAccount(),
     },
-    data: getSellDustInstructionDataDecoder().decode(instruction.data),
+    data: getSellLootInstructionDataDecoder().decode(instruction.data),
   };
 }

@@ -55,7 +55,7 @@ fn slimes_awake(w: &World, run: Pubkey) -> usize {
 }
 
 #[test]
-fn a_dead_slime_wakes_again_after_twenty_seconds() {
+fn a_dead_slime_wakes_again_after_twelve_seconds() {
     let (mut w, _, run) = alone();
     assert_eq!(ticks_dead(&mut w, run, NEAR), RESPAWN_TICKS as u32);
     let back = w.monsters(run).list[NEAR];
@@ -88,42 +88,45 @@ fn nothing_wakes_where_a_hero_would_see_it_or_by_the_gate() {
 #[test]
 fn every_kill_leaves_a_little_less_dust() {
     let (mut w, host, run) = slime_at_their_feet();
-    let budget = w.run(run).dust_budget();
-    assert_eq!(w.monsters(run).dust_left, budget);
+    let budget = w.run(run).loot_budget();
+    assert_eq!(w.monsters(run).loot_left, budget);
 
     hunt(&mut w, run, &host, NEAR);
-    let first = w.player(run, &host).dust;
+    let first = w.player(run, &host).pouch();
     assert_eq!(first, PURSE * SLIME_DROP_PERCENT / 100);
 
     w.place(run, &host, (8, 3));
     at_their_feet(&mut w, run, NEAR, Kind::Slime, 1);
     hunt(&mut w, run, &host, NEAR);
-    let second = w.player(run, &host).dust - first;
+    let second = w.player(run, &host).pouch() - first;
     assert_eq!(second, first * (budget - first) / budget);
     assert!(second < first);
-    assert_eq!(w.monsters(run).dust_left, budget - first - second);
+    assert_eq!(w.monsters(run).loot_left, budget - first - second);
 }
 
 #[test]
 fn the_monsters_of_a_run_never_leave_more_than_its_budget() {
     let (w, host, run) = alone();
-    let state = w.run(run);
+    let mut state = w.run(run);
     let mut monsters = w.monsters(run);
-    let budget = state.dust_budget();
+    let budget = state.loot_budget();
 
-    // Every kill by a hero with the largest loan and a Ring of Greed, far
-    // more often than a run has time for.
+    // Every kill by a hero with the largest loan and a Ring of Greed, of
+    // the good the run is after, far more often than a run has time for.
+    state.run_id = Good::Dust as u64;
     let mut greedy = w.player(run, &host);
     greedy.borrowed = LOAN_PURSES * PURSE;
     greedy.worn[0] = Gear::Ring;
     let (mut left, mut last) = (0, u64::MAX);
     for _ in 0..5_000 {
-        let dust = monsters.leave_dust(&state, &greedy);
+        let had = greedy.pouch();
+        monsters.leave_loot(&state, &mut greedy, NEAR);
+        let dust = greedy.pouch() - had;
         assert!(dust <= last);
         (left, last) = (left + dust, dust);
     }
     assert!(left <= budget);
-    assert_eq!(left + monsters.dust_left, budget);
+    assert_eq!(left + monsters.loot_left, budget);
     // What the vault set aside covers all of it at the highest price.
     assert!(state.drop_budget() >= budget);
 }
@@ -221,7 +224,10 @@ fn a_hoarder_spills_a_fragment_at_every_third_of_its_health() {
     }
     // Dead, it leaves the dust of one slime and does not come back by itself.
     assert_eq!(w.monsters(run).list[HOARDER].health, 0);
-    assert_eq!(w.player(run, &host).dust, PURSE * SLIME_DROP_PERCENT / 100);
+    assert_eq!(
+        w.player(run, &host).pouch(),
+        PURSE * SLIME_DROP_PERCENT / 100
+    );
     w.ticks(run, RESPAWN_TICKS as u32 + 1);
     assert_eq!(w.monsters(run).list[HOARDER].health, 0);
 }

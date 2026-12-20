@@ -23,7 +23,7 @@ use crate::{
     dice::Dice,
     error::PawnError,
     map::Map,
-    market::Market,
+    market::{Good, Market, GOODS},
     state::{Direction, Dungeon, Gear, PlayerState, Potion, RoomSize, Run},
 };
 
@@ -95,6 +95,16 @@ impl Kind {
             Dungeon::OldMint => Kind::Mintmaster,
             Dungeon::Blackwood => Kind::Alpha,
             Dungeon::Hoard => Kind::Dragon,
+        }
+    }
+
+    /// What it leaves for the Merchant. The common kinds and the masters
+    /// leave dust, the armoured ones plate, and what flies leaves feathers.
+    pub fn good(self) -> Good {
+        match self {
+            Kind::Safeback | Kind::Werewolf | Kind::Armoured => Good::Plate,
+            Kind::Pinchbat | Kind::Wisp | Kind::Wyrmling => Good::Feather,
+            _ => Good::Dust,
         }
     }
 
@@ -417,10 +427,13 @@ pub struct Monsters {
     pub shaded_until: [u32; MAX_SEATS],
     /// The last false purse thrown. A new one takes the place of the old.
     pub lure: Lure,
-    /// The Merchant's price for dust lives here too: see `Market`.
-    pub market: Market,
-    /// The dust the monsters of this run have still to leave, at par.
-    pub dust_left: u64,
+    /// The Merchant's prices live here too, one market to a good: see
+    /// `Market`. And the last wave in which the oracle was asked for marks.
+    pub markets: [Market; GOODS],
+    pub tide_asked: u32,
+    /// What the monsters of this run have still to leave, of all goods
+    /// together and at par.
+    pub loot_left: u64,
     /// Picks where the dead wake, and goes into what a kill leaves. The
     /// oracle starts it afresh with every mark of the tide.
     pub dice: Dice,
@@ -1384,29 +1397,42 @@ impl Monsters {
         }
     }
 
-    /// The dust a crack of the lash knocks loose, out of what the run's
-    /// monsters have still to give.
-    pub fn shake_dust(&mut self) -> u64 {
-        let dust = LASH_DUST.min(self.dust_left);
-        self.dust_left -= dust;
-        dust
+    /// The Merchant's price for a good at `tick`, in hundredths of a
+    /// percent of par.
+    pub fn price(&self, good: Good, tick: u32) -> u64 {
+        self.markets[good as usize].price(tick)
     }
 
-    /// The dust a kill leaves its killer, by what they have borrowed: their
-    /// share of what the run's monsters have still to give. The first kill
-    /// of a run pays `Run::slime_drop` in full, and every one after it a
-    /// little less.
-    /// A Ring of Greed takes more of it, and so leaves less for later.
-    pub fn leave_dust(&mut self, run: &Run, killer: &PlayerState) -> u64 {
-        let share = run.slime_drop(killer.borrowed) * self.dust_left / run.dust_budget();
+    /// What a crack of the lash knocks loose from monster `i`, out of what
+    /// the run's monsters have still to give.
+    pub fn shake_loose(&mut self, hero: &mut PlayerState, i: usize) {
+        let loot = LASH_DUST.min(self.loot_left);
+        self.loot_left -= loot;
+        hero.loot[self.list[i].kind.good() as usize] += loot;
+    }
+
+    /// What the kill of monster `i` leaves its killer, in the good of its
+    /// kind and by what they have borrowed: their share of what the run's
+    /// monsters have still to give. The first kill of a run pays
+    /// `Run::slime_drop` in full, and every one after it a little less.
+    /// A Ring of Greed takes more of it, and so does a kill of the good
+    /// this run is after. Both leave less for later.
+    pub fn leave_loot(&mut self, run: &Run, killer: &mut PlayerState, i: usize) {
+        let good = self.list[i].kind.good();
+        let share = run.slime_drop(killer.borrowed) * self.loot_left / run.loot_budget();
         let greed = if killer.wears(Gear::Ring) {
             RING_PERCENT
         } else {
             0
         };
-        let dust = (share * (100 + greed) / 100).min(self.dust_left);
-        self.dust_left -= dust;
-        dust
+        let wanted = if good == run.wanted() {
+            TILT_PERCENT
+        } else {
+            0
+        };
+        let loot = (share * (100 + greed + wanted) / 100).min(self.loot_left);
+        self.loot_left -= loot;
+        killer.loot[good as usize] += loot;
     }
 
     /// How much faster than at the start the dead come back, in percent:

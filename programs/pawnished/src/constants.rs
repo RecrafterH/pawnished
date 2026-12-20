@@ -119,11 +119,13 @@ pub const MAX_HOUNDS: u8 = 8;
 
 /// When time is up the run is not over yet: the Usurer looses his hounds,
 /// and whoever is still inside has this long to reach the gate, in seconds.
-/// A hero alone and a duel get less of it than a larger room.
+/// A hero alone and a duel get less of it than a larger room. The longest
+/// walk to a gate is twenty seconds on the largest map and under ten on the
+/// smallest, so whoever starts running when time is up gets out.
 #[constant]
-pub const OVERTIME_SECONDS: u64 = 20;
+pub const OVERTIME_SECONDS: u64 = 45;
 #[constant]
-pub const LONG_OVERTIME_SECONDS: u64 = 30;
+pub const LONG_OVERTIME_SECONDS: u64 = 60;
 
 /// The hounds come in this many waves, spread evenly over that time. A wave
 /// is this many hounds and this many more for every hero still inside, as
@@ -171,9 +173,9 @@ pub const CHEST_FRAGMENTS: u8 = 2;
 /// The most places on a map where a slime may wait.
 pub const MAX_LAIRS: usize = 48;
 
-/// A dead slime wakes again after twenty seconds, somewhere else.
+/// A dead slime wakes again after twelve seconds, somewhere else.
 #[constant]
-pub const RESPAWN_TICKS: u8 = 80;
+pub const RESPAWN_TICKS: u8 = 48;
 
 /// Nothing wakes this close to a hero, or to the gate.
 #[constant]
@@ -712,22 +714,48 @@ pub const SLIME_REST_TICKS: u8 = 4;
 #[constant]
 pub const SLIME_DROP_PERCENT: u64 = 8;
 
-/// The Merchant's price for dust never leaves these bounds, in hundredths
-/// of a percent of par.
+/// The Merchant's price for no good ever leaves these bounds, in
+/// hundredths of a percent of par. Plate swings between them. A run's
+/// escrow is filled for the ceiling.
 #[constant]
 pub const PRICE_FLOOR_BPS: u64 = 6_000;
 
 #[constant]
 pub const PRICE_CEILING_BPS: u64 = 12_500;
 
+/// Dust is the steady one: its price keeps to a narrow band around the
+/// same middle.
+#[constant]
+pub const DUST_FLOOR_BPS: u64 = 8_500;
+
+#[constant]
+pub const DUST_CEILING_BPS: u64 = 10_000;
+
+/// Feathers lie between the two.
+#[constant]
+pub const FEATHER_FLOOR_BPS: u64 = 7_000;
+
+#[constant]
+pub const FEATHER_CEILING_BPS: u64 = 11_500;
+
+/// In every run one good is in demand: whoever leaves it leaves this much
+/// more of it, in percent.
+#[constant]
+pub const TILT_PERCENT: u64 = 25;
+
 /// Every ten seconds the price is headed somewhere new.
 #[constant]
 pub const TIDE_TICKS: u32 = 40;
 
-/// Dust worth a whole purse at par, sold at once, presses the price down by
+/// A good worth a whole purse at par, sold at once, presses its price down by
 /// a quarter.
 #[constant]
 pub const SALE_PRESSURE_BPS: u64 = 2_500;
+
+/// There are few buyers for feathers: the same sale presses their price
+/// down twice as far.
+#[constant]
+pub const FEATHER_PRESSURE_BPS: u64 = 5_000;
 
 /// Sales never press it down by more than this.
 #[constant]
@@ -741,7 +769,11 @@ pub const PRESSURE_EASE_BPS: u64 = 12;
 #[constant]
 pub const MERCHANT_FEE_PERCENT: u64 = 5;
 
-/// Dust still in the pouch at the gate goes to the Tollkeeper, who pays
+/// What the Merchant pays for the iron of an arm with nothing left in it.
+#[constant]
+pub const SCRAP_PRICE: u64 = 2 * HELLER;
+
+/// What is still in the pouch at the gate goes to the Tollkeeper, who pays
 /// this share of the Merchant's price.
 #[constant]
 pub const GATE_SALE_PERCENT: u64 = 80;
@@ -1012,7 +1044,7 @@ pub const PIKE_FAR: u8 = 2;
 pub const PIKE_PUSH: u8 = 2;
 
 /// The Usurer's Lash, in cracks. It reaches this far, drags a monster a
-/// tile closer and knocks this much dust out of it, and takes this off a
+/// tile closer and knocks this much loot out of it, and takes this off a
 /// hero. Every crack adds its price to what the hero owes.
 #[constant]
 pub const LASH_CHARGES: u16 = 24;
@@ -1077,6 +1109,22 @@ pub const LISTING_SEED: &[u8] = b"listing";
 /// The Pawn Exchange's record of its last sales: `[EXCHANGE_SEED]`.
 #[constant]
 pub const EXCHANGE_SEED: &[u8] = b"exchange";
+
+/// What a wallet calls itself, and the claim on a name.
+pub const PROFILE_SEED: &[u8] = b"profile";
+pub const NAME_SEED: &[u8] = b"name";
+
+/// How short and how long a name may be, in letters.
+#[constant]
+pub const NAME_MIN: u8 = 3;
+
+#[constant]
+pub const NAME_MAX: u8 = 16;
+
+/// A name is kept for about a day of Solana's slots before it can be
+/// changed again, so nobody sheds a bad one between two runs.
+#[constant]
+pub const RENAME_SLOTS: u64 = 216_000;
 
 /// The exchange fee: this much of the price a buyer pays is burned, in
 /// percent, and the seller gets the rest.

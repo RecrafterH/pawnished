@@ -156,7 +156,7 @@ fn a_debtors_kills_pay_on_the_whole_stake() {
     let (mut w, host, run) = in_debt_among_slimes();
     hunt(&mut w, run, &host, NEAR);
     assert_eq!(
-        w.player(run, &host).dust,
+        w.player(run, &host).pouch(),
         (PURSE + LOAN) * SLIME_DROP_PERCENT / 100
     );
 }
@@ -178,7 +178,7 @@ fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
     let owed = debt(LOAN, state.gate_opens_at_slot() - player.borrowed_at_slot);
     assert_eq!(state.debt(&player, &w.monsters(run), w.slot()), owed);
     let toll = state.toll(w.slot());
-    let sold = state.gate_sale(player.dust, &w.monsters(run).market, w.slot());
+    let sold = state.gate_sale(&player.loot, &w.monsters(run), w.slot());
     w.leave_run(run, &host, 0).unwrap();
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);

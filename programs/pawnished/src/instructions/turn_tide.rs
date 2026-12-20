@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use ephemeral_rollups_sdk::anchor::vrf_callback;
 
-use crate::{constants::*, dice::Dice, monsters::Monsters, state::*};
+use crate::{constants::*, dice::Dice, market::Good, monsters::Monsters, state::*};
 
 /// Only the oracle can send this: it is the answer to `ask_tide`.
 #[vrf_callback]
@@ -9,7 +9,7 @@ use crate::{constants::*, dice::Dice, monsters::Monsters, state::*};
 pub struct TurnTide<'info> {
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
 }
 
 pub fn handle_turn_tide(ctx: Context<TurnTide>, randomness: [u8; 32]) -> Result<()> {
@@ -21,7 +21,9 @@ pub fn handle_turn_tide(ctx: Context<TurnTide>, randomness: [u8; 32]) -> Result<
     let wave = run.ticks_at(Clock::get()?.slot) / TIDE_TICKS;
     let monsters = &mut ctx.accounts.monsters;
     let mut dice = Dice::new(&randomness);
-    monsters.market.turn(wave, &mut dice);
+    for good in Good::ALL {
+        monsters.markets[good as usize].turn(good, wave, &mut dice);
+    }
     monsters.dice = dice;
     Ok(())
 }

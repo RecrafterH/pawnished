@@ -519,34 +519,60 @@ kbd {
   display: none;
 }
 
-/* What the dust in the pouch sells for, which way its price goes, and what the next kill leaves. */
+/* What the Merchant pays for a piece of each good, what the pouch holds of it, and what the next kill leaves. */
 #pouch {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 10px;
+  gap: 2px;
   align-content: center;
   padding-right: 4px;
-  font-size: 15px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
-#dust {
-  color: var(--amber);
-}
-
-#price {
+#goods {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
-/* The Merchant's price over the last half minute, in the colour of where it is heading. */
-#chart {
-  width: 60px;
+/* A good: its picture, its price with the way it is heading, the last half minute and what is carried. */
+.good {
+  display: grid;
+  grid-template-columns: 16px auto auto;
+  gap: 0 4px;
+  align-items: center;
+}
+
+:is(.good, .offer) i {
+  width: 16px;
   height: 16px;
+  background-size: contain;
+  image-rendering: pixelated;
+}
+
+.good b {
+  grid-column: 2 / -1;
+  font-weight: normal;
+  font-size: 15px;
+}
+
+.good svg {
+  grid-column: 1 / 3;
+  width: 40px;
+  height: 12px;
   fill: none;
   stroke: currentcolor;
   stroke-width: 1.5;
+}
+
+.good small {
+  color: var(--bone);
+  font-size: 11px;
+}
+
+/* The good this run is after wears a stud. */
+.good.wanted i {
+  outline: 1px solid var(--verdigris);
+  outline-offset: 1px;
 }
 
 #story-best {
@@ -565,59 +591,175 @@ kbd {
   color: var(--mist);
 }
 
-/* The Merchant's shelf, under the price he pays for dust. */
-#wares {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-#wares button {
+/*
+ * The Merchant's counter: what he sells stands on its top edge, each with
+ * its name and key over it and its price on a tag that hangs from the wood.
+ */
+.shelf {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  text-align: left;
-}
-
-#wares img {
-  width: 24px;
-}
-
-/* The Merchant's shelf in town: what it is, what it costs, and how many wait in the bag. */
-#shelf {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-#shelf button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  text-align: left;
-}
-
-#shelf img {
-  width: 24px;
+  justify-content: center;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0 18px;
+  background:
+    url("/assets/ui/stalls/counter_top_left_16x40.png") left bottom / 32px 80px no-repeat,
+    url("/assets/ui/stalls/counter_top_right_16x40.png") right bottom / 32px 80px no-repeat,
+    url("/assets/ui/stalls/counter_top_mid_16x40.png") left bottom / 32px 80px repeat-x;
   image-rendering: pixelated;
 }
 
-#shelf span {
-  flex: 1;
+.ware {
+  display: grid;
+  grid-template: auto auto 64px 64px / minmax(0, 1fr) minmax(0, 1fr);
+  place-items: end center;
+  gap: 4px 6px;
+  width: 108px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--bone);
+  font-size: 12px;
+  font-weight: 400;
 }
 
-#shelf i {
+.ware:hover,
+.ware:focus-visible {
+  background: none;
+}
+
+.ware:hover img,
+.ware:focus-visible img {
+  translate: 0 -4px;
+}
+
+.ware:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.ware:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ware > span:first-child {
+  grid-column: 1 / -1;
+  min-height: 2.6em;
+  align-content: end;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.ware b {
+  justify-self: end;
+  min-width: 18px;
+  background: var(--bone);
+  color: var(--ink);
+  line-height: 18px;
+  text-align: center;
+}
+
+.ware i {
+  justify-self: start;
+  padding: 0 6px;
+  background: var(--slate);
+  color: var(--mist);
   font-style: normal;
-  color: var(--amber);
+  line-height: 18px;
+  white-space: nowrap;
 }
 
-#shelf b {
-  min-width: 22px;
-  text-align: right;
+.ware i:empty {
+  visibility: hidden;
+}
+
+/* It stands on the mark the counter has for it, a little way into the wood. */
+.ware img {
+  grid-column: 1 / -1;
+  margin-bottom: -12px;
+  transition: translate 80ms;
+}
+
+.ware .tag {
+  grid-column: 1 / -1;
+  align-self: start;
+  box-sizing: border-box;
+  width: 80px;
+  height: 36px;
+  margin-top: 24px;
+  padding-left: 50px;
+  background: url("/assets/ui/stalls/price_tag_40x18.png") 0 0 / 80px 36px;
+  color: #3a2a1c;
+  font-weight: 700;
+  line-height: 36px;
+  text-align: left;
+}
+
+/* Seven wares stand in town, closer together, and the counter keeps clear of the debtor's panel. */
+#stall {
+  left: 24px;
+  transform: none;
+}
+
+#stall .ware {
+  width: 84px;
+}
+
+/* What the thing under the pointer does, or else which keys buy. */
+/* It takes the counter's width and wraps in it, so the panel never grows with what it says. */
+.counter .does {
+  width: 0;
+  min-width: 100%;
+  min-height: 2.7em;
+  margin: 8px 0 0;
+  color: var(--mist);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.does:empty::before {
+  content: attr(data-hint);
+}
+
+/* What he pays for dust, and the button that sells it, side by side. */
+.bid {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bid p {
+  flex: 1;
+  margin: 0;
+}
+
+/* The Merchant's counter: a line to a good, with what he pays for a piece and for what is carried. */
+#offers {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: 16px 5em 5em 1fr auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+}
+
+.offer b {
+  font-weight: normal;
+}
+
+.offer span:last-of-type {
+  color: var(--mist);
+}
+
+.offer button {
+  padding: 2px 10px;
 }
 
 /* The wait for the gate, running out. Violet once it is gone. */
@@ -745,7 +887,7 @@ kbd {
   max-width: calc(100vw - 48px);
 }
 
-.counter img {
+.counter > img {
   width: 128px;
   flex-shrink: 0;
 }
@@ -756,35 +898,243 @@ kbd {
   font-weight: 700;
 }
 
-#pact-line {
-  color: var(--violet);
-}
-
 #exit-line {
   color: var(--amber);
 }
 
+/*
+ * The Usurer writes on parchment: his loans and his ledger. Ink for the
+ * words, his violet for what is owed.
+ */
+.paper {
+  --inked: #3a2a1c;
+  display: flex;
+  border: 24px solid transparent;
+  border-image: url("/assets/ui/stalls/parchment_9slice_48.png") 12 fill / 24px;
+  padding: 2px 6px;
+  color: var(--inked);
+  image-rendering: pixelated;
+  filter: drop-shadow(0 12px 0 rgb(0 0 0 / 40%));
+}
+
+.paper h3 {
+  margin: 0;
+  font:
+    700 22px "Pixelify Sans",
+    sans-serif;
+}
+
+.paper p {
+  max-width: 62ch;
+  margin: 4px 0 12px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.paper #pocket {
+  margin-bottom: 0;
+  color: inherit;
+  opacity: 0.75;
+}
+
 #loans {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 #loans:empty {
   display: none;
 }
 
+/* A slip for each loan, the larger one in the heavier frame. */
 #loans button {
+  position: relative;
+  flex: 1;
+  min-width: 270px;
   height: auto;
-  padding: 8px 14px 10px;
+  padding: 0 4px;
+  border: 16px solid transparent;
+  border-image: url("/assets/ui/stalls/offer_slip_9slice_32.png") 8 fill / 16px;
+  background: none;
+  box-shadow: none;
+  color: var(--inked);
+  font-size: 13px;
+  font-weight: 400;
   text-align: left;
+}
+
+#loans button + button {
+  border-image-source: url("/assets/ui/stalls/offer_slip_bold_9slice_32.png");
+}
+
+#loans button:hover,
+#loans button:focus-visible {
+  background: none;
+  translate: 0 -3px;
+}
+
+#loans button:active {
+  transform: none;
+}
+
+#loans b {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 8px;
+  border: 2px solid var(--inked);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* In the plain face: the pixel face draws a 5 like an S. */
+#loans strong {
+  font-size: 17px;
+}
+
+#loans dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  margin: 10px 0;
+}
+
+#loans dt {
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+#loans dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* One, two or three of them, as the debt nears the line at which he comes. */
+.skulls {
+  width: 60px;
+  height: 20px;
+  background: url("/assets/ui/stalls/danger_skulls_30x10.png") 0 0 / 180px 20px;
+}
+
+.skulls[data-skulls="2"] {
+  background-position-x: -60px;
+}
+
+.skulls[data-skulls="3"] {
+  background-position-x: -120px;
 }
 
 #loans small {
   display: block;
-  white-space: nowrap;
+  color: #5a3fa8;
   font-size: 12px;
-  font-weight: 400;
+  line-height: 36px;
+}
+
+/* The ring where his seal goes, and the wax pressed into it on signing. */
+.seal {
+  position: absolute;
+  right: -6px;
+  bottom: -14px;
+  width: 64px;
+  height: 64px;
+  background: url("/assets/ui/stalls/wax_seal_press_32.png") 0 0 / 320px 64px;
+}
+
+.signed .seal {
+  animation: seal 180ms step-end forwards;
+}
+
+@keyframes seal {
+  0% {
+    background-position-x: -64px;
+  }
+
+  33% {
+    background-position-x: -128px;
+  }
+
+  66%,
+  100% {
+    background-position-x: -192px;
+  }
+}
+
+/* How much of a debtor's contract is paid off, in the Usurer's violet. */
+#paid-off {
+  box-sizing: border-box;
+  width: 320px;
+  height: 24px;
+  margin: 0 0 14px;
+  padding: 2px;
+  background: url("/assets/ui/stalls/debt_track_160x12.png") 0 0 / 320px 24px;
+}
+
+#paid-off i {
+  display: block;
+  height: 100%;
+  background: url("/assets/ui/stalls/debt_fill_8x8.png") 0 0 / 16px 20px;
+}
+
+/* Three ways to pay him: a few coins, a stack, or all that is owed. */
+#repay {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+#repay[hidden] {
+  display: none;
+}
+
+.stack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--inked);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.stack::before {
+  content: "";
+  width: 64px;
+  height: 64px;
+  background: url("/assets/ui/stalls/coin_stacks_32.png") 0 0 / 192px 128px;
+}
+
+.stack:nth-child(2)::before {
+  background-position-x: -64px;
+}
+
+.stack:nth-child(3)::before {
+  background-position-x: -128px;
+}
+
+.stack:hover,
+.stack:focus-visible {
+  background: none;
+}
+
+.stack:hover::before,
+.stack:focus-visible::before {
+  background-position-y: -64px;
+}
+
+.stack:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.stack:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .coin {
@@ -939,6 +1289,31 @@ button.tab:active {
 #account-face {
   width: 30px;
   height: 30px;
+}
+
+/* Under the name of a guest account: where it lives. */
+#account-open {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 8px;
+  align-content: center;
+  line-height: 1.15;
+  text-align: left;
+  white-space: nowrap;
+}
+
+#account-face {
+  grid-row: 1 / 3;
+}
+
+#account-note {
+  color: var(--mist);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+#account-note:empty {
+  display: none;
 }
 
 /* The contract on the left, and beside it whatever there is to say or do right now. */
@@ -1249,6 +1624,15 @@ h2 {
   background: var(--violet);
 }
 
+#debtor #debtor-more {
+  align-self: flex-start;
+  width: auto;
+  white-space: nowrap;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 /* What the debtor wears into the next run, of the wallet's pawn tickets. */
 #debtor-worn {
   display: flex;
@@ -1414,6 +1798,7 @@ h2 {
   #rooms small,
   #debtor-debt,
   #debtor-contract,
+  #debtor-more,
   #debtor-worn,
   #debtor-weapon,
   #debtor-says {
@@ -1718,6 +2103,35 @@ button:active {
 #account .error {
   color: var(--ember);
   font-weight: 700;
+}
+
+/* The address in short, the button that copies all of it, and the way to look it up. */
+#account .wallet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+#account .wallet span {
+  color: var(--mist);
+}
+
+#account .wallet code {
+  font-size: 14px;
+}
+
+#account .wallet button {
+  height: 26px;
+  min-width: 64px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+#account .wallet a {
+  margin-left: auto;
+  color: var(--verdigris);
+  font-size: 12px;
 }
 
 #account .row {
@@ -2056,26 +2470,11 @@ button:active {
   font-style: normal;
 }
 
-#title .corner {
-  position: absolute;
-  top: 3vh;
-  right: 2vw;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 8px 8px 14px;
-  border: 2px solid var(--slate);
-  background: #0b1418d0;
-  font-size: max(13px, 1.8vh);
-}
-
-#title .corner button {
-  flex: none;
+#title-signin,
+#title-wallet {
+  height: max(48px, 8vh);
+  font-size: max(14px, 2.4vh);
   white-space: nowrap;
-}
-
-#title .corner[hidden] {
-  display: none;
 }
 
 #title .foot {
@@ -2116,7 +2515,6 @@ button:active {
   }
 
   #title p,
-  #title .corner,
   #title .foot {
     font-size: max(12px, 3.2vw);
   }
@@ -2133,13 +2531,6 @@ button:active {
     height: 14vw;
     padding: 0 8vw;
     font-size: 5.5vw;
-  }
-
-  #title .corner {
-    top: 1.5vh;
-    left: 4vw;
-    right: 4vw;
-    justify-content: space-between;
   }
 
   #title .foot {
@@ -2256,6 +2647,24 @@ button:active {
   opacity: 0.6;
 }
 
+/* One that was carried out once and sold or scrapped since: still in the book, without its colour. */
+.place.once img {
+  filter: grayscale(1) opacity(0.7);
+}
+
+/* The stamp of a spent arm lies over its picture. */
+.place.spent {
+  position: relative;
+}
+
+#book .place.spent::after {
+  top: 0;
+  left: 50%;
+  width: 57px;
+  height: 80px;
+  translate: -50% 0;
+}
+
 /* Under both leaves, on a line of its own. */
 .leaves::after {
   content: "";
@@ -2351,85 +2760,6 @@ button:active {
   list-style: none;
 }
 
-/* One ticket to a line: its picture, what it is, and on the right its price and what to do. */
-.lot {
-  display: grid;
-  grid-template-columns: 40px 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 2px dashed #3a2a1c40;
-  font-size: 11px;
-}
-
-.lot img {
-  width: 40px;
-  height: 56px;
-  object-fit: contain;
-}
-
-.lot b {
-  display: block;
-  font-size: 13px;
-}
-
-.lot.empty img {
-  filter: opacity(0.55);
-}
-
-.lot.empty b {
-  opacity: 0.6;
-}
-
-/* The price and its button on one line, and under them a word on it. */
-.deal {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 10px;
-  align-items: center;
-  justify-content: end;
-  font-size: 13px;
-}
-
-.deal small {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  text-align: right;
-  opacity: 0.75;
-}
-
-.deal small:empty {
-  display: none;
-}
-
-.deal input {
-  width: 72px;
-  height: 32px;
-  margin-right: 4px;
-  border: 2px solid var(--inked);
-  background: #f3e6c4;
-  color: var(--inked);
-  font: inherit;
-  text-align: right;
-}
-
-.deal i {
-  font-style: normal;
-}
-
-.deal .up {
-  color: #a3261c;
-}
-
-.deal .down {
-  color: #2f6b3a;
-}
-
-.lot button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 #exchange-sales li {
   display: grid;
   grid-template-columns: 1fr auto 72px;
@@ -2447,6 +2777,17 @@ button:active {
 #book-heirlooms ~ h2,
 #exchange-sales ~ h2 {
   margin-top: 28px;
+}
+
+/* The rules are there for whoever asks, and out of the way of the sales. */
+#exchange-house {
+  margin-top: 28px;
+}
+
+#exchange-house summary {
+  color: var(--mist);
+  font-size: 13px;
+  cursor: pointer;
 }
 
 #exchange-rules li {
@@ -2470,6 +2811,243 @@ button:active {
 #exchange-none[hidden],
 #exchange-quiet[hidden] {
   display: none;
+}
+
+/*
+ * The Pawn Exchange is a dark board and not a page of the book: every kind
+ * of ticket on a card of its own, with its price on the plate under it.
+ */
+#exchange section {
+  --inked: var(--bone);
+  width: min(400px, 100%);
+  padding: 4px 10px;
+  border: 24px solid transparent;
+  border-image: url("/assets/ui/exchange/panel_dark_9slice_48.png") 12 fill / 24px;
+  background: none;
+  image-rendering: pixelated;
+}
+
+#exchange section:first-of-type {
+  width: min(840px, 100%);
+}
+
+#exchange .tabs button {
+  width: 192px;
+  height: 48px;
+  border: 0;
+  background: url("/assets/ui/exchange/tab_states_96x24.png") 0 0 / 384px 48px;
+  box-shadow: none;
+  color: var(--amber);
+}
+
+#exchange .tabs button[aria-selected="false"] {
+  background-position-x: -192px;
+  color: var(--mist);
+}
+
+#exchange-lots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 136px);
+  gap: 22px 18px;
+}
+
+/*
+ * A card: the ticket on it, its price on the plate under the ticket, and
+ * below the card its name, a line on it and what there is to do.
+ */
+.lot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 220px;
+  background: url("/assets/ui/exchange/listing_card_states_136x212.png") 0 0 / 408px 212px no-repeat;
+  font-size: 11px;
+}
+
+.lot:hover {
+  background-position-x: -136px;
+}
+
+/* The ticket at half its size, in its rarity's frame if there is one to be had. */
+.lot img {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  width: 104px;
+  height: 148px;
+}
+
+.lot[data-rarity] img {
+  top: 8px;
+  left: 12px;
+  width: 112px;
+  height: 156px;
+}
+
+.lot.empty img {
+  filter: opacity(0.55);
+}
+
+.lot.empty b {
+  opacity: 0.6;
+}
+
+/* An arm with nothing left in it is cracked and stamped, here and in the Pawn Book. */
+:is(.lot, .place).spent img {
+  filter: saturate(0.35);
+}
+
+:is(.lot, .place).spent::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  width: 104px;
+  height: 148px;
+  background: url("/assets/tickets/ticket_spent_overlay.png") 0 0 / 100% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* How many tickets of a kind the card stands for. */
+.lot .count {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 6px;
+  border: 2px solid var(--slate);
+  background: var(--ink);
+  color: var(--bone);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* On the card's plate, beside its coin: what it costs, or the price being named. */
+.lot .plate {
+  position: absolute;
+  top: 176px;
+  left: 36px;
+  box-sizing: border-box;
+  width: 88px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+  appearance: textfield;
+}
+
+.lot .plate::placeholder,
+.lot.empty .plate {
+  color: var(--mist);
+}
+
+.lot.empty .plate {
+  font-size: 10px;
+}
+
+.plate i {
+  font-style: normal;
+}
+
+.plate .up {
+  color: var(--ember);
+}
+
+.plate .down {
+  color: #9be15d;
+}
+
+.lot b {
+  font-size: 13px;
+}
+
+.lot span,
+.lot small {
+  color: var(--mist);
+}
+
+.lot small:empty {
+  display: none;
+}
+
+/* What is left in an arm: a pip for every run it still lasts, and under them the count. */
+.lot .wear {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  color: var(--bone);
+}
+
+.wear[data-runs]::before {
+  content: "";
+  flex: none;
+  width: 40px;
+  height: 12px;
+  background: url("/assets/ui/wear_pips_20x6.png") 0 0 / 160px 12px;
+  image-rendering: pixelated;
+}
+
+.wear[data-runs="2"]::before {
+  background-position-x: -40px;
+}
+
+.wear[data-runs="1"]::before {
+  background-position-x: -80px;
+}
+
+.wear[data-runs="0"]::before {
+  background-position-x: -120px;
+}
+
+.lot button {
+  height: 36px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.lot button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The way to every offer of a kind, and back from them: a line and not a button. */
+.lot .more,
+.back button {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mist);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.back {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 13px;
+}
+
+#exchange-sales li {
+  border-color: #e8e0cf26;
+}
+
+#exchange-note {
+  color: var(--ember);
 }
 
 /* How the last run ended, as the Usurer tells it: one card over the dimmed square. */
@@ -2516,6 +3094,29 @@ button:active {
 
 #story-moves:empty {
   display: none;
+}
+
+/* For a guest: where what they won is kept, and the way to keep it everywhere. */
+#story-guest {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top: 2px dashed var(--slate);
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#story-guest[hidden] {
+  display: none;
+}
+
+#story-guest button {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 
 #story-receipt {
@@ -2600,6 +3201,50 @@ button:active {
   font:
     700 24px "Pixelify Sans",
     sans-serif;
+}
+
+/* Everyone in the room, best first. */
+#story-room {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+#story-room:empty {
+  display: none;
+}
+
+#story-room li {
+  display: grid;
+  grid-template-columns: 1fr auto 110px;
+  gap: 10px;
+  align-items: baseline;
+}
+
+#story-room .me b {
+  color: var(--amber);
+}
+
+#story-room i {
+  font-style: normal;
+  text-align: right;
+}
+
+#story-room .out {
+  color: #9be15d;
+}
+
+#story-room .lost {
+  color: var(--ember);
+}
+
+#story-room .award {
+  display: block;
+  margin-top: 4px;
+  color: var(--violet);
 }
 
 #story-lines p {
@@ -2772,6 +3417,7 @@ button:active {
 .touched #debtor-calling,
 .touched #debtor-debt,
 .touched #debtor-contract,
+.touched #debtor-more,
 .touched #debtor-worn,
 .touched #debtor-weapon,
 .touched #debtor-says {

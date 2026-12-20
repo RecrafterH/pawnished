@@ -60,19 +60,16 @@
           <i id="arm-icon"></i><b id="arm-count" class="key"></b>
         </div>
         <div id="pouch">
-          <span id="dust"></span>
-          <span id="price">
-            <span id="price-now"></span>
-            <svg id="chart" viewBox="0 0 60 16" aria-hidden="true"><polyline /></svg>
-          </span>
+          <div id="goods"></div>
           <span id="drop"></span>
         </div>
         <div id="owing" class="slot"><i></i></div>
       </div>
     </div>
-    <div id="pact" class="panel counter" hidden>
+    <div id="pact" class="counter paper" hidden>
       <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
       <div>
+        <h3>A loan, signed in wax</h3>
         <p id="pact-line"></p>
         <div id="loans"></div>
       </div>
@@ -80,9 +77,13 @@
     <div id="trade" class="panel counter" hidden>
       <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
       <div>
-        <p id="trade-line"></p>
-        <button id="sell">E · Sell the dust</button>
-        <div id="wares"></div>
+        <div class="bid">
+          <p id="trade-line"></p>
+          <button id="sell"></button>
+        </div>
+        <div id="offers"></div>
+        <div id="wares" class="shelf"></div>
+        <p id="wares-does" class="does" data-hint="1 to 4 buy what stands on the counter."></p>
       </div>
     </div>
     <div id="exit" class="panel counter" hidden>
@@ -118,6 +119,7 @@
         <button id="account-open" class="tab">
           <img id="account-face" alt="" />
           <span id="account-name"></span>
+          <small id="account-note"></small>
         </button>
       </header>
       <div id="foot">
@@ -140,6 +142,7 @@
               <div class="bar"><div id="debtor-repaid"></div></div>
             </div>
           </div>
+          <button id="debtor-more" class="quiet" hidden></button>
           <div id="debtor-worn" hidden>
             <button class="quiet" title="Change what they wear"><img alt="" /><span></span></button>
             <button class="quiet" title="Change their pet"><img alt="" /><span></span></button>
@@ -165,12 +168,14 @@
             <p class="caption">Room</p>
             <div id="rooms"></div>
           </div>
-          <div id="ledger" class="panel counter" hidden>
+          <div id="ledger" class="counter paper" hidden>
             <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
             <div>
-              <p id="pocket"></p>
+              <h3>The ledger</h3>
               <p id="contract"></p>
-              <div id="repay" class="row"></div>
+              <div id="paid-off" role="img"><i></i></div>
+              <div id="repay"></div>
+              <p id="pocket"></p>
             </div>
           </div>
           <div id="ticket" class="panel" hidden>
@@ -188,8 +193,8 @@
             <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
             <div>
               <p id="stall-line"></p>
-              <div id="shelf"></div>
-              <button id="stall-exchange">E · See the Pawn Exchange</button>
+              <div id="shelf" class="shelf"></div>
+              <p id="shelf-does" class="does" data-hint="1 to 7 put one in your bag."></p>
             </div>
           </div>
         </div>
@@ -208,6 +213,7 @@
               <p class="caption">The Usurer's account</p>
               <p id="story-title"></p>
               <div id="story-lines"></div>
+              <ol id="story-room"></ol>
             </div>
           </div>
         </div>
@@ -223,6 +229,10 @@
           <p id="story-best"></p>
           <p id="story-moves"></p>
           <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
+          <p id="story-guest" hidden>
+            You played on a guest account. What it holds is kept in this browser only.
+            <button class="quiet">Sign in and take it with you</button>
+          </p>
         </div>
         <div class="row">
           <button id="story-done">Enter · Back to the square</button>
@@ -269,13 +279,16 @@
         <h2>Sold lately</h2>
         <ul id="exchange-sales"></ul>
         <p id="exchange-quiet">Nothing has changed hands yet.</p>
-        <h2>House rules</h2>
-        <ul id="exchange-rules">
-          <li>Every price is in HELLER, and it is all a buyer pays.</li>
-          <li id="exchange-fee"></li>
-          <li>A ticket on offer stays in your wallet until it is sold, and out of your runs.</li>
-          <li>Take it down again whenever you like.</li>
-        </ul>
+        <details id="exchange-house">
+          <summary>House rules <kbd>?</kbd></summary>
+          <ul id="exchange-rules">
+            <li>Every price is in HELLER, and it is all a buyer pays.</li>
+            <li id="exchange-fee"></li>
+            <li>A ticket on offer stays in your wallet until it is sold, and out of your runs.</li>
+            <li>Take it down again whenever you like.</li>
+            <li>An arm is sold with exactly what is left in it. A spent one is not sold.</li>
+          </ul>
+        </details>
       </section>
       <button id="exchange-shut">Esc · Close the Exchange</button>
     </div>
@@ -318,15 +331,13 @@
         <p id="motto">Borrow. Trade. Get liquidated.</p>
         <p id="owes">Everyone down here owes him.</p>
         <div class="row">
-          <button id="play">Play as guest</button>
-          <p>No extension.<br />No SOL.<br />No sign-up.</p>
+          <button id="play">Play now</button>
+          <button id="title-signin" class="quiet" hidden>Sign in with e-mail</button>
+          <button id="title-wallet" class="quiet">Connect a wallet</button>
         </div>
+        <p>No extension. No SOL. No sign-up.</p>
         <p class="steps">Borrow <i>→</i> Loot <i>→</i> Get out</p>
         <p>Loot changes value as players trade. Escape before your debt catches up.</p>
-      </div>
-      <div id="title-signin" class="corner" hidden>
-        <span>Keep your HELLER on every browser</span>
-        <button class="quiet">Sign in</button>
       </div>
       <p class="foot">
         <span>Devnet · no real money</span>

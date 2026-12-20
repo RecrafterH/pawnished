@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 
-use crate::{error::PawnError, map::Map, monsters::Monsters, state::*};
+use crate::{error::PawnError, map::Map, market::GOODS, monsters::Monsters, state::*};
 
-/// Out through the gate. The Tollkeeper buys what dust is left in the
+/// Out through the gate. The Tollkeeper buys whatever is left in the
 /// pouch, below the Merchant's price. Then the toll and the debt are due on
 /// the spot, out of what the hero carries, so someone who cannot cover both
 /// stays inside.
@@ -14,13 +14,13 @@ pub struct LeaveRun<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
 
 /// `min_home` is the least the player is willing to take home. The toll
-/// only ever falls, but the price of dust moves and a debt doubles from one
+/// only ever falls, but the prices move and a debt doubles from one
 /// slot to the next, and a transaction that arrives just after that should
 /// not go through.
 pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
@@ -37,9 +37,9 @@ pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
         PawnError::NotAtGate
     );
 
-    player.gate_sale = run.gate_sale(player.dust, &monsters.market, slot);
+    player.gate_sale = run.gate_sale(&player.loot, monsters, slot);
     player.heller += player.gate_sale;
-    player.dust = 0;
+    player.loot = [0; GOODS];
     let owed = run.debt(player, monsters, slot) + run.toll_of(player, slot);
     let home = run
         .carried(player, monsters)

@@ -9,7 +9,7 @@ use crate::{error::PawnError, monsters::Monsters, state::*};
 pub struct TickRun<'info> {
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
 }
 
 pub fn handle_tick_run<'info>(ctx: Context<'info, TickRun<'info>>) -> Result<()> {

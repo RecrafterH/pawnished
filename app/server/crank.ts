@@ -263,7 +263,7 @@ class Watch {
     );
     if (!ledger.exists || !players.every((player) => player.exists)) return;
     const monsters = decodeMonsters(ledger).data;
-    charge.waveAsked = Math.max(charge.waveAsked, monsters.market.asked);
+    charge.waveAsked = Math.max(charge.waveAsked, monsters.tideAsked);
     charge.deserted = players.every((account) => {
       const player = decodePlayerState(account).data;
       return player.leftAtSlot !== 0n || monsters.damage[player.seat] >= PLAYER_HEALTH;

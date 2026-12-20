@@ -2,11 +2,13 @@ import Phaser from "phaser";
 import { isSome } from "@solana/kit";
 import { coins } from "../chain/heller";
 import { DUNGEONS, type Drawn } from "../chain/lobbies";
+import { GOODS, pieces } from "../chain/market";
 import { covers, isMaster, type Cast, type Session } from "../chain/session";
 import {
   Direction,
   Dungeon as Place,
   Gear,
+  Good,
   Ware,
   Hero,
   HOOK_REACH,
@@ -109,6 +111,10 @@ const SOUNDS = [
   "rare_find_gold",
   "hound_growl",
   "hellhound_howl",
+  "seal_press",
+  "hammer_slam",
+  "lash_crack",
+  "blade_cut",
   "hellhound_bite",
   "ability_garrick",
   "ability_wren",
@@ -221,6 +227,11 @@ const LOCK = { width: 24, height: 4, above: 8, back: 0x1c1410, fill: 0xe0a83a };
  */
 const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
 /**
+ * A master's blow is marked brighter, each tile in brackets of its own, so
+ * that a field of them reads as a zone: two pictures it pulses between.
+ */
+const EMBER = { key: "mark_ember", file: "fx/mark_ember_32.png", dim: 0.8 };
+/**
  * What flies down a monster's line when it strikes, as far as the first
  * hero in the way: a Thornling's thorn and an Armoured Imp's hook. Each has
  * two frames for every way it can fly, in the rows of a figure's sheet.
@@ -269,9 +280,9 @@ const HOUND_TILES = 10;
 const STEP_OUT = { feet: [24 / 48, 86 / 96] as const, goneAfterMs: 180 };
 /** How many seconds before the gate opens are counted down aloud. */
 const GATE_COUNTED = 5;
-/** The figure a blow leaves over a monster: how it is written, how far it rises and for how long. */
 /** How long a blow near the hero holds the picture, how slow it runs meanwhile, and how near is near. */
 const HIT_STOP = { ms: 55, pace: 0.05, tiles: 3 };
+/** The figure a blow leaves over a monster: how it is written, how far it rises and for how long. */
 const DAMAGE = {
   style: {
     fontFamily: "Pixelify Sans",
@@ -283,6 +294,8 @@ const DAMAGE = {
   risePx: 14,
   ms: 550,
 };
+/** What a kill left stands over it a moment longer than a blow's figure, one line to a good. */
+const LOOT = { risePx: 18, holdMs: 250, ms: 700, rowPx: 12 };
 /**
  * The Old Mint's coin press strikes as the Mintmaster wakes: the landmark
  * it is, how often it comes down, and the coins it spits out, which fall
@@ -326,7 +339,7 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const [key, { file, size, wide }] of Object.entries<Effect>(EFFECTS)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: wide ?? size, frameHeight: size });
   }
-  for (const { key, file } of [CHEST, MARK]) {
+  for (const { key, file } of [CHEST, MARK, EMBER]) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: TILE, frameHeight: TILE });
   }
   for (const { key, file } of Object.values(PETS)) {
@@ -335,6 +348,7 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
   for (const { key, file, size } of Object.values(MISSILES)) {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
   }
+  for (const { good, icon } of GOODS) loader.image(`loot_${good}`, `assets/icons/${icon}.png`);
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
 }
 
@@ -401,12 +415,12 @@ export class Play extends Phaser.Scene {
   private marks: Phaser.GameObjects.Image[][] = [];
   private usurers: Usurer[] = [];
   private merchants: Bystander[] = [];
-  /** Arrows at the edge of the screen: to the open gate, and to the Merchant while there is dust to sell. */
+  /** Arrows at the edge of the screen: to the open gate, and to the Merchant while there is something to sell. */
   private toGate?: Pointer;
   private toMerchant?: Pointer;
   private atStall = false;
   private borrowed = 0n;
-  private dust = 0n;
+  private loot: bigint[] = [];
   private fragments: number[] = [];
   private potions = 0;
   private heartAt = 0n;
@@ -505,7 +519,7 @@ export class Play extends Phaser.Scene {
         : undefined,
     );
     this.toMerchant!.point(
-      inside && session.player!.dust > 0n ? this.merchants[0]?.sprite : undefined,
+      inside && session.bidForAll() > 0n ? this.merchants[0]?.sprite : undefined,
     );
     this.merchants.forEach((merchant) => merchant.notice(this.hero!.sprite));
     const health = session.health();
@@ -534,7 +548,9 @@ export class Play extends Phaser.Scene {
       if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
       const event = actor.see(rival, health, STEP_MS);
       const bounty = session.isInside(rival) ? session.bountyOn(rival) : 0n;
-      actor.label(bounty > 0n ? `${coins(bounty)} on this head` : "", ALARM);
+      // A price on their head is said over it, and their name otherwise.
+      if (bounty > 0n) actor.label(`${coins(bounty)} on this head`, ALARM);
+      else actor.label(session.nameOf(rival));
       actor.under(
         session.worksFor(Potion.Haste, rival) > 0,
         session.worksFor(Potion.Strength, rival) > 0,
@@ -747,19 +763,26 @@ export class Play extends Phaser.Scene {
     if (aim === undefined || monster.health === 0) return;
     const tiles = danger(this.session.floor!, monster, aim);
     const marked = (x: number, y: number) => tiles.some((tile) => tile.x === x && tile.y === y);
+    const ember = isMaster(monster.kind);
     const marks = tiles.map(({ x, y }) => {
       const sides = [marked(x, y - 1), marked(x + 1, y), marked(x, y + 1), marked(x - 1, y)];
       const column = sides.reduce((sum, side, bit) => sum + (side ? 1 << bit : 0), 0);
-      return this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, MARK.key, column).setDepth(0);
+      const [key, frame] = ember ? [EMBER.key, 0] : [MARK.key, column];
+      return this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, key, frame).setDepth(0);
     });
     if (marks.length === 0) return;
     this.marks[index] = marks;
+    // The ember mark has a second picture, which it shows while it is dim.
+    const show = (frame: number) =>
+      ember ? (_: unknown, mark: Phaser.GameObjects.Image) => void mark.setFrame(frame) : undefined;
     this.tweens.add({
       targets: marks,
-      alpha: 0.4,
+      alpha: ember ? EMBER.dim : 0.4,
       duration: MARK.pulseMs,
       yoyo: true,
       repeat: -1,
+      onYoyo: show(1),
+      onRepeat: show(0),
     });
   }
 
@@ -829,7 +852,7 @@ export class Play extends Phaser.Scene {
     this.health = this.session.health();
     // What happened before the page was reloaded is not played again.
     this.borrowed = this.session.player?.borrowed ?? 0n;
-    this.dust = this.session.player?.dust ?? 0n;
+    this.loot = [...(this.session.player?.loot ?? [])];
     this.fragments = [...(this.session.player?.fragments ?? [])];
     this.potions = drunk(this.session);
     this.heartAt = this.session.player?.nextHeartSlot ?? 0n;
@@ -875,17 +898,26 @@ export class Play extends Phaser.Scene {
     }
     const borrowed = session.player?.borrowed ?? 0n;
     if (borrowed > this.borrowed) {
-      this.sound.play("pact_signed");
+      // His seal goes into the wax, and then his tune.
+      this.sound.play("seal_press");
+      this.sound.play("pact_signed", { delay: 0.25 });
       this.effect("coins", session.hero.x, session.hero.y);
     }
     this.borrowed = borrowed;
-    // A pouch emptied while the hero is still inside was sold to the Merchant.
-    const dust = session.player?.dust ?? 0n;
-    if (dust < this.dust && !session.player?.leftAtSlot) {
+    // A good gone from the pouch while the hero is still inside was sold to
+    // the Merchant. One that grew came out of what the last blow fell on.
+    const loot = [...(session.player?.loot ?? [])];
+    const sold = loot.some((held, good) => held < (this.loot[good] ?? 0n));
+    if (sold && !session.player?.leftAtSlot) {
       this.sound.play("merchant_sale");
       this.effect("coins", session.hero.x, session.hero.y);
     }
-    this.dust = dust;
+    const gains = GOODS.filter(({ good }) => loot[good] > (this.loot[good] ?? 0n));
+    gains.forEach(({ good, colour }, row) => {
+      const gained = pieces(good, loot[good] - (this.loot[good] ?? 0n));
+      this.gain(this.struck.x, this.struck.y, row, good, `+${gained}`, colour);
+    });
+    this.loot = loot;
     // A fragment bursts in its colour where the blow fell. A potion is
     // drunk the moment it is brewed: the fragments it took say which one.
     const fragments = [...(session.player?.fragments ?? [])];
@@ -1178,11 +1210,11 @@ export class Play extends Phaser.Scene {
         // The hammer comes down where the hero stands, and the floor rings with it.
         this.effect("shockwave", x, y);
         this.cameras.main.shake(180, 0.006);
-        this.sound.play("swing_hammer");
+        this.sound.play("hammer_slam");
       } else if (gear === Gear.Pike || gear === Gear.Lash) {
         const reach = this.effect(gear === Gear.Pike ? "glaive" : "lash", x, y);
         reach.setOrigin(TILE / 2 / reach.width, 0.5).setAngle(TURN[session.facing]);
-        this.sound.play("swing_spear");
+        this.sound.play(gear === Gear.Pike ? "swing_spear" : "lash_crack");
       } else {
         // The bolt flies from the hero to where it stops.
         const bolt = this.effect("bolt", x, y).setAngle(TURN[session.facing]);
@@ -1226,8 +1258,10 @@ export class Play extends Phaser.Scene {
       });
     } else {
       // The Brimstone Blade burns where a plain blade cuts.
-      const cut = effect === "slash" && session.hasBlade() ? "ember" : effect;
-      for (const tile of struck) this.effect(cut, tile.x, tile.y).setAngle(turn);
+      const burns = effect === "slash" && session.hasBlade();
+      for (const tile of struck)
+        this.effect(burns ? "ember" : effect, tile.x, tile.y).setAngle(turn);
+      if (burns && struck.length > 0) this.sound.play("blade_cut");
     }
     // A Safeback that has its shell turned to the hero takes nothing from the blow.
     const opposite = (session.facing + 2) % 4;
@@ -1299,7 +1333,31 @@ export class Play extends Phaser.Scene {
     }
   }
 
-  /** Plays a one-shot effect over a tile, turned the way a hero faces if it has a row for that. */
+  /** What a kill left, as its picture and a figure in its colour that rise off the tile and fade. */
+  private gain(x: number, y: number, row: number, good: Good, text: string, color: string): void {
+    const at = { x: x * TILE + TILE / 2, y: y * TILE - LOOT.rowPx * row };
+    const picture = this.add
+      .image(at.x - 2, at.y, `loot_${good}`)
+      .setOrigin(1, 1)
+      .setScale(0.5);
+    const figure = this.add
+      .text(at.x, at.y, text, { ...DAMAGE.style, color })
+      .setOrigin(0, 1)
+      .setResolution(this.cameras.main.zoom);
+    for (const shown of [picture, figure]) {
+      shown.setDepth(Number.MAX_SAFE_INTEGER);
+      this.tweens.add({
+        targets: shown,
+        y: shown.y - LOOT.risePx,
+        alpha: 0,
+        delay: LOOT.holdMs,
+        duration: LOOT.ms,
+        ease: "Quad.easeIn",
+        onComplete: () => shown.destroy(),
+      });
+    }
+  }
+
   /** What a blow took, as a figure that rises off the tile and fades. */
   private count(x: number, y: number, took: number): void {
     const figure = this.add
@@ -1317,6 +1375,7 @@ export class Play extends Phaser.Scene {
     });
   }
 
+  /** Plays a one-shot effect over a tile, turned the way a hero faces if it has a row for that. */
   private effect(
     key: EffectKey,
     x: number,

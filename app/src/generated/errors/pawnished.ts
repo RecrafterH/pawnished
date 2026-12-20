@@ -77,8 +77,8 @@ export const PAWNISHED_ERROR__BAD_LOAN = 0x178c; // 6028
 export const PAWNISHED_ERROR__PURSE_CHANGED = 0x178d; // 6029
 /** NoMerchant: The Merchant only buys at his stall */
 export const PAWNISHED_ERROR__NO_MERCHANT = 0x178e; // 6030
-/** NoDust: There is no dust in the pouch */
-export const PAWNISHED_ERROR__NO_DUST = 0x178f; // 6031
+/** NothingToSell: You carry none of that */
+export const PAWNISHED_ERROR__NOTHING_TO_SELL = 0x178f; // 6031
 /** NotHunted: The Usurer is not after you */
 export const PAWNISHED_ERROR__NOT_HUNTED = 0x1790; // 6032
 /** NoMoreThrows: He does not stop for coins any more */
@@ -141,6 +141,20 @@ export const PAWNISHED_ERROR__NOTHING_BOUGHT = 0x17ac; // 6060
 export const PAWNISHED_ERROR__BAG_FULL = 0x17ad; // 6061
 /** RidesAlong: That arm rides on your own blows */
 export const PAWNISHED_ERROR__RIDES_ALONG = 0x17ae; // 6062
+/** OnOffer: That ticket is on offer on the Pawn Exchange */
+export const PAWNISHED_ERROR__ON_OFFER = 0x17af; // 6063
+/** Spent: There is nothing left in that arm */
+export const PAWNISHED_ERROR__SPENT = 0x17b0; // 6064
+/** NotAsShown: That arm has less left in it than you were shown */
+export const PAWNISHED_ERROR__NOT_AS_SHOWN = 0x17b1; // 6065
+/** NotSpent: The Merchant only takes an arm with nothing left in it */
+export const PAWNISHED_ERROR__NOT_SPENT = 0x17b2; // 6066
+/** BadName: A name has 3 to 16 letters, digits or underscores */
+export const PAWNISHED_ERROR__BAD_NAME = 0x17b3; // 6067
+/** RenamedToday: A name can be changed once a day */
+export const PAWNISHED_ERROR__RENAMED_TODAY = 0x17b4; // 6068
+/** NameKept: The name you had has to be given up with it */
+export const PAWNISHED_ERROR__NAME_KEPT = 0x17b5; // 6069
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -148,6 +162,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__ALREADY_STARTED
   | typeof PAWNISHED_ERROR__BAD_LOAN
   | typeof PAWNISHED_ERROR__BAD_MINT
+  | typeof PAWNISHED_ERROR__BAD_NAME
   | typeof PAWNISHED_ERROR__BAD_PURSE
   | typeof PAWNISHED_ERROR__BAG_FULL
   | typeof PAWNISHED_ERROR__BLOCKED
@@ -162,10 +177,10 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__IN_DEBT
   | typeof PAWNISHED_ERROR__INTERRUPTED
   | typeof PAWNISHED_ERROR__MISSED
+  | typeof PAWNISHED_ERROR__NAME_KEPT
   | typeof PAWNISHED_ERROR__NO_ARM
   | typeof PAWNISHED_ERROR__NO_BOUNTIES
   | typeof PAWNISHED_ERROR__NO_CHEST
-  | typeof PAWNISHED_ERROR__NO_DUST
   | typeof PAWNISHED_ERROR__NO_FRAGMENTS
   | typeof PAWNISHED_ERROR__NO_MERCHANT
   | typeof PAWNISHED_ERROR__NO_MORE_POTIONS
@@ -174,9 +189,11 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NO_REVENGE
   | typeof PAWNISHED_ERROR__NO_STALL
   | typeof PAWNISHED_ERROR__NO_SUCH_HEAD
+  | typeof PAWNISHED_ERROR__NOT_AS_SHOWN
   | typeof PAWNISHED_ERROR__NOT_AT_GATE
   | typeof PAWNISHED_ERROR__NOTHING_BOUGHT
   | typeof PAWNISHED_ERROR__NOTHING_OWED
+  | typeof PAWNISHED_ERROR__NOTHING_TO_SELL
   | typeof PAWNISHED_ERROR__NOT_HUNTED
   | typeof PAWNISHED_ERROR__NO_TICKET
   | typeof PAWNISHED_ERROR__NOT_IN_NEED
@@ -184,6 +201,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NOT_OVER
   | typeof PAWNISHED_ERROR__NOT_READY
   | typeof PAWNISHED_ERROR__NOT_RUNNING
+  | typeof PAWNISHED_ERROR__NOT_SPENT
   | typeof PAWNISHED_ERROR__NOT_STARTING
   | typeof PAWNISHED_ERROR__NOT_THE_TEAM
   | typeof PAWNISHED_ERROR__NOT_USED
@@ -191,11 +209,14 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NOT_YOUR_SEAT
   | typeof PAWNISHED_ERROR__NO_WARE
   | typeof PAWNISHED_ERROR__OLD_ACTION
+  | typeof PAWNISHED_ERROR__ON_OFFER
   | typeof PAWNISHED_ERROR__PRICE_CHANGED
   | typeof PAWNISHED_ERROR__PURSE_CHANGED
   | typeof PAWNISHED_ERROR__REELING
+  | typeof PAWNISHED_ERROR__RENAMED_TODAY
   | typeof PAWNISHED_ERROR__RIDES_ALONG
   | typeof PAWNISHED_ERROR__ROOM_FULL
+  | typeof PAWNISHED_ERROR__SPENT
   | typeof PAWNISHED_ERROR__STALL_CLOSED
   | typeof PAWNISHED_ERROR__TICKS_BEHIND
   | typeof PAWNISHED_ERROR__TOO_DEAR
@@ -215,6 +236,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__ALREADY_STARTED]: `This run has already started`,
     [PAWNISHED_ERROR__BAD_LOAN]: `A loan is more than nothing and at most twice the purse`,
     [PAWNISHED_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
+    [PAWNISHED_ERROR__BAD_NAME]: `A name has 3 to 16 letters, digits or underscores`,
     [PAWNISHED_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
     [PAWNISHED_ERROR__BAG_FULL]: `The bag holds no more of that`,
     [PAWNISHED_ERROR__BLOCKED]: `Something is in the way`,
@@ -229,10 +251,10 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__IN_DEBT]: `One loan per run`,
     [PAWNISHED_ERROR__INTERRUPTED]: `A blow broke your hold on the chest`,
     [PAWNISHED_ERROR__MISSED]: `The swing hit nothing`,
+    [PAWNISHED_ERROR__NAME_KEPT]: `The name you had has to be given up with it`,
     [PAWNISHED_ERROR__NO_ARM]: `No arm in hand, or nothing left in it`,
     [PAWNISHED_ERROR__NO_BOUNTIES]: `A room this small has no bounties`,
     [PAWNISHED_ERROR__NO_CHEST]: `There is no shut chest next to you`,
-    [PAWNISHED_ERROR__NO_DUST]: `There is no dust in the pouch`,
     [PAWNISHED_ERROR__NO_FRAGMENTS]: `Not enough fragments of that colour to brew the potion`,
     [PAWNISHED_ERROR__NO_MERCHANT]: `The Merchant only buys at his stall`,
     [PAWNISHED_ERROR__NO_MORE_POTIONS]: `No more potions of this kind in this run`,
@@ -241,9 +263,11 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NO_REVENGE]: `Only whoever struck you down can be avenged, and only once`,
     [PAWNISHED_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNISHED_ERROR__NO_SUCH_HEAD]: `That hero is not in the dungeon to be hunted`,
+    [PAWNISHED_ERROR__NOT_AS_SHOWN]: `That arm has less left in it than you were shown`,
     [PAWNISHED_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
     [PAWNISHED_ERROR__NOTHING_BOUGHT]: `Nothing was asked for`,
     [PAWNISHED_ERROR__NOTHING_OWED]: `This debtor owes the Usurer nothing more`,
+    [PAWNISHED_ERROR__NOTHING_TO_SELL]: `You carry none of that`,
     [PAWNISHED_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
     [PAWNISHED_ERROR__NO_TICKET]: `There is no pawn ticket to write out`,
     [PAWNISHED_ERROR__NOT_IN_NEED]: `The faucet only fills a wallet that holds less than 25 HELLER`,
@@ -251,6 +275,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NOT_OVER]: `This run is not over yet`,
     [PAWNISHED_ERROR__NOT_READY]: `Only the host can start before the room is full or the countdown ends`,
     [PAWNISHED_ERROR__NOT_RUNNING]: `This run is not being played right now`,
+    [PAWNISHED_ERROR__NOT_SPENT]: `The Merchant only takes an arm with nothing left in it`,
     [PAWNISHED_ERROR__NOT_STARTING]: `This run is not waiting to begin`,
     [PAWNISHED_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
     [PAWNISHED_ERROR__NOT_USED]: `That is not something to throw or drink`,
@@ -258,11 +283,14 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NOT_YOUR_SEAT]: `This seat is not yours to give up`,
     [PAWNISHED_ERROR__NO_WARE]: `You have none of those`,
     [PAWNISHED_ERROR__OLD_ACTION]: `This was sent before something that already counted`,
+    [PAWNISHED_ERROR__ON_OFFER]: `That ticket is on offer on the Pawn Exchange`,
     [PAWNISHED_ERROR__PRICE_CHANGED]: `The price of that listing has changed`,
     [PAWNISHED_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
     [PAWNISHED_ERROR__REELING]: `You are reeling from a blow`,
+    [PAWNISHED_ERROR__RENAMED_TODAY]: `A name can be changed once a day`,
     [PAWNISHED_ERROR__RIDES_ALONG]: `That arm rides on your own blows`,
     [PAWNISHED_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
+    [PAWNISHED_ERROR__SPENT]: `There is nothing left in that arm`,
     [PAWNISHED_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNISHED_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,
     [PAWNISHED_ERROR__TOO_DEAR]: `You cannot pay for that`,

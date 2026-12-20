@@ -18,7 +18,7 @@ pub struct SettleRun<'info> {
     #[account(mut)]
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
 }
 
 pub fn handle_settle_run<'info>(ctx: Context<'info, SettleRun<'info>>) -> Result<()> {

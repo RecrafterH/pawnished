@@ -7,7 +7,7 @@ import type { Drawn } from "../src/chain/lobbies";
 import { Session, type Kept } from "../src/chain/session";
 import { Sponsor } from "../src/chain/sponsor";
 import { ahead, Floor } from "../src/game/floor";
-import { Direction, Dungeon, RoomSize } from "../src/generated";
+import { Direction, Dungeon, Kind, RoomSize } from "../src/generated";
 
 const floorOf = ({ name, gate }: Drawn) =>
   new Floor(
@@ -70,8 +70,11 @@ while (stage() !== "over") {
       swings += 1;
       await sleep(300);
       const alive = session.monsters?.list.filter((m) => m.health > 0).length;
+      const tile = ahead(x, y, direction);
+      const struck = session.monsterAt(tile.x, tile.y);
+      const foe = struck ? `${Kind[struck.kind]} with ${struck.health} left` : "foe down";
       console.log(
-        `${clock()}: swing ${swings}, health ${session.health()}, ${alive} slimes left, ${session.player?.heller} units won`,
+        `${clock()}: swing ${swings} at a ${foe}, health ${session.health()}, ${alive} monsters left, ${session.player?.heller} units won`,
       );
     }
   }

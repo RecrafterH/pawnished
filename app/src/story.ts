@@ -149,7 +149,7 @@ function wrap(pen: CanvasRenderingContext2D, text: string, width: number): strin
  * Draws the story as a picture to share: the key art, and the Usurer's
  * account over it. The picture comes back as a link that holds it.
  */
-export async function card(story: Story): Promise<string> {
+export async function card(story: Story, name: string): Promise<string> {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [CARD.width, CARD.height];
   const pen = canvas.getContext("2d")!;
@@ -180,7 +180,7 @@ export async function card(story: Story): Promise<string> {
   pen.fillText(story.headline.toUpperCase(), left, 170);
   pen.font = '700 24px "JetBrains Mono", monospace';
   pen.fillStyle = colourOf("var(--violet)");
-  pen.fillText("THE USURER'S ACCOUNT", left, 262);
+  pen.fillText(`THE USURER'S ACCOUNT OF ${name.toUpperCase()}`, left, 262);
   pen.font = '700 46px "Pixelify Sans"';
   pen.fillStyle = colourOf("var(--bone)");
   pen.fillText(story.title, left, 300);

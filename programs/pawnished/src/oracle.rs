@@ -1,5 +1,5 @@
 //! MagicBlock's oracle draws what nobody may know beforehand: where the
-//! slimes wait and where the price of dust heads. A draw is asked for in one
+//! slimes wait and where the Merchant's prices head. A draw is asked for in one
 //! transaction and answered in another, which only the oracle can sign.
 
 use anchor_lang::{prelude::*, solana_program::instruction::Instruction};

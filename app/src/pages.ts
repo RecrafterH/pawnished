@@ -1,6 +1,6 @@
 import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
-import { GEAR } from "./chain/gear";
+import { GEAR, wear } from "./chain/gear";
 import { coins } from "./chain/heller";
 import { profitOf, ranked, type WalletRecord } from "./chain/records";
 import type { Session } from "./chain/session";
@@ -8,25 +8,29 @@ import type { Gear, Hero } from "./generated";
 import { element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
 import { askToSignIn } from "./account";
-import { canSignIn, wasSignedIn } from "./signin";
+import { canSignIn } from "./signin";
 
 /** Lays the title over the page until the player goes in, and returns it. */
+/** Where it is kept that this browser has been through the title: it is shown once. */
+export const BEEN_KEY = "pawnished.been";
+
 export function showTitle(): HTMLElement {
   const title = element("title");
   const enter = () => {
     title.hidden = true;
+    localStorage.setItem(BEEN_KEY, "1");
   };
   title.hidden = false;
-  // Whoever signed in before is brought back without asking.
-  const back = wasSignedIn();
-  const play = element("play");
-  if (back) play.textContent = "Play";
-  play.addEventListener("click", enter);
+  element("play").addEventListener("click", enter);
   const signIn = element("title-signin");
-  signIn.hidden = !canSignIn || back;
-  signIn.querySelector("button")!.addEventListener("click", () => {
+  signIn.hidden = !canSignIn;
+  signIn.addEventListener("click", () => {
     enter();
     askToSignIn();
+  });
+  element("title-wallet").addEventListener("click", () => {
+    enter();
+    askToSignIn("wallet");
   });
   takeKeys(title, (key) => {
     if (key === "Enter" || key === " ") enter();
@@ -49,8 +53,8 @@ function place(picture: string, name: string, line: string, held: boolean, link?
 
 /**
  * Fills the Pawn Book in: every pawn ticket there is, with the ones the
- * wallet holds shown, and the eight heirlooms with how far each debtor has
- * paid theirs off.
+ * wallet holds shown and the ones it held once marked, and the eight
+ * heirlooms with how far each debtor has paid theirs off.
  */
 function fillBook(session: Session): void {
   const kinds = Object.keys(GEAR).map(Number) as Exclude<Gear, Gear.None>[];
@@ -58,18 +62,27 @@ function fillBook(session: Session): void {
   const tickets = kinds.map((gear) => {
     const { name, file, does, from, rarity } = GEAR[gear];
     const mine = session.tickets.filter((ticket) => ticket.gear === gear);
-    const [first] = mine;
+    // Of several arms the one with the most left in it is shown.
+    const [first] = mine.sort((a, b) => (b.charges?.left ?? 0) - (a.charges?.left ?? 0));
     if (first) held += 1;
     const count = mine.length > 1 ? ` · ${mine.length} of them` : "";
+    const left = wear(gear, first?.charges?.left);
+    const once = !first && session.once.includes(gear);
     const ticket = place(
       `/assets/tickets/${file}.png`,
       name,
-      first ? `${does}${count}` : from,
+      first
+        ? `${does}${left ? ` ${left.says}.` : ""}${count}`
+        : once
+          ? "Carried out once, and sold or scrapped since."
+          : from,
       !!first,
       first && explorer(first.mint),
     );
     // One the wallet holds sits in the frame of its rarity.
     if (first) ticket.dataset.rarity = rarity;
+    ticket.classList.toggle("spent", first?.charges?.left === 0);
+    ticket.classList.toggle("once", once);
     return ticket;
   });
   element("book-tickets").replaceChildren(...tickets);

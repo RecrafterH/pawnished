@@ -184,7 +184,7 @@ fn killing_one_pays_nothing() {
     swing(&mut w, run, &host, Direction::Down).unwrap();
     assert_eq!(w.monsters(run).list[NEAR].health, 0);
     let player = w.player(run, &host);
-    assert_eq!((player.dust, player.fragments), (0, [0; 3]));
+    assert_eq!((player.pouch(), player.fragments), (0, [0; 3]));
 }
 
 #[test]

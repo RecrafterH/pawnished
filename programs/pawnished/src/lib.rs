@@ -11,7 +11,7 @@
 //! dead ones again, sooner the more the room owes, `open_chest` and
 //! `loot_chest` take what a chest holds, `brew_potion` turns the fragments
 //! they leave into health, haste or strength, `borrow` takes a loan from the
-//! Usurer that makes kills pay more, `sell_dust` turns what the monsters left
+//! Usurer that makes kills pay more, `sell_loot` turns what the monsters left
 //! into HELLER at the Merchant's price of the moment, which heads wherever the
 //! oracle's answers to `ask_tide` send it, `buy_ware` and `use_ware` buy and
 //! use what he sells, `throw_coins` holds the Usurer off for a moment when he
@@ -167,9 +167,9 @@ pub mod pawnished {
         instructions::borrow::handle_borrow(ctx, amount)
     }
 
-    /// Sells all the dust in the pouch at the Merchant's stall.
-    pub fn sell_dust(ctx: Context<SellDust>, min_heller: u64) -> Result<()> {
-        instructions::sell_dust::handle_sell_dust(ctx, min_heller)
+    /// Sells all of one good in the pouch at the Merchant's stall.
+    pub fn sell_loot(ctx: Context<SellLoot>, good: Good, min_heller: u64) -> Result<()> {
+        instructions::sell_loot::handle_sell_loot(ctx, good, min_heller)
     }
 
     /// Buys one of the Merchant's wares at his stall.
@@ -219,7 +219,7 @@ pub mod pawnished {
         instructions::leave_run::handle_leave_run(ctx, min_home)
     }
 
-    /// Asks the oracle where the price of dust heads after its next mark.
+    /// Asks the oracle where the Merchant's prices head after their next marks.
     pub fn ask_tide(ctx: Context<AskTide>) -> Result<()> {
         instructions::ask_tide::handle_ask_tide(ctx)
     }
@@ -278,8 +278,29 @@ pub mod pawnished {
         instructions::exchange::handle_cancel_listing(ctx)
     }
 
-    /// Buys a listed ticket at the price the buyer saw. The fee is burned.
-    pub fn buy_ticket(ctx: Context<BuyTicket>, price: u64) -> Result<()> {
-        instructions::exchange::handle_buy_ticket(ctx, price)
+    /// Buys a listed ticket at the price the buyer saw, with what they saw
+    /// left in it. The fee is burned.
+    pub fn buy_ticket(ctx: Context<BuyTicket>, price: u64, left: u16) -> Result<()> {
+        instructions::exchange::handle_buy_ticket(ctx, price, left)
+    }
+
+    /// Sells an arm with nothing left in it to the Merchant for its iron.
+    pub fn scrap_ticket(ctx: Context<ScrapTicket>) -> Result<()> {
+        instructions::scrap_ticket::handle_scrap_ticket(ctx)
+    }
+
+    /// Moves a guest's HELLER to the wallet they play with from now on.
+    pub fn carry_heller(ctx: Context<CarryHeller>) -> Result<()> {
+        instructions::carry_over::handle_carry_heller(ctx)
+    }
+
+    /// Moves one of a guest's pawn tickets there too.
+    pub fn carry_ticket(ctx: Context<CarryTicket>) -> Result<()> {
+        instructions::carry_over::handle_carry_ticket(ctx)
+    }
+
+    /// Takes a name for a wallet, which no other wallet has.
+    pub fn set_name(ctx: Context<SetName>, name: String) -> Result<()> {
+        instructions::set_name::handle_set_name(ctx, name)
     }
 }

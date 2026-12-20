@@ -116,6 +116,10 @@ export const DRAGON_SIGHT: number = 8;
 
 export const DRAGON_WINDUP_TICKS: number = 4;
 
+export const DUST_CEILING_BPS: bigint = 10000n;
+
+export const DUST_FLOOR_BPS: bigint = 8500n;
+
 export const EARLY_SLOTS: bigint = 10n;
 
 export const ENRAGED_REST_TICKS: number = 1;
@@ -139,6 +143,12 @@ export const FAUCET_FLOOR: bigint = 25000000n;
 export const FAUCET_HELLER: bigint = 50000000n;
 
 export const FAUCET_SEED: ReadonlyUint8Array = new Uint8Array([102, 97, 117, 99, 101, 116]);
+
+export const FEATHER_CEILING_BPS: bigint = 11500n;
+
+export const FEATHER_FLOOR_BPS: bigint = 7000n;
+
+export const FEATHER_PRESSURE_BPS: bigint = 5000n;
 
 export const FIND_PERCENT: bigint = 65n;
 
@@ -269,7 +279,7 @@ export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
-export const LONG_OVERTIME_SECONDS: bigint = 30n;
+export const LONG_OVERTIME_SECONDS: bigint = 60n;
 
 export const LONG_RUN_HEALS: number = 3;
 
@@ -313,7 +323,11 @@ export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
 
 export const MOON_TICKS: number = 120;
 
-export const OVERTIME_SECONDS: bigint = 20n;
+export const NAME_MAX: number = 16;
+
+export const NAME_MIN: number = 3;
+
+export const OVERTIME_SECONDS: bigint = 45n;
 
 export const PANIC_REACH: number = 2;
 
@@ -363,7 +377,9 @@ export const REEL_SPARED_TICKS: number = 6;
 
 export const REEL_TICKS: number = 2;
 
-export const RESPAWN_TICKS: number = 80;
+export const RENAME_SLOTS: bigint = 216000n;
+
+export const RESPAWN_TICKS: number = 48;
 
 export const RING_PERCENT: bigint = 25n;
 
@@ -388,6 +404,8 @@ export const SAFEBACK_WINDUP_TICKS: number = 3;
 export const SALE_PRESSURE_BPS: bigint = 2500n;
 
 export const SCALD_HIT: number = 2;
+
+export const SCRAP_PRICE: bigint = 2000000n;
 
 export const SHADE_TICKS: number = 10;
 
@@ -462,6 +480,8 @@ export const TICKET_SEED: ReadonlyUint8Array = new Uint8Array([116, 105, 99, 107
 export const TICK_SLOTS: bigint = 25n;
 
 export const TIDE_TICKS: number = 40;
+
+export const TILT_PERCENT: bigint = 25n;
 
 export const TOKEN_PERCENT: bigint = 20n;
 

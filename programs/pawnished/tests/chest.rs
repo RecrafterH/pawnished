@@ -56,7 +56,7 @@ fn a_chest_holds_the_dust_of_a_slime_and_fragments_of_one_colour() {
     open(&mut w, run, &host).unwrap();
 
     let player = w.player(run, &host);
-    assert_eq!(player.dust, DROP);
+    assert_eq!(player.pouch(), DROP);
     let mut held = player.fragments;
     held.sort();
     assert_eq!(held, [0, 0, CHEST_FRAGMENTS]);
@@ -68,7 +68,7 @@ fn it_holds_more_for_whoever_has_borrowed() {
     let (mut w, host, run) = by_a_chest();
     w.set_player(run, &host, |player| player.borrowed = PURSE);
     open(&mut w, run, &host).unwrap();
-    assert_eq!(w.player(run, &host).dust, 2 * DROP);
+    assert_eq!(w.player(run, &host).pouch(), 2 * DROP);
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn a_chest_is_opened_once() {
     let (mut w, host, run) = by_a_chest();
     open(&mut w, run, &host).unwrap();
     fails_with(start(&mut w, run, &host), "NoChest");
-    assert_eq!(w.player(run, &host).dust, DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP);
 }
 
 #[test]
@@ -90,14 +90,14 @@ fn nobody_opens_one_from_two_steps_away() {
 fn it_pays_nothing_before_its_lock_has_given() {
     let (mut w, host, run) = by_a_chest();
     start(&mut w, run, &host).unwrap();
-    assert_eq!(w.player(run, &host).dust, 0);
+    assert_eq!(w.player(run, &host).pouch(), 0);
     assert!(!w.monsters(run).chests[0].open);
 
     w.wait_slots(CHEST_SLOTS / 2);
     fails_with(w.loot_chest(run, &host), "TooSoon");
     w.wait_slots(CHEST_SLOTS / 2);
     w.loot_chest(run, &host).unwrap();
-    assert_eq!(w.player(run, &host).dust, DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP);
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn a_blow_breaks_the_heros_hold_on_it() {
 
     // The chest is still there for another try.
     open(&mut w, run, &host).unwrap();
-    assert_eq!(w.player(run, &host).dust, DROP);
+    assert_eq!(w.player(run, &host).pouch(), DROP);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn whoever_does_something_else_lets_go_of_it() {
     step(&mut w, run, &host, Down);
     step(&mut w, run, &host, Up);
     fails_with(w.loot_chest(run, &host), "NotOpening");
-    assert_eq!(w.player(run, &host).dust, 0);
+    assert_eq!(w.player(run, &host).pouch(), 0);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn of_two_at_one_chest_the_quicker_has_it() {
 
     w.loot_chest(run, &second).unwrap();
     fails_with(w.loot_chest(run, &first), "NoChest");
-    assert_eq!(w.player(run, &first).dust, 0);
+    assert_eq!(w.player(run, &first).pouch(), 0);
 }
 
 #[test]

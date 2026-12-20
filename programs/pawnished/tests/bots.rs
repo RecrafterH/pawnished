@@ -77,12 +77,12 @@ fn a_bot_strikes_the_hero_in_front_of_it_and_stays_where_it_stands() {
 fn a_bot_struck_down_pays_like_any_monster_and_stays_down() {
     let (mut w, host, run, toward) = against_a_bot();
     w.set_monsters(run, |monsters| monsters.list[IMPS + 1].health = 1);
-    let left = w.monsters(run).dust_left;
+    let left = w.monsters(run).loot_left;
     swing(&mut w, run, &host, toward).unwrap();
 
-    let dust = w.player(run, &host).dust;
+    let dust = w.player(run, &host).pouch();
     assert!(dust > 0);
-    assert_eq!(w.monsters(run).dust_left, left - dust);
+    assert_eq!(w.monsters(run).loot_left, left - dust);
     assert_eq!(w.monsters(run).list[IMPS + 1].health, 0);
 
     // A slime would be back by now, and back again.

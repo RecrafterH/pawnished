@@ -9,8 +9,8 @@ import { Play } from "./game/play";
 import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { showExchange } from "./exchange";
-import { showBook, showTitle } from "./pages";
-import { showAccount } from "./account";
+import { BEEN_KEY, showBook, showTitle } from "./pages";
+import { askToSignIn, showAccount } from "./account";
 import { showDebtorCards } from "./debtors";
 import { showTouchKeys } from "./touch";
 import { signedIn } from "./signin";
@@ -42,10 +42,15 @@ const memory: Memory = {
 // An invitation to a room comes as a link, and counts once.
 const link = new URL(location.href);
 const invited = link.searchParams.get("room");
-link.searchParams.delete("room");
+// Whoever comes from the project page has chosen there already: to play, or to sign in first.
+const [chose, signsIn] = [link.searchParams.has("start"), link.searchParams.has("signin")];
+for (const used of ["room", "start", "signin"]) link.searchParams.delete(used);
 history.replaceState(null, "", link);
-// Whoever comes back to a run, or by an invitation, goes straight on.
-const title = invited || memory.get() ? undefined : showTitle();
+// They go straight on, and so does whoever comes back to a run or by an
+// invitation, or has been through the title in this browser before.
+if (chose || signsIn) localStorage.setItem(BEEN_KEY, "1");
+const known = localStorage.getItem(BEEN_KEY) !== null;
+const title = invited || memory.get() || known ? undefined : showTitle();
 // Nor are they shown the square before the page knows where their run has got to.
 const cover = memory.get() ? document.getElementById("return")! : undefined;
 if (cover) cover.hidden = false;
@@ -78,6 +83,7 @@ try {
     if (game.cache.audio.exists("ui_confirm")) game.sound.play("ui_confirm");
   });
   showAccount(session);
+  if (signsIn) askToSignIn();
   showDebtorCards(session, pick);
   showBook(session);
   showTouchKeys();

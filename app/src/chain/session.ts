@@ -31,6 +31,8 @@ import {
   findPlayerPda,
   findRunPda,
   getAttackInstruction,
+  getCarryHellerInstructionAsync,
+  getCarryTicketInstructionAsync,
   getAskTideInstruction,
   getBorrowInstruction,
   getBrewPotionInstruction,
@@ -53,7 +55,7 @@ import {
   Potion,
   Kind,
   MAX_POTIONS,
-  getSellDustInstruction,
+  getSellLootInstruction,
   getThrowCoinsInstruction,
   getPlaceBountyInstruction,
   BOUNTY_PERCENT,
@@ -82,6 +84,7 @@ import {
   getTickRunInstruction,
   H_E_L_L_E_R as HELLER,
   Gear,
+  Good,
   Hero,
   INTEREST_BPS_PER_SECOND,
   LOAN_FEE_PERCENT,
@@ -120,14 +123,15 @@ import {
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
 import { DEBTORS, reached, swingSlots } from "../heroes";
-import { contractOf, cutOf, standings, writeTicket, type Standing } from "./contracts";
+import { contractOf, cutOf, owing, standings, writeTicket, type Standing } from "./contracts";
 import { records, type WalletRecord } from "./records";
-import { buy, cancel, list, lots, trade, type Lot, type Trade } from "./exchange";
-import { ARM_FAR, GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
-import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Good } from "../wares";
+import { buy, cancel, list, lots, scrap, trade, type Lot, type Trade } from "./exchange";
+import { ARM_FAR, GEAR, showing, ticketsOf, TOKEN_2022, type Slot, type Ticket } from "./gear";
+import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Stock } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
-import { priceAt, salePrice } from "./market";
+import { GOODS, priceAt, salePrice, tideAt } from "./market";
+import { nameless, Names, Taken } from "./names";
 import type { Heller } from "./heller";
 import {
   asLobby,
@@ -183,15 +187,36 @@ const LATE_ASK_TICKS = 4;
 const LOBBY_PATIENCE_SECONDS = 300;
 /** How long a player has to follow their room to the rollup before someone else sends them. */
 const STRAGGLER_MS = 5_000;
+/** How many ticks before a tide turns the page may say where it turns to. */
+const TURN_NEWS_TICKS = 16;
+
+/** The good a run with this number is after, as the program has it. */
+export const wantedIn = (runId: bigint): Good => GOODS[Number(runId % BigInt(GOODS.length))].good;
+
+/**
+ * A run is after the good its number names, and the page numbers the runs
+ * it starts by the clock: what is wanted changes every quarter of an hour,
+ * for everyone alike, so the square can say it before anyone goes down.
+ */
+export const WANTED_MS = 15 * 60_000;
+export const wantedAt = (now: number): Good =>
+  GOODS[Math.floor(now / WANTED_MS) % GOODS.length].good;
+
+/** A number for a run started now: the time, moved on by a moment to name what is wanted. */
+function runNumber(now: number): bigint {
+  const [time, goods] = [BigInt(now), BigInt(GOODS.length)];
+  return time + ((BigInt(wantedAt(now)) - (time % goods) + goods) % goods);
+}
+
 /** The oracle answers within a moment. After this long it is asked again. */
 const ANSWER_MS = 2_000;
 /** A room that has not begun by now never will, and anyone may call it off. */
 const CALL_OFF_MS = (Number(START_SECONDS) + 5) * 1000;
 
 /**
- * The most the price of dust moves in a second, as a share of what a sale
- * pays, rounded up: the tide crosses from floor to ceiling in one of its
- * waves at the fastest.
+ * The most a price moves in a second, as a share of what a sale pays,
+ * rounded up: the tide of plate, which swings widest, crosses from floor to
+ * ceiling in one of its waves at the fastest.
  */
 const PRICE_SWING_PERCENT =
   (100n * (PRICE_CEILING_BPS - PRICE_FLOOR_BPS) * (SLOTS_PER_SECOND / TICK_SLOTS)) /
@@ -237,15 +262,15 @@ export type Offer = {
   paid: bigint;
   /** What the debt will have grown to when the gate opens. */
   owedAtGate: bigint;
-  /** What the dust of one slime is worth at par now, and with this loan. */
+  /** What a slime leaves is worth at par now, and with this loan. */
   drop: bigint;
   dropWithLoan: bigint;
 };
 
 /** What walking out through the gate comes to right now, in HELLER. */
 export type WayOut = {
-  /** What the Tollkeeper pays for the dust still in the pouch. */
-  dust: bigint;
+  /** What the Tollkeeper pays for what is still in the pouch. */
+  loot: bigint;
   toll: bigint;
   debt: bigint;
   /** What the hero takes home. Below zero, it is what they are short. */
@@ -304,8 +329,9 @@ export class Session {
   cut?: bigint;
   /** The pawn ticket the last run left in the wallet: its mint and what it is for. */
   ticket?: { mint: Address; gear: Ticket["gear"] };
-  /** The pawn tickets in the wallet. */
+  /** The pawn tickets in the wallet, and the kinds it held once and has sold or scrapped. */
   tickets: Ticket[] = [];
+  once: Ticket["gear"][] = [];
   /** What is offered on the Pawn Exchange, and what it remembers of its sales. */
   lots: Lot[] = [];
   /** Every wallet's record, as last read. */
@@ -320,6 +346,12 @@ export class Session {
   private picked: (Address | null | undefined)[] = [undefined, undefined, undefined];
 
   private readonly solana = createSolanaRpc(SOLANA);
+  /** What wallets call themselves. */
+  readonly names = new Names(this.solana);
+  /** What each good stood at when the player's last run ended, a piece. */
+  closes?: bigint[];
+  /** What came over from the guest's wallet when the player last signed in. */
+  broughtOver?: { heller: bigint; tickets: number };
   private rollup?: Rollup;
   /** Where the run's accounts are. `players` is everyone's, in seat order. */
   private at?: { run: Address; monsters: Address; player: Address; players: Address[] };
@@ -336,8 +368,10 @@ export class Session {
   bumped?: { x: number; y: number };
   /** Whether a payment at the Usurer's stall is on its way. */
   private paying = false;
+  /** Repayments shown as made that are still to go out. */
+  private dues: { hero: Hero; sum: bigint }[] = [];
   /** What is picked off the Merchant's shelf in town and not yet sent, and whether a purchase is on its way. */
-  private readonly basket: Good[] = [];
+  private readonly basket: Stock[] = [];
   private stocking = false;
   /** The chest the hero has set to work on, with the moment and their health then. */
   private picking?: { chest: Chest; since: number; health: number };
@@ -375,6 +409,11 @@ export class Session {
     this.owner = key.address;
   }
 
+  /** The wallet whose coin is at stake: the guest's, or the one the player brought. */
+  wallet(): Address {
+    return (this.own ?? this.key).address;
+  }
+
   /** The wallet the player brought, if they are not a guest. */
   connected(): Address | undefined {
     return this.own?.address;
@@ -385,13 +424,98 @@ export class Session {
     return this.stage === "idle" || this.stage === "over";
   }
 
-  /** Plays for the player's own wallet from here on, or as a guest again. */
+  /**
+   * Plays for the player's own wallet from here on, or as a guest again.
+   * What the guest holds goes along to a wallet of their own, and a wallet
+   * that has never held a coin is fronted its first purse there and then.
+   */
   async use(wallet?: TransactionModifyingSigner): Promise<void> {
     if (!this.canChangeWallet()) return;
     this.own = wallet;
     this.owner = (wallet ?? this.key).address;
-    this.pocket = this.standings = undefined;
-    await this.count().catch(() => {});
+    this.pocket = this.standings = this.broughtOver = undefined;
+    if (wallet) {
+      await this.bringOver(wallet.address).catch(console.warn);
+      await this.names.learn([wallet.address]).catch(console.warn);
+    }
+    const held = await this.count().catch(() => undefined);
+    if (wallet && held === 0n) {
+      // The faucet asks nothing of the wallet, so the wallet is not asked to sign.
+      const { sponsor } = this;
+      await this.heller
+        .claim(sponsor.signer, this.owner)
+        .then((fronted) => sponsor.send([fronted]))
+        .then(() => this.count())
+        .catch(console.warn);
+    }
+  }
+
+  /**
+   * Moves the guest's HELLER and pawn tickets to the wallet the player
+   * signed in with. The guest's own key signs for it and the team pays. A
+   * ticket that is on offer or still worn in a run stays behind.
+   */
+  private async bringOver(to: Address): Promise<void> {
+    const { key: guest, sponsor } = this;
+    const [held, tickets] = await Promise.all([
+      this.heller.held(guest.address),
+      ticketsOf(this.solana, guest.address),
+    ]);
+    if (held === 0n && tickets.held.length === 0) return;
+    const payer = sponsor.signer;
+    const coins = async () =>
+      sponsor.send([
+        await getCarryHellerInstructionAsync({
+          payer,
+          guest,
+          wallet: to,
+          mint: this.heller.mint,
+          guestHeller: await this.heller.accountOf(guest.address),
+        }),
+      ]);
+    // One ticket to a transaction: one that cannot go must not hold back the rest.
+    const moved = await Promise.allSettled([
+      ...(held > 0n ? [coins()] : []),
+      ...tickets.held.map(async (ticket) =>
+        sponsor.send([
+          await getCarryTicketInstructionAsync({
+            payer,
+            guest,
+            wallet: to,
+            mint: ticket.mint,
+            wearer: ticket.wearer,
+            ticket: ticket.held,
+            ticketProgram: TOKEN_2022,
+          }),
+        ]),
+      ),
+    ]);
+    const went = moved.map(({ status }) => status === "fulfilled");
+    const heller = held > 0n && went[0] ? held : 0n;
+    const carried = went.filter(Boolean).length - (heller > 0n ? 1 : 0);
+    if (heller > 0n || carried > 0) this.broughtOver = { heller, tickets: carried };
+  }
+
+  /** What the player is called: the name their wallet took, or the one it was given. */
+  name(): string {
+    return this.own ? this.names.of(this.owner) : nameless(this.key.address, true);
+  }
+
+  /** What someone in the room is called. */
+  nameOf(player: PlayerState): string {
+    return player.wallet === this.owner ? this.name() : this.names.of(player.wallet);
+  }
+
+  /** Takes a name for the player's wallet. A guest has none to take one for. */
+  async rename(name: string): Promise<void> {
+    const { own } = this;
+    if (!own) return;
+    // Their own name in other letters is the same name to the program.
+    const same = this.name().toLowerCase() === name.toLowerCase();
+    if (same) throw new Taken("You have that name already.");
+    if (await this.names.isTaken(name)) throw new Taken();
+    await this.pay(async ({ payer, wallet }) => [await this.names.take(payer, wallet, name)]);
+    this.names.note(own.address, name);
   }
 
   /**
@@ -445,7 +569,7 @@ export class Session {
   private async open(room: RoomSize, dungeon: Dungeon): Promise<void> {
     const alone = room === RoomSize.Solo;
     this.note = alone ? `Opening ${DUNGEONS[dungeon].name}…` : "Opening a room…";
-    const runId = BigInt(Date.now());
+    const runId = runNumber(Date.now());
     const [region, [run], walletHeller, contract] = await Promise.all([
       nearestRegion(),
       findRunPda({ wallet: this.owner, runId }),
@@ -600,7 +724,7 @@ export class Session {
       // in. It is looked up by who wears it: the wardrobe no longer offers a
       // ticket that sits in a lobby.
       const arm = armLeft
-        ? (await ticketsOf(this.solana, this.owner)).find(
+        ? (await ticketsOf(this.solana, this.owner)).held.find(
             (ticket) => ticket.charges && ticket.wearer === player,
           )
         : undefined;
@@ -671,12 +795,12 @@ export class Session {
       this.heller.held(this.owner),
       standings(this.solana, this.owner),
       // What is worn is a comfort: the wallet's count never waits on it.
-      ticketsOf(this.solana, this.owner).catch(() => this.tickets),
+      ticketsOf(this.solana, this.owner).catch(() => ({ held: this.tickets, once: this.once })),
       this.bagOf().then((address) =>
         fetchMaybeBag(this.solana, address, { commitment: "confirmed" }),
       ),
     ]);
-    [this.standings, this.tickets] = [book, tickets];
+    [this.standings, this.tickets, this.once] = [book, tickets.held, tickets.once];
     this.bag = bag.exists
       ? { potions: [...bag.data.potions], wares: [...bag.data.wares] }
       : EMPTY_BAG;
@@ -731,6 +855,8 @@ export class Session {
   /** Looks at the Pawn Exchange: what is offered and what was sold last. */
   async browse(): Promise<void> {
     [this.lots, this.trade] = await Promise.all([lots(this.solana), trade(this.solana)]);
+    // Who offers what is said by name. A name that cannot be read is no reason to show nothing.
+    await this.names.learn(this.lots.map(({ seller }) => seller)).catch(console.warn);
   }
 
   /** Offers a ticket of the wallet's on the Exchange. `price` is what the buyer pays. */
@@ -741,6 +867,13 @@ export class Session {
   /** Takes the wallet's own lot down. */
   takeDown(lot: Lot): Promise<void> {
     return this.deal(async ({ wallet }) => cancel(wallet, lot));
+  }
+
+  /** Sells an arm with nothing left in it to the Merchant. */
+  scrapTicket(ticket: Ticket): Promise<void> {
+    return this.deal(async ({ wallet }) =>
+      scrap(wallet, ticket, await this.heller.accountOf(this.owner)),
+    );
   }
 
   /** Buys what someone offers, at the price shown. */
@@ -809,7 +942,7 @@ export class Session {
   }
 
   /** Whether the Merchant in town would sell one more of this: there is room for it, and the HELLER. */
-  canStock({ potion, ware }: Good): boolean {
+  canStock({ potion, ware }: Stock): boolean {
     const [held, price] =
       potion !== undefined
         ? [this.bag.potions[potion], TOWN_POTION_PRICE]
@@ -818,7 +951,7 @@ export class Session {
   }
 
   /** Puts one of this into the bag as the page shows it, or takes it out again, with its price. */
-  private shelve(good: Good, by: 1 | -1): void {
+  private shelve(good: Stock, by: 1 | -1): void {
     const add = (kind?: number) => (held: number, i: number) => (i === kind ? held + by : held);
     this.bag = {
       potions: this.bag.potions.map(add(good.potion)),
@@ -833,7 +966,7 @@ export class Session {
    * It shows as bought at once, since Solana takes a second to say so, and
    * what is picked meanwhile goes out together in the next purchase.
    */
-  async stockUp(good: Good): Promise<void> {
+  async stockUp(good: Stock): Promise<void> {
     if (!this.canStock(good)) return;
     this.shelve(good, 1);
     this.basket.push(good);
@@ -863,26 +996,40 @@ export class Session {
 
   /**
    * Pays down the chosen debtor's contract at the Usurer's stall, out of the
-   * wallet. He takes no more than they owe.
+   * wallet: no more than they owe, and no more than the wallet has. Like a
+   * purchase it shows as paid at once, and what is paid meanwhile goes out
+   * one payment after the other.
    */
-  async repay(amount: bigint): Promise<void> {
-    if (!this.canChoose() || this.paying) return;
+  async repay(wanted: bigint): Promise<void> {
+    const [hero, standing] = [this.chosen, this.standings?.[this.chosen]];
+    if (!this.canChoose() || !standing) return;
+    const held = this.pocket ?? 0n;
+    const sum = [wanted, owing(standing), held].reduce((least, one) => (one < least ? one : least));
+    if (sum <= 0n) return;
+    standing.repaid += sum;
+    this.pocket = held - sum;
+    this.dues.push({ hero, sum });
+    if (this.paying) return;
     this.paying = true;
-    try {
-      const [contract, walletHeller] = await Promise.all([
-        contractOf(this.owner, this.chosen),
-        this.heller.accountOf(this.owner),
-      ]);
-      await this.pay(async ({ wallet }) => [
-        await getRepayInstructionAsync({ wallet, contract, walletHeller, amount }),
-      ]);
-      await this.count();
-    } catch (error) {
-      console.error(error);
-      this.note = error instanceof Error ? error.message : String(error);
-    } finally {
-      this.paying = false;
+    for (let due = this.dues.shift(); due; due = this.dues.shift()) {
+      const { hero: debtor, sum: amount } = due;
+      try {
+        const [contract, walletHeller] = await Promise.all([
+          contractOf(this.owner, debtor),
+          this.heller.accountOf(this.owner),
+        ]);
+        await this.pay(async ({ wallet }) => [
+          await getRepayInstructionAsync({ wallet, contract, walletHeller, amount }),
+        ]);
+      } catch (error) {
+        // The count below puts the book and the wallet back to what Solana holds.
+        this.dues.length = 0;
+        console.error(error);
+        this.note = error instanceof Error ? error.message : String(error);
+      }
     }
+    this.paying = false;
+    await this.count().catch((error) => console.warn(error));
   }
 
   /** Goes back into the remembered run. False if there is none, or it never came to be. */
@@ -1045,13 +1192,14 @@ export class Session {
 
   /**
    * Interest until the gate opens. From then on the debt doubles at every
-   * call. What the lash and the blade have cost comes on top and does not
-   * double. One the Usurer has collected is paid.
+   * call until time is up. What the lash and the blade have cost comes on
+   * top and does not double. One the Usurer has collected is paid.
    */
   private debtAt(run: Run, player: PlayerState, slot: number): bigint {
     if (this.collected() > 0n) return 0n;
     const gate = this.gateOpensAt(run);
-    const calls = Math.floor(Math.max(0, slot - gate) / callInSlots(run.room));
+    const called = Math.max(0, Math.min(slot, this.timeUpAt(run)) - gate);
+    const calls = Math.floor(called / callInSlots(run.room));
     const since = Math.min(slot, gate) - Number(player.borrowedAtSlot);
     return (grown(player.borrowed, since) << BigInt(calls)) + player.charged;
   }
@@ -1163,7 +1311,7 @@ export class Session {
     const every = callInSlots(run.room);
     const since = rollup.slot() - this.gateOpensAt(run);
     const next = this.gateOpensAt(run) + (Math.floor(Math.max(0, since) / every) + 1) * every;
-    return next < Number(run.endsAtSlot)
+    return next <= this.timeUpAt(run)
       ? (next - rollup.slot()) / Number(SLOTS_PER_SECOND)
       : undefined;
   }
@@ -1273,10 +1421,13 @@ export class Session {
     if (!run || !player || !rollup || !this.atGate() || this.health() === 0) return undefined;
     if (this.gateOpensIn() > 0 || player.leftAtSlot > 0n) return undefined;
     const [toll, debt] = [this.toll(), this.debt()];
-    const dust = (((player.dust * this.price()) / 10_000n) * GATE_SALE_PERCENT) / 100n;
-    const home = this.carried() + dust - debt - toll;
+    const loot = GOODS.reduce((sum, { good }) => {
+      const worth = (player.loot[good] * this.price(good)) / 10_000n;
+      return sum + (worth * GATE_SALE_PERCENT) / 100n;
+    }, 0n);
+    const home = this.carried() + loot - debt - toll;
     const standing = this.standings?.[player.hero];
-    return { dust, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
+    return { loot, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
   }
 
   /**
@@ -1304,7 +1455,7 @@ export class Session {
     const slack =
       this.tollAt(this.run!, this.rollup!.slot() - Number(SLOTS_PER_SECOND)) -
       out.toll +
-      (out.dust * PRICE_SWING_PERCENT) / 100n;
+      (out.loot * PRICE_SWING_PERCENT) / 100n;
     const minHome = out.home > slack ? out.home - slack : 0n;
     // The gate wants the monsters level with the clock, so their tick goes first.
     this.rollup!.send(
@@ -1316,19 +1467,44 @@ export class Session {
       .finally(() => (this.signing = false));
   }
 
-  /** The Merchant's price for dust right now, in hundredths of a percent of par. */
-  price(): bigint {
+  /** The Merchant's price for a good right now, in hundredths of a percent of par. */
+  price(good: Good): bigint {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup) return 0n;
-    return priceAt(monsters.market, this.tickAt(run, rollup.slot()));
+    return priceAt(monsters.markets[good], this.tickAt(run, rollup.slot()));
   }
 
-  /** Whether the price is on its way up, looking a second ahead. */
-  rising(): boolean {
+  /** Whether a price is on its way up, looking a second ahead. */
+  rising(good: Good): boolean {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup) return false;
     const soon = rollup.slot() + Number(SLOTS_PER_SECOND);
-    return priceAt(monsters.market, this.tickAt(run, soon)) > this.price();
+    return priceAt(monsters.markets[good], this.tickAt(run, soon)) > this.price(good);
+  }
+
+  /**
+   * Where the tide of a good turns to next, once the oracle has said so and
+   * a few seconds before it does: how far it will have moved a wave on, in
+   * hundredths of a percent of par.
+   */
+  turn(good: Good): bigint | undefined {
+    const { run, monsters, rollup } = this;
+    if (!run || !monsters || !rollup) return undefined;
+    const tick = this.tickAt(run, rollup.slot());
+    const ends = (Math.floor(tick / TIDE_TICKS) + 1) * TIDE_TICKS;
+    if (ends - tick > TURN_NEWS_TICKS) return undefined;
+    const market = monsters.markets[good];
+    return tideAt(market, ends + TIDE_TICKS) - tideAt(market, ends);
+  }
+
+  /** The good this run is after: what leaves it, leaves more of it. */
+  wanted(): Good | undefined {
+    return this.run ? wantedIn(this.run.runId) : undefined;
+  }
+
+  /** What our hero has of a good in the pouch, at par. */
+  holds(good: Good): bigint {
+    return this.player?.loot[good] ?? 0n;
   }
 
   /** Whether the hero stands at the Merchant's stall, as the chain has them. */
@@ -1337,27 +1513,39 @@ export class Session {
     return this.stage === "playing" && !!player && !!floor && floor.atMerchant(player.x, player.y);
   }
 
-  /** What the Merchant pays for the whole pouch right now, his fee taken off. */
-  bid(): bigint {
+  /** What the Merchant pays for all our hero carries of a good right now, his fee taken off. */
+  bid(good: Good): bigint {
     const { run, monsters, player, rollup } = this;
-    if (!run || !monsters || !player || !rollup || player.dust === 0n) return 0n;
+    const held = player?.loot[good] ?? 0n;
+    if (!run || !monsters || !rollup || held === 0n) return 0n;
     const tick = this.tickAt(run, rollup.slot());
-    const price = salePrice(monsters.market, tick, player.dust, run.purse);
-    return (((player.dust * price) / 10_000n) * (100n - MERCHANT_FEE_PERCENT)) / 100n;
+    const price = salePrice(monsters.markets[good], good, tick, held, run.purse);
+    return (((held * price) / 10_000n) * (100n - MERCHANT_FEE_PERCENT)) / 100n;
   }
 
-  /** Sells the pouch to the Merchant. */
-  sell(): void {
-    const paid = this.bid();
-    if (this.signing || !this.atMerchant() || this.health() === 0 || paid === 0n) return;
-    this.signing = true;
+  /** What he pays for the whole pouch. */
+  bidForAll(): bigint {
+    return GOODS.reduce((sum, { good }) => sum + this.bid(good), 0n);
+  }
+
+  /** Sells one good to the Merchant, or with none named everything in the pouch. */
+  sell(only?: Good): void {
+    if (this.signing || !this.atMerchant() || this.health() === 0) return;
     const { run, monsters, player } = this.at!;
-    // The price may have moved a little by the time the sale lands.
-    const minHeller = paid - (paid * PRICE_SWING_PERCENT) / 100n;
-    this.rollup!.send(
-      getSellDustInstruction({ session: this.key, run, monsters, player, minHeller }),
-    )
-      // If he turns it down, the dust is still in the pouch to try again.
+    const sales = GOODS.filter(({ good }) => only === undefined || good === only)
+      .map(({ good }) => ({ good, paid: this.bid(good) }))
+      .filter(({ paid }) => paid > 0n)
+      // The price may have moved a little by the time the sale lands.
+      .map(({ good, paid }) => ({
+        good,
+        minHeller: paid - (paid * PRICE_SWING_PERCENT) / 100n,
+      }));
+    if (sales.length === 0) return;
+    this.signing = true;
+    const sale = (of: (typeof sales)[number]) =>
+      getSellLootInstruction({ session: this.key, run, monsters, player, ...of });
+    this.rollup!.send(...sales.map(sale))
+      // If he turns it down, it is all still in the pouch to try again.
       .catch((error) => console.warn(error))
       .finally(() => (this.signing = false));
   }
@@ -1478,7 +1666,7 @@ export class Session {
   }
 
   /**
-   * The dust a slime killed now leaves a hero with this much at stake.
+   * What a slime killed now leaves a hero with this much at stake.
    * The monsters of a run have only so much to give, and every kill takes
    * its share of what is left.
    */
@@ -1487,10 +1675,10 @@ export class Session {
     if (!run || !monsters) return 0n;
     const drop = (of: bigint) => (of * SLIME_DROP_PERCENT) / 100n;
     const budget = BigInt(paidKills(run.room)) * drop(run.purse + LOAN_PURSES * run.purse);
-    return (drop(stake) * monsters.dustLeft) / budget;
+    return (drop(stake) * monsters.lootLeft) / budget;
   }
 
-  /** The dust the next kill leaves our hero. */
+  /** What the next kill leaves our hero, at par. */
   killPays(): bigint {
     const { run, player } = this;
     return run && player ? this.dropFor(run.purse + player.borrowed) : 0n;
@@ -2119,7 +2307,7 @@ export class Session {
     // one before it.
     const [wave, into] = [Math.floor(due / TIDE_TICKS), due % TIDE_TICKS];
     if (
-      wave > Math.max(this.waveAsked, monsters.market.asked) &&
+      wave > Math.max(this.waveAsked, monsters.tideAsked) &&
       into >= LATE_ASK_TICKS + (this.player?.seat ?? 0)
     ) {
       this.waveAsked = wave;
@@ -2326,6 +2514,10 @@ export class Session {
   }
 
   private forget(): void {
+    // What the goods stood at is kept for the square's board.
+    if (this.run?.endsAtSlot && this.monsters && this.rollup) {
+      this.closes = GOODS.map(({ good }) => this.price(good));
+    }
     this.memory.set(null);
     this.owner = (this.own ?? this.key).address;
     this.rollup?.close();

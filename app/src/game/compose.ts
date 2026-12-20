@@ -7,7 +7,7 @@
 // program's maps from the result, and the page draws it.
 
 /** The side of a room, in tiles. A hall is two of them wide and high. */
-const ROOM = 16;
+export const ROOM = 16;
 const TILE = 32;
 
 export type Marker = {

@@ -14,7 +14,7 @@ pub struct ReadyRun<'info> {
     pub payer: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     /// CHECK: the oracle's queue on a rollup
     #[account(mut, address = oracle::QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,

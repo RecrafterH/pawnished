@@ -63,11 +63,17 @@ fn a_monster_wakes_in_the_lair_nearest_to_each_hero() {
     let run = w.play_as_drawn(RoomSize::Duel, &pair);
     let map = Map::of(&w.run(run));
     let taken = lairs_taken(&w, run);
+    // Two lairs may be as near as each other, and the two heroes may be
+    // nearest to the same one: then the second gets the next one.
+    let mut left = map.lairs().to_vec();
     for seat in 0..2 {
         let (x, y) = map.spawn(seat);
-        let gap = |lair: &&(u8, u8)| lair.0.abs_diff(x) as u16 + lair.1.abs_diff(y) as u16;
-        let nearest = map.lairs().iter().min_by_key(gap).unwrap();
-        assert!(taken.contains(nearest));
+        let gap = |lair: &(u8, u8)| lair.0.abs_diff(x) as u16 + lair.1.abs_diff(y) as u16;
+        let least = left.iter().map(gap).min().unwrap();
+        let woken = left
+            .iter()
+            .position(|lair| gap(lair) == least && taken.contains(lair));
+        left.swap_remove(woken.expect("a monster in one of the nearest lairs"));
     }
 }
 
@@ -291,7 +297,7 @@ fn a_hit_throws_a_slime_back_and_breaks_its_wind_up() {
     assert_eq!((hit.x, hit.y), (8, 5));
     assert_eq!(hit.health, SLIME_HEALTH - 1);
     assert_eq!((hit.aim, hit.wait), (None, SLIME_WINDUP_TICKS));
-    assert_eq!(w.player(run, &host).dust, 0);
+    assert_eq!(w.player(run, &host).pouch(), 0);
 
     // A swing takes its time.
     let number = w.player(run, &host).last_action + 1;
@@ -419,7 +425,7 @@ fn a_dead_slime_leaves_dust_worth_a_share_of_the_purse() {
     hunt(&mut w, run, &host, NEAR);
     assert_eq!(w.monsters(run).list[NEAR].health, 0);
     let pouch = w.player(run, &host);
-    assert_eq!(pouch.dust, PURSE * SLIME_DROP_PERCENT / 100);
+    assert_eq!(pouch.pouch(), PURSE * SLIME_DROP_PERCENT / 100);
     // It is not HELLER until it is sold.
     assert_eq!(pouch.heller, 0);
     assert!(!w.monsters(run).is_dead(0));

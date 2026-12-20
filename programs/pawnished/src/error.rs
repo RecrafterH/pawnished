@@ -64,8 +64,8 @@ pub enum PawnError {
     PurseChanged,
     #[msg("The Merchant only buys at his stall")]
     NoMerchant,
-    #[msg("There is no dust in the pouch")]
-    NoDust,
+    #[msg("You carry none of that")]
+    NothingToSell,
     #[msg("The Usurer is not after you")]
     NotHunted,
     #[msg("He does not stop for coins any more")]
@@ -128,4 +128,18 @@ pub enum PawnError {
     BagFull,
     #[msg("That arm rides on your own blows")]
     RidesAlong,
+    #[msg("That ticket is on offer on the Pawn Exchange")]
+    OnOffer,
+    #[msg("There is nothing left in that arm")]
+    Spent,
+    #[msg("That arm has less left in it than you were shown")]
+    NotAsShown,
+    #[msg("The Merchant only takes an arm with nothing left in it")]
+    NotSpent,
+    #[msg("A name has 3 to 16 letters, digits or underscores")]
+    BadName,
+    #[msg("A name can be changed once a day")]
+    RenamedToday,
+    #[msg("The name you had has to be given up with it")]
+    NameKept,
 }

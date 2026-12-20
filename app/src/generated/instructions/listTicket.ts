@@ -43,7 +43,7 @@ import {
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
-import { findExchangePda, findListingPda, findStubPda } from "../pdas";
+import { findChargesPda, findExchangePda, findListingPda, findStubPda } from "../pdas";
 import { PAWNISHED_PROGRAM_ADDRESS } from "../programs";
 
 export const LIST_TICKET_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -61,6 +61,7 @@ export type ListTicketInstruction<
   TAccountMint extends string | AccountMeta<string> = string,
   TAccountTicket extends string | AccountMeta<string> = string,
   TAccountStub extends string | AccountMeta<string> = string,
+  TAccountCharges extends string | AccountMeta<string> = string,
   TAccountListing extends string | AccountMeta<string> = string,
   TAccountExchange extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
@@ -80,6 +81,7 @@ export type ListTicketInstruction<
       TAccountMint extends string ? ReadonlyAccount<TAccountMint> : TAccountMint,
       TAccountTicket extends string ? WritableAccount<TAccountTicket> : TAccountTicket,
       TAccountStub extends string ? ReadonlyAccount<TAccountStub> : TAccountStub,
+      TAccountCharges extends string ? ReadonlyAccount<TAccountCharges> : TAccountCharges,
       TAccountListing extends string ? WritableAccount<TAccountListing> : TAccountListing,
       TAccountExchange extends string ? WritableAccount<TAccountExchange> : TAccountExchange,
       TAccountTokenProgram extends string
@@ -126,6 +128,7 @@ export type ListTicketAsyncInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountStub extends InstructionAccountInput = InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput = InstructionAccountInput,
   TAccountListing extends InstructionAccountInput = InstructionAccountInput,
   TAccountExchange extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -137,6 +140,7 @@ export type ListTicketAsyncInput<
   ticket: TAccountTicket;
   /** Only this program writes stubs, so the token is a pawn ticket. */
   stub?: TAccountStub;
+  charges?: TAccountCharges;
   listing?: TAccountListing;
   /** Opened by the first ticket anyone lists. */
   exchange?: TAccountExchange;
@@ -151,6 +155,7 @@ export async function getListTicketInstructionAsync<
   TAccountMint extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountStub extends InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput,
   TAccountListing extends InstructionAccountInput,
   TAccountExchange extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
@@ -163,6 +168,7 @@ export async function getListTicketInstructionAsync<
     TAccountMint,
     TAccountTicket,
     TAccountStub,
+    TAccountCharges,
     TAccountListing,
     TAccountExchange,
     TAccountTokenProgram,
@@ -177,6 +183,10 @@ export async function getListTicketInstructionAsync<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<
       TAccountListing,
       InstructionAccountInputAddress<TAccountListing>
@@ -210,6 +220,7 @@ export async function getListTicketInstructionAsync<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     stub: { value: input.stub ?? null, isSigner: false, isWritable: false },
+    charges: { value: input.charges ?? null, isSigner: false, isWritable: false },
     listing: { value: input.listing ?? null, isSigner: false, isWritable: true },
     exchange: { value: input.exchange ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
@@ -226,6 +237,12 @@ export async function getListTicketInstructionAsync<
   // Resolve default values.
   if (!accounts.stub.value) {
     accounts.stub.value = await findStubPda(
+      { mint: getAddressFromResolvedInstructionAccount("mint", accounts.mint.value) },
+      { programAddress },
+    );
+  }
+  if (!accounts.charges.value) {
+    accounts.charges.value = await findChargesPda(
       { mint: getAddressFromResolvedInstructionAccount("mint", accounts.mint.value) },
       { programAddress },
     );
@@ -258,6 +275,7 @@ export async function getListTicketInstructionAsync<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("ticket", accounts.ticket),
       getAccountMeta("stub", accounts.stub),
+      getAccountMeta("charges", accounts.charges),
       getAccountMeta("listing", accounts.listing),
       getAccountMeta("exchange", accounts.exchange),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
@@ -272,6 +290,10 @@ export async function getListTicketInstructionAsync<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<
       TAccountListing,
       InstructionAccountInputAddress<TAccountListing>
@@ -297,6 +319,7 @@ export type ListTicketInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput = InstructionAccountInput,
   TAccountStub extends InstructionAccountInput = InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput = InstructionAccountInput,
   TAccountListing extends InstructionAccountInput = InstructionAccountInput,
   TAccountExchange extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
@@ -308,6 +331,7 @@ export type ListTicketInput<
   ticket: TAccountTicket;
   /** Only this program writes stubs, so the token is a pawn ticket. */
   stub: TAccountStub;
+  charges: TAccountCharges;
   listing: TAccountListing;
   /** Opened by the first ticket anyone lists. */
   exchange: TAccountExchange;
@@ -322,6 +346,7 @@ export function getListTicketInstruction<
   TAccountMint extends InstructionAccountInput,
   TAccountTicket extends InstructionAccountInput,
   TAccountStub extends InstructionAccountInput,
+  TAccountCharges extends InstructionAccountInput,
   TAccountListing extends InstructionAccountInput,
   TAccountExchange extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
@@ -334,6 +359,7 @@ export function getListTicketInstruction<
     TAccountMint,
     TAccountTicket,
     TAccountStub,
+    TAccountCharges,
     TAccountListing,
     TAccountExchange,
     TAccountTokenProgram,
@@ -347,6 +373,7 @@ export function getListTicketInstruction<
   ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
   ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
   ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
+  ResolvedInstructionAccountMeta<TAccountCharges, InstructionAccountInputAddress<TAccountCharges>>,
   ResolvedInstructionAccountMeta<TAccountListing, InstructionAccountInputAddress<TAccountListing>>,
   ResolvedInstructionAccountMeta<
     TAccountExchange,
@@ -376,6 +403,7 @@ export function getListTicketInstruction<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     ticket: { value: input.ticket ?? null, isSigner: false, isWritable: true },
     stub: { value: input.stub ?? null, isSigner: false, isWritable: false },
+    charges: { value: input.charges ?? null, isSigner: false, isWritable: false },
     listing: { value: input.listing ?? null, isSigner: false, isWritable: true },
     exchange: { value: input.exchange ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
@@ -406,6 +434,7 @@ export function getListTicketInstruction<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("ticket", accounts.ticket),
       getAccountMeta("stub", accounts.stub),
+      getAccountMeta("charges", accounts.charges),
       getAccountMeta("listing", accounts.listing),
       getAccountMeta("exchange", accounts.exchange),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
@@ -420,6 +449,10 @@ export function getListTicketInstruction<
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<TAccountTicket, InstructionAccountInputAddress<TAccountTicket>>,
     ResolvedInstructionAccountMeta<TAccountStub, InstructionAccountInputAddress<TAccountStub>>,
+    ResolvedInstructionAccountMeta<
+      TAccountCharges,
+      InstructionAccountInputAddress<TAccountCharges>
+    >,
     ResolvedInstructionAccountMeta<
       TAccountListing,
       InstructionAccountInputAddress<TAccountListing>
@@ -451,11 +484,12 @@ export type ParsedListTicketInstruction<
     ticket: TAccountMetas[3];
     /** Only this program writes stubs, so the token is a pawn ticket. */
     stub: TAccountMetas[4];
-    listing: TAccountMetas[5];
+    charges: TAccountMetas[5];
+    listing: TAccountMetas[6];
     /** Opened by the first ticket anyone lists. */
-    exchange: TAccountMetas[6];
-    tokenProgram: TAccountMetas[7];
-    systemProgram: TAccountMetas[8];
+    exchange: TAccountMetas[7];
+    tokenProgram: TAccountMetas[8];
+    systemProgram: TAccountMetas[9];
   };
   data: ListTicketInstructionData;
 };
@@ -468,10 +502,10 @@ export function parseListTicketInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedListTicketInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 9) {
+  if (instruction.accounts.length < 10) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 9,
+      expectedAccountMetas: 10,
     });
   }
   let accountIndex = 0;
@@ -488,6 +522,7 @@ export function parseListTicketInstruction<
       mint: getNextAccount(),
       ticket: getNextAccount(),
       stub: getNextAccount(),
+      charges: getNextAccount(),
       listing: getNextAccount(),
       exchange: getNextAccount(),
       tokenProgram: getNextAccount(),

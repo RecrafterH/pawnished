@@ -335,7 +335,7 @@ fn an_ability_that_kills_pays_like_a_swing() {
     w.set_monsters(run, |monsters| monsters.list[0].health = 1);
     ability(&mut w, run, &host, Right).unwrap();
     assert_eq!(monster(&w, run, 0).health, 0);
-    assert!(w.player(run, &host).dust > 0);
+    assert!(w.player(run, &host).pouch() > 0);
 }
 
 #[test]

@@ -1,11 +1,15 @@
 mod common;
 
 use {
+    anchor_lang::AccountSerialize,
     anchor_spl::token_interface::spl_token_2022::{
         extension::StateWithExtensions, state::Account as TokenAccount,
     },
     common::*,
-    pawnished::{Exchange, Listing, EXCHANGE_FEE_PERCENT, HELLER},
+    pawnished::{
+        Charges, Exchange, Listing, EXCHANGE_FEE_PERCENT, HELLER, PIKE_A_RUN, PIKE_CHARGES,
+        SCRAP_PRICE,
+    },
 };
 
 const PRICE: u64 = 40 * HELLER;
@@ -150,11 +154,28 @@ fn a_buyer_who_cannot_pay_gets_nothing() {
 }
 
 #[test]
+fn a_listed_ticket_stays_out_of_its_sellers_runs() {
+    let (mut w, seller, _, mint) = listed();
+    w.shown = vec![mint];
+    let worn = w.create(&seller, RoomSize::Solo, PURSE).map(|_| ());
+    fails_with(worn, "OnOffer");
+
+    // Taken down, it is worn again.
+    w.cancel(&seller, &mint).unwrap();
+    w.shown = vec![mint];
+    let run = w.play(RoomSize::Solo, &[seller.insecure_clone()]);
+    assert_eq!(w.player(run, &seller).worn[0], Gear::Ring);
+}
+
+#[test]
 fn a_ticket_worn_in_a_run_is_sold_once_its_hero_is_home() {
-    let (mut w, seller, buyer, mint) = listed();
+    let mut w = World::new();
+    let [seller, buyer] = humans();
+    let mint = found(&mut w, &seller, Gear::Ring);
     w.shown = vec![mint];
     let run = w.play(RoomSize::Solo, &[seller.insecure_clone()]);
     w.shown = vec![];
+    w.list(&seller, &mint, PRICE).unwrap();
     let early = w.buy_ticket(&buyer, &seller.pubkey(), &mint, PRICE);
     fails_with(early, "WornElsewhere");
 
@@ -171,4 +192,83 @@ fn a_ticket_worn_in_a_run_is_sold_once_its_hero_is_home() {
         w.player(run, &buyer).worn,
         [Gear::Ring, Gear::None, Gear::None]
     );
+}
+
+/// Writes what is left in an arm, as its runs would have.
+fn wear_down(w: &mut World, mint: &Pubkey, left: u16) {
+    let address = charges_address(mint);
+    let mut account = w.svm.get_account_for(Base, &address).unwrap();
+    Charges { left }
+        .try_serialize(&mut account.data.as_mut_slice())
+        .unwrap();
+    w.svm.set_account(address, account).unwrap();
+}
+
+#[test]
+fn an_arm_is_bought_with_what_the_buyer_saw_left_in_it() {
+    let mut w = World::new();
+    let [seller, buyer] = humans();
+    let mint = found(&mut w, &seller, Gear::Pike);
+    w.list(&seller, &mint, PRICE).unwrap();
+
+    // The seller wears it down behind the listing's back.
+    wear_down(&mut w, &mint, PIKE_CHARGES - PIKE_A_RUN as u16);
+    let stale = w.buy_ticket_seen(&buyer, &seller.pubkey(), &mint, PRICE, PIKE_CHARGES);
+    fails_with(stale, "NotAsShown");
+    assert_eq!(w.pocket(&buyer.pubkey()), POCKET);
+
+    w.buy_ticket(&buyer, &seller.pubkey(), &mint, PRICE)
+        .unwrap();
+    assert_eq!(held(&w, &buyer.pubkey(), &mint), (1, None));
+}
+
+#[test]
+fn an_arm_with_nothing_left_in_it_is_neither_offered_nor_bought() {
+    let mut w = World::new();
+    let [seller, buyer] = humans();
+    let mint = found(&mut w, &seller, Gear::Pike);
+    w.list(&seller, &mint, PRICE).unwrap();
+    wear_down(&mut w, &mint, 0);
+    let empty = w.buy_ticket(&buyer, &seller.pubkey(), &mint, PRICE);
+    fails_with(empty, "Spent");
+
+    w.cancel(&seller, &mint).unwrap();
+    fails_with(w.list(&seller, &mint, PRICE), "Spent");
+}
+
+#[test]
+fn the_merchant_pays_for_the_iron_of_a_spent_arm_and_the_ticket_is_gone() {
+    let mut w = World::new();
+    let seller = Keypair::new();
+    let mint = found(&mut w, &seller, Gear::Pike);
+    fails_with(w.scrap(&seller, &mint), "NotSpent");
+
+    wear_down(&mut w, &mint, 0);
+    let (had, vault) = (w.pocket(&seller.pubkey()), w.heller(&vault_address()));
+    w.scrap(&seller, &mint).unwrap();
+    assert_eq!(w.pocket(&seller.pubkey()), had + SCRAP_PRICE);
+    assert_eq!(w.heller(&vault_address()), vault - SCRAP_PRICE);
+    assert_eq!(held(&w, &seller.pubkey(), &mint).0, 0);
+
+    // There is no second price for it, and none for what is no arm.
+    assert!(w.scrap(&seller, &mint).is_err());
+    let ring = found(&mut w, &seller, Gear::Ring);
+    fails_with(w.scrap(&seller, &ring), "NotSpent");
+}
+
+#[test]
+fn an_arm_whose_last_charges_are_down_in_a_run_is_not_scrapped() {
+    let mut w = World::new();
+    let seller = Keypair::new();
+    let mint = found(&mut w, &seller, Gear::Pike);
+    wear_down(&mut w, &mint, PIKE_A_RUN as u16);
+    w.shown = vec![mint];
+    let run = w.play(RoomSize::Solo, &[seller.insecure_clone()]);
+    assert_eq!(w.charges(&mint), 0);
+    fails_with(w.scrap(&seller, &mint), "WornElsewhere");
+
+    w.spirit_away(run, &seller);
+    w.run_out(run);
+    w.bring_home(run, &[seller.pubkey()]);
+    w.scrap(&seller, &mint).unwrap();
 }

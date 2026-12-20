@@ -20,7 +20,7 @@ pub struct UseArm<'info> {
     pub session: Signer<'info>,
     pub run: Account<'info, Run>,
     #[account(mut, has_one = run)]
-    pub monsters: Account<'info, Monsters>,
+    pub monsters: Box<Account<'info, Monsters>>,
     #[account(mut, has_one = run, has_one = session)]
     pub player: Account<'info, PlayerState>,
 }
@@ -84,9 +84,9 @@ pub fn handle_use_arm<'info>(
             land(
                 run, monsters, &players, player, monster, blow, &mut dice, slot,
             );
-            // A crack that bites shakes dust loose and drags the monster in.
+            // A crack that bites shakes loot loose and drags the monster in.
             if arm == Gear::Lash && monsters.list[monster].health < before {
-                player.dust += monsters.shake_dust();
+                monsters.shake_loose(player, monster);
                 monsters.pull(run, &players, monster, direction);
             }
             break;
@@ -101,7 +101,7 @@ pub fn handle_use_arm<'info>(
 
 /// The Mintmaster's Hammer comes down: every monster on the eight tiles
 /// around the hero is struck, thrown a tile back and held, and one it
-/// fells leaves its dust twice. A hero who stands there takes the blow too.
+/// fells leaves its loot twice. A hero who stands there takes the blow too.
 fn slam<'info>(
     run: &Run,
     monsters: &mut Monsters,
@@ -137,7 +137,7 @@ fn slam<'info>(
                 push: 1,
             };
             if land(run, monsters, players, player, monster, blow, dice, slot) {
-                player.dust += monsters.leave_dust(run, player);
+                monsters.leave_loot(run, player, monster);
             } else if monsters.list[monster].health > 0 {
                 monsters.cast(monster, Spell::Held, SLAM_TICKS);
             }

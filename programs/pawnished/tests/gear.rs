@@ -134,7 +134,10 @@ fn the_ring_of_greed_makes_a_kill_leave_more() {
     let (mut w, host, run) = wearing(Gear::Ring);
     hunt(&mut w, run, &host, NEAR);
     assert_eq!(w.monsters(run).list[NEAR].health, 0);
-    assert_eq!(w.player(run, &host).dust, DROP * (100 + RING_PERCENT) / 100);
+    assert_eq!(
+        w.player(run, &host).pouch(),
+        DROP * (100 + RING_PERCENT) / 100
+    );
 }
 
 #[test]
