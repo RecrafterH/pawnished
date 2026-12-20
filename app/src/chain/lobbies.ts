@@ -13,6 +13,8 @@ import {
   Dungeon,
   getRunSize,
   Kind,
+  LONG_OVERTIME_SECONDS,
+  OVERTIME_SECONDS,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
@@ -89,6 +91,16 @@ export function runSlots(room: RoomSize): number {
   const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;
   return seconds * Number(SLOTS_PER_SECOND);
 }
+
+/** How long the hounds are out after time is up, before a run ends, in slots. */
+export function overtimeSlots(room: RoomSize): number {
+  const long = room === RoomSize.Squad || room === RoomSize.Full;
+  return Number((long ? LONG_OVERTIME_SECONDS : OVERTIME_SECONDS) * SLOTS_PER_SECOND);
+}
+
+/** The rollup slot at which a running run began. */
+export const beganAtSlot = (run: Run) =>
+  Number(run.endsAtSlot) - overtimeSlots(run.room) - runSlots(run.room);
 
 /** The wallets that sit in a room, in seat order. */
 export const seated = (run: Run) => run.seats.filter((wallet) => wallet !== EMPTY_SEAT);

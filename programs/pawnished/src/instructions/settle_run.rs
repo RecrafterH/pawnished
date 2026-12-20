@@ -7,7 +7,7 @@ use ephemeral_rollups_sdk::{
 use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
 
 /// Ends a run and sends it back to Solana with its monsters. Anyone may send
-/// this once time is up or nobody is left inside, and for a run that never
+/// this once the run has ended or nobody is left inside, and for a run that never
 /// began once its start has taken too long. For a run that was played, the
 /// player accounts follow in seat order and are only read.
 #[commit]

@@ -57,6 +57,15 @@ impl RoomSize {
         }
     }
 
+    /// How long the hounds are out after time is up, before the run ends.
+    pub fn overtime_slots(self) -> u64 {
+        let seconds = match self {
+            RoomSize::Solo | RoomSize::Duel => OVERTIME_SECONDS,
+            RoomSize::Squad | RoomSize::Full => LONG_OVERTIME_SECONDS,
+        };
+        seconds * SLOTS_PER_SECOND
+    }
+
     /// The warning before a slime's pounce lands, in ticks.
     pub fn windup_ticks(self) -> u8 {
         match self {
@@ -645,7 +654,8 @@ pub struct Run {
     pub opened_at: i64,
     /// When the lobby closed.
     pub started_at: i64,
-    /// The rollup slot at which time is up. Zero until the run begins.
+    /// The rollup slot at which the run ends, when the hounds have had
+    /// their time. Zero until the run begins.
     pub ends_at_slot: u64,
     pub bump: u8,
     pub escrow_bump: u8,
@@ -707,7 +717,7 @@ impl Run {
     pub fn begin(&mut self, slot: u64) -> Result<()> {
         require!(self.phase == Phase::Starting, PawnError::NotStarting);
         self.phase = Phase::Running;
-        self.ends_at_slot = slot + self.room.run_slots();
+        self.ends_at_slot = slot + self.room.run_slots() + self.room.overtime_slots();
         Ok(())
     }
 
@@ -824,7 +834,7 @@ impl Run {
     }
 
     /// What a hero keeps and what they lose when they fall, or are still
-    /// inside when time is up, which the Usurer treats the same. He is paid
+    /// inside when the run ends, which the Usurer treats the same. He is paid
     /// first, and a debt stops growing when the hero falls.
     pub fn on_falling(&self, player: &PlayerState, monsters: &Monsters) -> (u64, u64) {
         let lost_at = match monsters.fell_at[player.seat as usize] {
@@ -894,24 +904,42 @@ impl Run {
     }
 
     /// The toll for leaving at `slot`: it falls in a straight line from the
-    /// moment the gate opens until time is up.
+    /// moment the gate opens until time is up, and climbs to the late fee
+    /// while the hounds are out.
     pub fn toll(&self, slot: u64) -> u64 {
         let share = match self.room {
             RoomSize::Solo => SOLO_TOLL_PERCENT,
             _ => 100,
         };
-        let (start, end) = (
-            self.purse * TOLL_START_PERCENT * share / 10_000,
-            self.purse * TOLL_END_PERCENT * share / 10_000,
+        let of_purse = |percent: u64| self.purse * percent * share / 10_000;
+        let (start, end, late) = (
+            of_purse(TOLL_START_PERCENT),
+            of_purse(TOLL_END_PERCENT),
+            of_purse(LATE_TOLL_PERCENT),
         );
-        let gate = self.gate_opens_at_slot();
-        let open_for = slot.clamp(gate, self.ends_at_slot) - gate;
-        start - (start - end) * open_for / (self.ends_at_slot - gate)
+        let (gate, up) = (self.gate_opens_at_slot(), self.time_up_slot());
+        if slot <= up {
+            let open_for = slot.max(gate) - gate;
+            return start - (start - end) * open_for / (up - gate);
+        }
+        let over_for = slot.min(self.ends_at_slot) - up;
+        end + (late - end) * over_for / (self.ends_at_slot - up)
     }
 
     /// The rollup slot at which the run began.
-    fn began_at_slot(&self) -> u64 {
-        self.ends_at_slot - self.room.run_slots()
+    pub fn began_at_slot(&self) -> u64 {
+        self.time_up_slot() - self.room.run_slots()
+    }
+
+    /// The rollup slot at which time is up and the hounds are loosed. The
+    /// run itself ends when they have had their time.
+    pub fn time_up_slot(&self) -> u64 {
+        self.ends_at_slot - self.room.overtime_slots()
+    }
+
+    /// The tick at which time is up.
+    pub fn time_up_tick(&self) -> u32 {
+        (self.room.run_slots() / TICK_SLOTS) as u32
     }
 
     /// The rollup slot by which this many ticks were due.
@@ -920,7 +948,7 @@ impl Run {
     }
 
     /// How many monster ticks a running run has seen by `slot`. The count
-    /// stops when time is up.
+    /// stops when the run ends.
     pub fn ticks_at(&self, slot: u64) -> u32 {
         ((slot.min(self.ends_at_slot) - self.began_at_slot()) / TICK_SLOTS) as u32
     }

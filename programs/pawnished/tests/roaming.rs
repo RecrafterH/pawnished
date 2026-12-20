@@ -3,8 +3,9 @@ mod common;
 use {
     common::*,
     pawnished::{
-        monsters::Kind, CALM_TICKS, HOARDER_TICKS, MAX_MONSTERS, MAX_TICKS_PER_CALL, ROAM_LEASH,
-        ROAM_TICKS, SLIME_HIT, SLIME_WINDUP_TICKS, SOLO_WINDUP_TICKS, TICK_SLOTS,
+        monsters::{Kind, HOARDER},
+        CALM_TICKS, HOARDER_TICKS, MAX_TICKS_PER_CALL, ROAM_LEASH, ROAM_TICKS, SLIME_HIT,
+        SLIME_WINDUP_TICKS, SOLO_WINDUP_TICKS, TICK_SLOTS,
     },
 };
 
@@ -107,12 +108,12 @@ fn a_slime_a_chase_has_led_away_goes_straight_back() {
 fn the_hoarder_stays_where_it_woke() {
     let (mut w, run) = empty_room(RoomSize::Squad);
     w.ticks(run, HOARDER_TICKS + 1);
-    let woke = w.monsters(run).list[MAX_MONSTERS - 1];
+    let woke = w.monsters(run).list[HOARDER];
     assert_eq!((woke.kind, woke.home), (Kind::Hoarder, None));
     assert!(woke.health > 0);
 
     w.ticks(run, 10 * ROAM_TICKS);
-    let hoarder = w.monsters(run).list[MAX_MONSTERS - 1];
+    let hoarder = w.monsters(run).list[HOARDER];
     assert_eq!((hoarder.x, hoarder.y), (woke.x, woke.y));
 }
 

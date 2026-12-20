@@ -35,6 +35,8 @@ fn a_run_goes_back_to_solana_when_time_is_up() {
     // A slime waits beside every spawn. The run only lasts if someone gets
     // out of its sight.
     retreat(&mut w, run, &guest);
+    // And if they are tough enough to outlast the hounds.
+    w.set_monsters(run, |monsters| monsters.health = [u16::MAX; 8]);
 
     let ends = w.read::<Run>(Ephemeral, &run).ends_at_slot;
     w.catch_up(run);
@@ -48,7 +50,8 @@ fn a_run_goes_back_to_solana_when_time_is_up() {
     w.settle(run).unwrap();
     assert!(is_ours(&w, &run) && is_ours(&w, &monsters));
     assert_eq!(w.read::<Run>(Base, &run).phase, Phase::Ended);
-    assert_eq!(w.read::<Monsters>(Base, &monsters).ticks, 720);
+    // Three minutes and the hounds' twenty seconds, at four ticks a second.
+    assert_eq!(w.read::<Monsters>(Base, &monsters).ticks, 800);
     assert!(!is_ours(&w, &players[0]));
 
     for who in [&guest, &host] {

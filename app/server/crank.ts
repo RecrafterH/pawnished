@@ -24,7 +24,7 @@ import { contractOf, earnedTicket, writeTicket } from "../src/chain/contracts";
 import { ROLLUPS, SOLANA } from "../src/chain/endpoints";
 import { Refused } from "../src/chain/errors";
 import { Heller } from "../src/chain/heller";
-import { runSlots, runsHeld, seated } from "../src/chain/lobbies";
+import { beganAtSlot, runsHeld, seated } from "../src/chain/lobbies";
 import { Rollup } from "../src/chain/rollup";
 import { Sponsor } from "../src/chain/sponsor";
 import {
@@ -308,7 +308,7 @@ class Watch {
         void attend(charge, () => this.settle(charge));
         continue;
       }
-      const due = Math.floor((slot - (ends - runSlots(run.room))) / Number(TICK_SLOTS));
+      const due = Math.floor((slot - beganAtSlot(run)) / Number(TICK_SLOTS));
       if (due > charge.ticksSent) {
         charge.ticksSent = due;
         this.rollup.send(this.tick(charge)).then(

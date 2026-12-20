@@ -119,6 +119,10 @@ const MINTMASTER = {
 type Pack = Exclude<Kind, Kind.Mintmaster | Kind.Bot>;
 type Sheet = { sheet: string; rise?: string; plain?: true; big?: BigCell; attacksAs?: string };
 const ENRAGED: Sheet = { sheet: "werewolf_enraged", attacksAs: "werewolf" };
+/** The Usurer's hounds, a sheet for each wave: the first, the fast ones and the last. */
+const HOUNDS: Sheet[] = ["hellhound", "hellhound_fast", "hellhound_last"].map((sheet) => ({
+  sheet,
+}));
 const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Slime]: { sheet: "gilded_slime", rise: "fx/slime_rise_48.png" },
   [Kind.Hoarder]: { sheet: "hoarder", rise: "fx/hoarder_rise_48.png" },
@@ -133,8 +137,9 @@ const MONSTERS: Record<Pack, Sheet> = {
   [Kind.Golem]: { sheet: "gold_golem" },
   [Kind.Armoured]: { sheet: "imp_armoured" },
   [Kind.Dragon]: { sheet: "dragon", big: DRAGON_CELL },
+  [Kind.Hound]: HOUNDS[0],
 };
-const SHEETS = [...Object.values(MONSTERS), ENRAGED];
+const SHEETS = [...Object.values(MONSTERS), ENRAGED, ...HOUNDS.slice(1)];
 
 /**
  * A bot sits in a seat nobody took, and is drawn as a debtor: each seat's
@@ -148,8 +153,13 @@ export const botOf = (seat: number): Bot => ({
   name: `BOT ${BOT_NAMES[seat]}`,
 });
 
-function sheetOf(kind: Kind, moon: boolean, bot?: Bot): string {
+/** What changes how a monster is drawn: whether the moon is up, and how many waves of hounds are out. */
+export type Sky = { moon: boolean; waves: number };
+const CLEAR: Sky = { moon: false, waves: 0 };
+
+function sheetOf(kind: Kind, { moon, waves }: Sky = CLEAR, bot?: Bot): string {
   if (kind === Kind.Mintmaster) return MINTMASTER.sheet;
+  if (kind === Kind.Hound) return HOUNDS[Math.max(waves, 1) - 1].sheet;
   if (kind === Kind.Bot) return DEBTORS[bot!.hero].sheet;
   return kind === Kind.Werewolf && moon ? ENRAGED.sheet : MONSTERS[kind].sheet;
 }
@@ -293,7 +303,7 @@ export function sleepingMaster(
   y: number,
 ): Phaser.GameObjects.Sprite {
   const at = footing(x, y);
-  const sprite = scene.add.sprite(at.x, at.y, sheetOf(master, false)).setDepth(at.y);
+  const sprite = scene.add.sprite(at.x, at.y, sheetOf(master)).setDepth(at.y);
   const feet = feetOf(sprite.frame);
   sprite.setOrigin(feet.x, feet.y);
   if (master === Kind.Mintmaster) return sprite.play(`${MINTMASTER.sheet}.sleep`);
@@ -674,10 +684,10 @@ export class MonsterActor extends Actor {
   constructor(
     scene: Phaser.Scene,
     monster: Monster,
-    moon: boolean,
+    sky: Sky,
     private readonly bot?: Bot,
   ) {
-    super(scene, sheetOf(monster.kind, moon, bot), monster.x, monster.y);
+    super(scene, sheetOf(monster.kind, sky, bot), monster.x, monster.y);
     this.health = monster.health;
     if (monster.health === 0) this.hide();
     else this.cast(monster.kind);
@@ -699,10 +709,10 @@ export class MonsterActor extends Actor {
 
   /**
    * Brings the picture in line with the monster and says what happened to
-   * it. `moon` is whether the moon is up: a Werewolf changes under it.
+   * it. A Werewolf changes under the moon, and the hounds with every wave.
    */
-  update(monster: Monster, ms: number, moon: boolean): MonsterEvent | undefined {
-    const sheet = sheetOf(monster.kind, moon, this.bot);
+  update(monster: Monster, ms: number, sky: Sky): MonsterEvent | undefined {
+    const sheet = sheetOf(monster.kind, sky, this.bot);
     if (this.health === 0) {
       if (monster.health === 0) return undefined;
       // Awake again, somewhere else.

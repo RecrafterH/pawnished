@@ -99,7 +99,7 @@ pub const EARLY_SLOTS: u64 = STEP_SLOTS / 2;
 pub const TICK_SLOTS: u64 = SLOTS_PER_SECOND / 4;
 
 /// A late call catches up this many ticks at most, so it can never run out
-/// of compute: the heaviest three ticks of a full room take under 160,000
+/// of compute: the heaviest three ticks of a full room take under 170,000
 /// units. That fits a call that asks for no more than the 200,000 every
 /// call gets, with room to spare, and the page and the crank ask for twice
 /// that. The next call does the rest.
@@ -110,8 +110,48 @@ pub const MAX_TICKS_PER_CALL: u32 = 3;
 #[constant]
 pub const CALM_TICKS: u32 = 12;
 
-/// The most monsters a map can hold.
-pub const MAX_MONSTERS: usize = 41;
+/// The most monsters a map can hold, the Usurer's hounds among them.
+pub const MAX_MONSTERS: usize = 49;
+
+/// The places at the end of the list that are kept for his hounds.
+#[constant]
+pub const MAX_HOUNDS: u8 = 8;
+
+/// When time is up the run is not over yet: the Usurer looses his hounds,
+/// and whoever is still inside has this long to reach the gate, in seconds.
+/// A hero alone and a duel get less of it than a larger room.
+#[constant]
+pub const OVERTIME_SECONDS: u64 = 20;
+#[constant]
+pub const LONG_OVERTIME_SECONDS: u64 = 30;
+
+/// The hounds come in this many waves, spread evenly over that time. A wave
+/// is this many hounds and this many more for every hero still inside, as
+/// far as there are places. From the second wave on they run faster, and
+/// no blow hurts them once the last is out.
+#[constant]
+pub const HOUND_WAVES: u8 = 3;
+pub const HOUND_PACK: usize = 4;
+pub const HOUNDS_A_HERO: usize = 2;
+
+/// A hound: the hits it takes, how far off it scents a hero (the whole map
+/// over), the ticks between two steps of the first wave and of the later
+/// ones, how far it leaps and what its bite costs.
+#[constant]
+pub const HOUND_HEALTH: u8 = 2;
+pub const HOUND_SIGHT: u8 = 120;
+#[constant]
+pub const HOUND_STEP_TICKS: u32 = 2;
+#[constant]
+pub const FAST_HOUND_STEP_TICKS: u32 = 1;
+#[constant]
+pub const HOUND_REACH: u8 = 3;
+#[constant]
+pub const HOUND_HIT: u16 = HEART * 3 / 2;
+#[constant]
+pub const HOUND_WINDUP_TICKS: u8 = 2;
+#[constant]
+pub const HOUND_REST_TICKS: u8 = 2;
 
 /// The most places on a map where a chest may stand, and the most chests a
 /// run puts out.
@@ -762,12 +802,17 @@ pub const THROW_HOLD_TICKS: u8 = 4;
 pub const MAX_THROWS: u8 = 3;
 
 /// The toll at the gate, as a share of the purse: what it starts at when the
-/// gate opens and what it has fallen to when time is up.
+/// gate opens and what it has fallen to when time is up. After that it
+/// climbs again, second by second, to the late fee: waiting for the hounds
+/// never pays.
 #[constant]
 pub const TOLL_START_PERCENT: u64 = 160;
 
 #[constant]
 pub const TOLL_END_PERCENT: u64 = 10;
+
+#[constant]
+pub const LATE_TOLL_PERCENT: u64 = 60;
 
 /// A hero alone down there pays this share of the toll.
 #[constant]
@@ -777,7 +822,7 @@ pub const SOLO_TOLL_PERCENT: u64 = 30;
 #[constant]
 pub const TOLL_BURN_PERCENT: u64 = 5;
 
-/// A hero who falls, or is still inside when time is up, keeps at most this
+/// A hero who falls, or is still inside when the run ends, keeps at most this
 /// share of the purse and nothing they won.
 #[constant]
 pub const KEPT_ON_DEATH_PERCENT: u64 = 80;

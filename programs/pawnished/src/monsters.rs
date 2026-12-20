@@ -5,7 +5,8 @@
 //! no blow hurts from the front, the Mintmaster, who wakes at his press once
 //! in a run, the imps the Usurer sends after those who owe him once he has
 //! called his loans in, and the Usurer himself, who comes for whoever's debt
-//! has crossed the red line. Blackwood has a pack of its own: Werewolves,
+//! has crossed the red line, and his hounds, which he looses on everyone
+//! still inside when time is up. Blackwood has a pack of its own: Werewolves,
 //! which charge, Thornlings, which spit thorns down a line, Will-o'-wisps,
 //! which steal like the bats, and the Alpha in the Mintmaster's place. In
 //! the Dragon's Hoard it is Wyrmlings, which breathe fire down a line, Gold
@@ -46,11 +47,18 @@ pub enum Kind {
     Armoured,
     Dragon,
     Bot,
+    Hound,
 }
+
+/// The first of the places in the list kept for the hounds, at its end.
+pub const HOUNDS: usize = MAX_MONSTERS - MAX_HOUNDS as usize;
+
+/// The Hoarder's place in the list, just before theirs.
+pub const HOARDER: usize = HOUNDS - 1;
 
 /// The places in the list kept for the imps, one for each seat, just
 /// before the Hoarder's.
-pub const IMPS: usize = MAX_MONSTERS - 1 - MAX_SEATS;
+pub const IMPS: usize = HOARDER - MAX_SEATS;
 
 /// The place in the list of the dungeon's master, just before theirs.
 pub const MASTER: usize = IMPS - 1;
@@ -113,6 +121,7 @@ impl Kind {
             Kind::Golem => GOLEM_HEALTH,
             Kind::Armoured => ARMOURED_HEALTH,
             Kind::Bot => BOT_HEALTH,
+            Kind::Hound => HOUND_HEALTH,
             Kind::Mintmaster | Kind::Alpha | Kind::Dragon => room.master_health(),
         }
     }
@@ -134,6 +143,7 @@ impl Kind {
             Kind::Armoured => ARMOURED_SIGHT,
             Kind::Dragon => DRAGON_SIGHT,
             Kind::Bot => BOT_SIGHT,
+            Kind::Hound => HOUND_SIGHT,
         }
     }
 
@@ -152,6 +162,7 @@ impl Kind {
             Kind::Werewolf | Kind::Alpha if moon => ENRAGED_WINDUP_TICKS,
             Kind::Werewolf | Kind::Alpha => WEREWOLF_WINDUP_TICKS,
             Kind::Bot => BOT_WINDUP_TICKS,
+            Kind::Hound => HOUND_WINDUP_TICKS,
         }
     }
 
@@ -184,6 +195,7 @@ impl Kind {
             Kind::Armoured => ARMOURED_REST_TICKS,
             Kind::Dragon => DRAGON_REST_TICKS,
             Kind::Bot => BOT_REST_TICKS,
+            Kind::Hound => HOUND_REST_TICKS,
         }
     }
 
@@ -193,6 +205,7 @@ impl Kind {
         match self {
             Kind::Werewolf => (WEREWOLF_REACH, WEREWOLF_HIT),
             Kind::Alpha => (ALPHA_REACH, ALPHA_HIT),
+            Kind::Hound => (HOUND_REACH, HOUND_HIT),
             _ => (SLIME_REACH, SLIME_HIT),
         }
     }
@@ -394,6 +407,8 @@ pub struct Monsters {
     /// What the dungeon's master leaves whoever strikes the last blow: his
     /// trophy, or in some runs his arm. The oracle's draw decides this too.
     pub leaves: Gear,
+    /// How many waves of his hounds the Usurer has loosed since time was up.
+    pub hounds: u8,
     /// The seats whose hero carries a Writ of Reprieve that has not burned
     /// up yet. It is kept here because the blow it stops lands in a tick.
     pub writs: [bool; MAX_SEATS],
@@ -808,6 +823,8 @@ impl Monsters {
                 Kind::Wyrmling => WYRMLING_STEP_TICKS,
                 Kind::Golem => GOLEM_STEP_TICKS,
                 Kind::Bot => BOT_STEP_TICKS,
+                Kind::Hound if self.hounds > 1 => FAST_HOUND_STEP_TICKS,
+                Kind::Hound => HOUND_STEP_TICKS,
             };
         // The Dragon stays on his gold, whoever he is after.
         let steps = kind != Kind::Dragon && self.ticks.is_multiple_of(pace);
@@ -819,7 +836,7 @@ impl Monsters {
         if let Some(direction) = monster.aim {
             if ready {
                 match kind {
-                    Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => {
+                    Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha | Kind::Hound => {
                         (monster.x, monster.y) = self.pounce(map, players, monster, direction)
                     }
                     Kind::Bot => self.cut(players, monster, direction),
@@ -1184,7 +1201,8 @@ impl Monsters {
     }
 
     /// The slime leaps along its aim and hurts the first player in its way.
-    /// A Werewolf and the Alpha charge the same way, further and harder.
+    /// A Werewolf, the Alpha and a hound charge the same way, further and
+    /// harder.
     /// Whoever has stepped aside is missed. Returns the tile it lands on,
     /// which is never one by the gate: it stops short of those.
     fn pounce(
@@ -1267,7 +1285,8 @@ impl Monsters {
     /// any blow from the front, and one that gets past it neither moves it
     /// nor stops its slam. Nothing moves the Mintmaster or stops his hammer
     /// either. A Pinchbat that dies gives back what it took, if the hero it
-    /// took it from is still in the dungeon.
+    /// took it from is still in the dungeon. A hound of the last wave is
+    /// thrown back like any other and takes no harm from it.
     pub fn hit(
         &mut self,
         run: &Run,
@@ -1288,7 +1307,8 @@ impl Monsters {
             };
         }
         let before = monster.health;
-        monster.health = before.saturating_sub(swing.power);
+        let harmed = kind != Kind::Hound || self.hounds < HOUND_WAVES;
+        monster.health = before.saturating_sub(if harmed { swing.power } else { 0 });
         let killed = monster.health == 0;
         if killed {
             monster.aim = None;
@@ -1327,7 +1347,8 @@ impl Monsters {
         // so does the dungeon's master, who calls for help then as well.
         let full = kind.health(run.room);
         let thirds = |health: u8| (full - health) / (full / 3);
-        let pays = killed && kind != Kind::Imp;
+        // An imp and a hound are the Usurer's own, and leave nothing.
+        let pays = killed && kind != Kind::Imp && kind != Kind::Hound;
         let spills = match kind {
             _ if kind.is_boss() => thirds(monster.health) > thirds(before),
             _ => pays && dice.below(FRAGMENT_ONE_IN) == 0,
@@ -1408,8 +1429,8 @@ impl Monsters {
 
     /// Wakes what is due at this tick: dead slimes whose rest is over, the
     /// extra ones of the surge once the gate is open, an imp for whoever
-    /// still owes then, and now and then the Hoarder, who has the last place
-    /// in the list to himself.
+    /// still owes then, now and then the Hoarder, and the hounds once time
+    /// is up.
     fn wake(&mut self, run: &Run, map: &Map, players: Players) {
         let open = self.ticks >= run.gate_tick();
         let pack = match open {
@@ -1478,17 +1499,43 @@ impl Monsters {
             }
         }
 
-        let his = MAX_MONSTERS - 1;
         let due = self.ticks > 0 && self.ticks.is_multiple_of(HOARDER_TICKS);
-        if due && !open && self.list[his].health == 0 {
+        if due && !open && self.list[HOARDER].health == 0 {
             let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
             let seats = run.room.seats();
-            self.rouse(his, Kind::Hoarder, run.room, free, |(x, y)| {
+            self.rouse(HOARDER, Kind::Hoarder, run.room, free, |(x, y)| {
                 (0..seats).all(|seat| {
                     let (sx, sy) = map.spawn(seat);
                     x.abs_diff(sx) + y.abs_diff(sy) >= HOARDER_DISTANCE
                 })
             });
+        }
+
+        // Time is up: the Usurer looses his hounds, a wave at a time. Each
+        // fills the places of the hounds that have fallen, and the ones
+        // still up run on with it. They come for the heroes in turn, each
+        // out of the nearest lair its hero cannot see, as an imp does.
+        let waves = HOUND_WAVES as u32;
+        let overtime = (run.room.overtime_slots() / TICK_SLOTS) as u32;
+        let next = run.time_up_tick() + self.hounds as u32 * overtime / waves;
+        if self.hounds < HOUND_WAVES && self.ticks >= next {
+            self.hounds += 1;
+            let inside: Vec<_> = players.iter().filter(|p| !self.is_out(p)).collect();
+            let pack = match inside.len() {
+                0 => 0,
+                heroes => (HOUND_PACK + HOUNDS_A_HERO * heroes).min(MAX_HOUNDS as usize),
+            };
+            let free = lairs.get_or_insert_with(|| self.free_lairs(map, players));
+            for (hound, i) in (HOUNDS..HOUNDS + pack).enumerate() {
+                if self.list[i].health > 0 {
+                    continue;
+                }
+                let hero = inside[hound % inside.len()];
+                let gap = |&at: &usize| free[at].0.abs_diff(hero.x) + free[at].1.abs_diff(hero.y);
+                if let Some(nearest) = (0..free.len()).min_by_key(gap) {
+                    self.list[i] = Monster::wakes(Kind::Hound, free.swap_remove(nearest), run.room);
+                }
+            }
         }
     }
 

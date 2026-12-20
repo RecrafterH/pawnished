@@ -29,7 +29,7 @@ fn for_the_dust(w: &World, run: Pubkey) -> u64 {
 fn the_toll_falls_in_a_straight_line_while_the_gate_is_open() {
     let (w, _, run) = alone();
     let state: Run = w.read(Ephemeral, &run);
-    let (opens, ends) = (state.gate_opens_at_slot(), state.ends_at_slot);
+    let (opens, ends) = (state.gate_opens_at_slot(), state.time_up_slot());
     let (start, end) = (
         PURSE * TOLL_START_PERCENT / 100,
         PURSE * TOLL_END_PERCENT / 100,
@@ -156,10 +156,12 @@ fn the_monsters_lose_interest_in_those_who_left() {
 }
 
 #[test]
-fn whoever_is_still_inside_when_time_is_up_is_treated_as_fallen() {
+fn whoever_is_still_inside_when_the_run_ends_is_treated_as_fallen() {
     let (mut w, host, run) = slime_at_their_feet();
     hunt(&mut w, run, &host, NEAR);
     retreat(&mut w, run, &host);
+    // Tough enough to outlast the hounds.
+    w.set_monsters(run, |monsters| monsters.health[0] = u16::MAX);
     w.run_out(run);
     assert!(!w.monsters(run).is_dead(0));
     // The dust in the pouch was never HELLER, so it is simply gone.

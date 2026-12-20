@@ -897,7 +897,7 @@ impl World {
     pub fn ticks(&mut self, run: Pubkey, count: u32) {
         for _ in 0..count {
             let state: Run = self.read(Ephemeral, &run);
-            let began = state.ends_at_slot - state.room.run_slots();
+            let began = state.began_at_slot();
             let done = self.monsters(run).ticks;
             let due = began + (done as u64 + 1) * pawnished::TICK_SLOTS;
             if self.slot() < due {
@@ -1473,7 +1473,7 @@ pub fn wait_at_the_gate(w: &mut World, run: Pubkey, who: &Keypair, percent: u64)
     walk_to(w, run, who, gate(state.room));
     let opens = state.gate_opens_at_slot();
     w.svm
-        .warp_to_slot(opens + (state.ends_at_slot - opens) * percent / 100);
+        .warp_to_slot(opens + (state.time_up_slot() - opens) * percent / 100);
     w.catch_up(run);
 }
 

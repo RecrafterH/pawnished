@@ -268,6 +268,8 @@ fn at_every_third_the_alpha_calls_dead_werewolves_to_him() {
 #[test]
 fn the_blow_that_fells_the_alpha_leaves_his_fang() {
     let (mut w, host, run, toward) = before_the_alpha(1);
+    // In half the runs the draw gives him his lash to leave.
+    w.set_monsters(run, |monsters| monsters.leaves = Gear::Fang);
     swing(&mut w, run, &host, toward).unwrap();
     assert_eq!(w.player(run, &host).find, Gear::Fang);
     assert_eq!(Gear::Fang.slot(), None);

@@ -39,6 +39,14 @@ const CHART_MARKS = 30;
 
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
+/** How long before time is up, and before the gate shuts for good, the hero is warned. */
+const WARNING_SECONDS = 10;
+/** What there is to know about each wave of the hounds, the first wave first. */
+const HOUND_NEWS = [
+  "His hounds are out. These can still be killed.",
+  "More hounds, and these run faster.",
+  "The last pack. No blow hurts them: run.",
+];
 /**
  * How long a rival's sale is news, and from which price and which worth of
  * the pouch on the Merchant is worth the walk.
@@ -602,7 +610,8 @@ const ARROWS = "↑↗→↘↓↙←↖";
 
 /** Where the open gate lies from the hero, and what it costs to go through right now. */
 function wayOut(session: Session): string {
-  const toll = `toll ${running(session.toll())} ▼`;
+  // It falls until time is up, and climbs while the hounds are out.
+  const toll = `toll ${running(session.toll())} ${session.overtimeLeft() === undefined ? "▼" : "▲"}`;
   const { floor, hero } = session;
   if (!floor || session.atGate()) return toll;
   const [dx, dy] = [floor.gate.x - hero.x, floor.gate.y - hero.y];
@@ -816,6 +825,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   let marks: number[] = [];
   let markedAt = 0;
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
+  const dread = element("dread");
   const [brew, omen] = [element("brew"), element("omen")];
   const [boss, bossName, bossBar] = [element("boss"), element("boss-name"), element("boss-bar")];
   const [ability, abilityIcon] = [element("ability"), element("ability-icon")];
@@ -855,6 +865,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     colour: string;
     drawn?: "liquidated" | "escaped" | "locked" | "minor";
   };
+  /** Whether the hero is still in the dungeon: the warnings are for nobody else. */
+  const below = () => !!session.player && session.isInside(session.player);
   const turns: Turn[] = [
     {
       has: () => session.collected() > 0n,
@@ -872,6 +884,23 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       has: () => session.health() === 0 && !session.player?.leftAtSlot,
       says: () => [session.slain() ? "Struck down" : "You fell", "Part of your purse stays below"],
       colour: "var(--ember)",
+    },
+    {
+      has: () => below() && session.overtimeLeft() !== undefined,
+      says: () => ["The hounds are loose", "The toll climbs. Run for the gate."],
+      colour: "var(--ember)",
+    },
+    {
+      has: () => below() && (session.overtimeLeft() ?? Infinity) <= WARNING_SECONDS,
+      says: () => [`The gate shuts in ${WARNING_SECONDS}`, "Whoever is still inside stays there"],
+      colour: "var(--ember)",
+      drawn: "minor",
+    },
+    {
+      has: () => below() && session.gateOpensIn() === 0 && session.secondsLeft() <= WARNING_SECONDS,
+      says: () => [`Time is up in ${WARNING_SECONDS}`, "Then the Usurer looses his hounds"],
+      colour: "var(--ember)",
+      drawn: "minor",
     },
     {
       // Only a loan is called in. What an arm has cost is owed at the gate.
@@ -892,7 +921,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   ];
   /** Time ran out on a hero who was still below: the one turn that ends the run it is shouted in. */
   const locked: Turn = {
-    has: () => !!session.player && session.isInside(session.player),
+    has: below,
     says: () => ["Locked in", "The gate is shut, and you are still below"],
     colour: "var(--ember)",
     drawn: "locked",
@@ -1130,6 +1159,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     if (open && session.gateOpenFor() < NEWS_SECONDS) {
       return "His patience is gone. The dungeon wakes.";
     }
+    // While the hounds are out nothing else is news.
+    const waves = session.houndWaves();
+    if (waves > 0 && session.overtimeLeft() !== undefined) return HOUND_NEWS[waves - 1];
     const stolen = session.stolen();
     if (stolen > 0n) {
       return `A Pinchbat has ${coins(stolen)} of your HELLER. Kill it to get them back.`;
@@ -1210,7 +1242,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       showHearts(hearts, session.health(), session.fullHealth());
       // The clock stops where the run ended.
       if (session.stage === "playing") {
-        write(time, clock(session.secondsLeft()));
+        const overtime = session.overtimeLeft();
+        write(time, clock(overtime ?? session.secondsLeft()));
+        time.classList.toggle("overtime", overtime !== undefined);
         const opensIn = session.gateOpensIn();
         write(way, opensIn > 0 ? `Fill your purse · gate in ${clock(opensIn)}` : wayOut(session));
       }
@@ -1259,6 +1293,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         write(abilityKey, rest > 0 ? `${Math.ceil(rest)} s` : "C");
         ability.classList.toggle("ready", rest === 0);
       }
+      dread.hidden = session.stage !== "playing" || session.overtimeLeft() === undefined;
       shoutTurns();
       const word = session.stage === "playing" ? news() : "";
       omen.hidden = word === "";
@@ -1296,7 +1331,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         const throws = session.throwsLeft();
         const coinsLeft = throws > 0 ? ` · Q throws coins (${throws})` : "";
         const left = clock(session.chaseLeft());
-        write(owed, `he took ${coins(session.collected())} · he is coming · ${left}${coinsLeft}`);
+        write(owed, `he took ${running(session.collected())} · after you ${left}${coinsLeft}`);
         debt.classList.remove("calling");
         bar.style.width = afterCall.style.width = "100%";
       } else if (owes > 0n) {

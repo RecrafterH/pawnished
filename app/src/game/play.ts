@@ -11,6 +11,7 @@ import {
   Hero,
   HOOK_REACH,
   Kind,
+  MAX_HOUNDS,
   Potion,
   THORNLING_REACH,
   SLOTS_PER_SECOND,
@@ -51,8 +52,10 @@ const MUSIC = {
   loops: Object.values(DUNGEONS).map(({ files }) => files),
   volume: 0.35,
   fadeMs: 1500,
-  // Once the gate is open it is a little louder and a little faster.
+  // Once the gate is open it is a little louder and a little faster, and
+  // more so once the hounds are out.
   urged: { volume: 0.5, rate: 1.06 },
+  hunted: { volume: 0.6, rate: 1.14 },
 };
 const loopOf = (map: Drawn) => MUSIC.loops.find((place) => map.name.startsWith(place))!;
 
@@ -105,6 +108,8 @@ const SOUNDS = [
   "rare_find_epic",
   "rare_find_gold",
   "hound_growl",
+  "hellhound_howl",
+  "hellhound_bite",
   "ability_garrick",
   "ability_wren",
   "ability_oswin",
@@ -247,8 +252,18 @@ const PETS: Partial<Record<Gear, { key: string; file: string }>> = {
   [Gear.Hound]: { key: "pet_hound", file: "pets/pet_hound_48.png" },
   [Gear.Ferret]: { key: "pet_ferret", file: "pets/pet_ferret_48.png" },
 };
-/** A pet is drawn small in a hero's cell, with its feet this far down it. */
-const PET = { frames: 6, rate: 10, catchUp: 0.12, restPx: 2, size: 48, feet: 44 / 48 };
+/**
+ * A pet is drawn small in a hero's cell, with its feet this far down it. It
+ * keeps a tile behind its hero and closes a part of the gap in every frame.
+ */
+const PET = {
+  columns: 20,
+  clips: { idle: { from: 0, to: 3, rate: 4 }, walk: { from: 4, to: 9, rate: 12 } },
+  catchUp: 0.1,
+  restPx: 3,
+  size: 48,
+  feet: 44 / 48,
+};
 const HOUND_TILES = 10;
 /** The column of light at the gate: where the hero's feet are in its frame, and when they are gone. */
 const STEP_OUT = { feet: [24 / 48, 86 / 96] as const, goneAfterMs: 180 };
@@ -339,9 +354,15 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
       }),
     );
   }
+  // A pet's sheet is laid out like a hero's: a row for each way it can look.
   for (const { key } of Object.values(PETS)) {
-    const frames = anims.generateFrameNumbers(key, { start: 0, end: PET.frames - 1 });
-    anims.create({ key, frames, frameRate: PET.rate, repeat: -1 });
+    ROWS.forEach((facing, row) => {
+      for (const [clip, { from, to, rate }] of Object.entries(PET.clips)) {
+        const [start, end] = [row * PET.columns + from, row * PET.columns + to];
+        const frames = anims.generateFrameNumbers(key, { start, end });
+        anims.create({ key: `${key}.${clip}.${facing}`, frames, frameRate: rate, repeat: -1 });
+      }
+    });
   }
   anims.create({
     key: CHEST.key,
@@ -395,6 +416,9 @@ export class Play extends Phaser.Scene {
   private hunted = false;
   private fees = 0n;
   private gateOpen = false;
+  private petFaces = Direction.Down;
+  /** Whether time is up and the hounds are out. */
+  private houndsOut = false;
   /** The last second of the gate's countdown that was heard. */
   private counted = 0;
   /** What the hero has found so far: a new find is heard. */
@@ -529,14 +553,15 @@ export class Play extends Phaser.Scene {
     this.watch(time);
 
     const seats = session.monsters?.bounties.length ?? 0;
+    const sky = { moon: this.moon, waves: session.houndWaves() };
     session.monsters?.list.forEach((monster, index, list) => {
       const wasAimed = this.aims[index];
       this.aims[index] = isSome(monster.aim) ? monster.aim.value : undefined;
-      // The last places before the Hoarder's are the seats' own: an imp's, or a bot's.
-      const seat = index - (list.length - 1 - seats);
+      // The last places before the Hoarder's and the hounds' are the seats' own: an imp's, or a bot's.
+      const seat = index - (list.length - 1 - MAX_HOUNDS - seats);
       const bot = seat >= 0 && seat < seats ? botOf(seat) : undefined;
-      const actor = (this.monsters[index] ??= new MonsterActor(this, monster, this.moon, bot));
-      const event = actor.update(monster, TICK_MS, this.moon);
+      const actor = (this.monsters[index] ??= new MonsterActor(this, monster, sky, bot));
+      const event = actor.update(monster, TICK_MS, sky);
       const took = (this.healths[index] ?? monster.health) - monster.health;
       this.healths[index] = monster.health;
       if (took > 0 && (event === "hit" || event === "death"))
@@ -556,7 +581,8 @@ export class Play extends Phaser.Scene {
       const breathes = kind === Kind.Wyrmling || kind === Kind.Dragon;
       const heavy = kind === Kind.Safeback || kind === Kind.Golem || isMaster(kind);
       const windup = breathes ? BREATH_SOUND : heavy ? SLAM_SOUND : MONSTER_SOUNDS.windup;
-      const sound = event === "windup" ? windup : MONSTER_SOUNDS[event];
+      const bites = kind === Kind.Hound && event === "strike";
+      const sound = event === "windup" ? windup : bites ? "hellhound_bite" : MONSTER_SOUNDS[event];
       if (sound) this.sound.play(sound);
       if (event === "woke") this.woke(monster);
       if (event === "strike" && kind === Kind.Mintmaster)
@@ -572,8 +598,11 @@ export class Play extends Phaser.Scene {
       if (event === "death") {
         this.hold(monster);
         this.effect("puff", monster.x, monster.y);
-        this.effect("coins", monster.x, monster.y);
-        this.sound.play("coin_pickup", { delay: 0.15 });
+        // The Usurer's own pay nothing: no coin leaps out of an imp or a hound.
+        if (kind !== Kind.Imp && kind !== Kind.Hound) {
+          this.effect("coins", monster.x, monster.y);
+          this.sound.play("coin_pickup", { delay: 0.15 });
+        }
       }
     });
     this.stock();
@@ -634,18 +663,19 @@ export class Play extends Phaser.Scene {
           session.facing === Direction.Left ? 1 : session.facing === Direction.Right ? -1 : 0,
           session.facing === Direction.Up ? 1 : session.facing === Direction.Down ? -1 : 0,
         ];
-    const [tx, ty] = [hero.sprite.x + sx * TILE * 0.7, hero.sprite.y + sy * TILE * 0.7];
+    const [tx, ty] = [hero.sprite.x + sx * TILE, hero.sprite.y + sy * TILE];
     const pet = (this.pet ??= this.add.sprite(tx, ty, sheet.key).setOrigin(0.5, PET.feet));
     const [gx, gy] = [tx - pet.x, ty - pet.y];
     const moving = Math.abs(gx) + Math.abs(gy) > PET.restPx;
     if (moving) {
       pet.setPosition(pet.x + gx * PET.catchUp, pet.y + gy * PET.catchUp);
-      pet.play(sheet.key, true);
-      // The sheets are drawn looking to the right.
-      if (Math.abs(gx) > PET.restPx) pet.setFlipX(gx < 0);
-    } else {
-      pet.stop().setFrame(0);
+      // It looks where it runs, and goes on looking there when it stops. On
+      // a slant it keeps the way it had, so that it does not turn at every step.
+      const [ax, ay] = [Math.abs(gx), Math.abs(gy)];
+      if (ax > ay + PET.restPx) this.petFaces = gx > 0 ? Direction.Right : Direction.Left;
+      else if (ay > ax + PET.restPx) this.petFaces = gy > 0 ? Direction.Down : Direction.Up;
     }
+    pet.play(`${sheet.key}.${moving ? "walk" : "idle"}.${this.petFaces}`, true);
     pet.setDepth(pet.y);
   }
 
@@ -814,6 +844,7 @@ export class Play extends Phaser.Scene {
     this.gateOpen = this.session.gateOpensIn() === 0;
     this.found = this.session.player?.find ?? Gear.None;
     this.counted = 0;
+    this.houndsOut = false;
     this.moon = this.session.moonIsUp();
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
@@ -945,11 +976,22 @@ export class Play extends Phaser.Scene {
   /** The gate rises when it opens, a called-in debt is heard, and whoever pays walks out. */
   private gate(): void {
     const { session, dungeon } = this;
-    // Its last five seconds are counted down, one sound to a second.
-    const left = Math.ceil(session.gateOpensIn());
+    // The last five seconds before it opens are counted down, one sound to
+    // a second, and so are the last before the hounds come and before it shuts.
+    const overtime = session.overtimeLeft();
+    const next = session.gateOpensIn() || (overtime ?? session.secondsLeft());
+    const left = Math.ceil(next);
     if (left >= 1 && left <= GATE_COUNTED && left !== this.counted) {
       this.counted = left;
       this.sound.play(`gate_countdown_${left}`);
+    }
+    if (overtime !== undefined && !this.houndsOut) {
+      this.houndsOut = true;
+      this.sound.play("hellhound_howl");
+      this.cameras.main.shake(400, 0.006);
+      if (this.music) {
+        this.tweens.add({ targets: this.music, ...MUSIC.hunted, duration: MUSIC.fadeMs });
+      }
     }
     if (!this.gateOpen && session.gateOpensIn() === 0) {
       this.gateOpen = true;

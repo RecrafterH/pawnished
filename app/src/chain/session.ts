@@ -103,6 +103,7 @@ import {
   START_SECONDS,
   STEP_SLOTS,
   TICK_SLOTS,
+  LATE_TOLL_PERCENT,
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
   type Chest,
@@ -136,6 +137,8 @@ import {
   masterHealth,
   openLobby,
   paidKills,
+  beganAtSlot,
+  overtimeSlots,
   runSlots,
   seated,
   seatsOf,
@@ -907,22 +910,36 @@ export class Session {
     return true;
   }
 
-  /** Seconds until time is up. */
+  /** Seconds until time is up and the hounds are loosed. */
   secondsLeft(): number {
     if (!this.run || !this.rollup || this.run.phase !== Phase.Running) return 0;
-    return Math.max(
-      0,
-      (Number(this.run.endsAtSlot) - this.rollup.slot()) / Number(SLOTS_PER_SECOND),
-    );
+    const left = this.timeUpAt(this.run) - this.rollup.slot();
+    return Math.max(0, left / Number(SLOTS_PER_SECOND));
   }
 
-  /** How long the hero was below, in seconds: until they got out or fell, or till time was up. */
+  /**
+   * Seconds until the run ends, once time is up and the hounds are out.
+   * Undefined before that.
+   */
+  overtimeLeft(): number | undefined {
+    const { run, rollup } = this;
+    if (!run || !rollup || run.phase !== Phase.Running) return undefined;
+    if (rollup.slot() < this.timeUpAt(run)) return undefined;
+    return Math.max(0, (Number(run.endsAtSlot) - rollup.slot()) / Number(SLOTS_PER_SECOND));
+  }
+
+  /** How many waves of his hounds the Usurer has loosed. */
+  houndWaves(): number {
+    return this.monsters?.hounds ?? 0;
+  }
+
+  /** How long the hero was below, in seconds: until they got out or fell, or till the run ended. */
   timeBelow(): number {
     const { run, player, monsters } = this;
     if (!run || !player || !monsters) return 0;
     const fell = monsters.fellAt[player.seat] * Number(TICK_SLOTS);
-    const until = Number(player.leftAtSlot) || (fell ? this.beganAt(run) + fell : 0);
-    return ((until || Number(run.endsAtSlot)) - this.beganAt(run)) / Number(SLOTS_PER_SECOND);
+    const until = Number(player.leftAtSlot) || (fell ? beganAtSlot(run) + fell : 0);
+    return ((until || Number(run.endsAtSlot)) - beganAtSlot(run)) / Number(SLOTS_PER_SECOND);
   }
 
   /** Whether the player is free to pick a debtor and a way down: no run on, no seat taken. */
@@ -1039,14 +1056,21 @@ export class Session {
     return (grown(player.borrowed, since) << BigInt(calls)) + player.charged;
   }
 
-  /** The toll at a slot: it falls in a straight line from the gate's opening until time is up. */
+  /**
+   * The toll at a slot: it falls in a straight line from the gate's opening
+   * until time is up, and climbs to the late fee while the hounds are out.
+   */
   private tollAt(run: Run, slot: number): bigint {
     const share = run.room === RoomSize.Solo ? SOLO_TOLL_PERCENT : 100n;
-    const start = (run.purse * TOLL_START_PERCENT * share) / 10_000n;
-    const end = (run.purse * TOLL_END_PERCENT * share) / 10_000n;
-    const [gate, ends] = [this.gateOpensAt(run), Number(run.endsAtSlot)];
-    const openFor = Math.floor(Math.min(Math.max(slot, gate), ends)) - gate;
-    const toll = start - ((start - end) * BigInt(openFor)) / BigInt(ends - gate);
+    const ofPurse = (percent: bigint) => (run.purse * percent * share) / 10_000n;
+    const [start, end] = [ofPurse(TOLL_START_PERCENT), ofPurse(TOLL_END_PERCENT)];
+    const [gate, up, ends] = [this.gateOpensAt(run), this.timeUpAt(run), Number(run.endsAtSlot)];
+    const at = Math.floor(slot);
+    const late = ofPurse(LATE_TOLL_PERCENT);
+    const toll =
+      at <= up
+        ? start - ((start - end) * BigInt(Math.max(at, gate) - gate)) / BigInt(up - gate)
+        : end + ((late - end) * BigInt(Math.min(at, ends) - up)) / BigInt(ends - up);
     // The Tollkeeper takes less of whoever carries his token.
     const off = this.player?.wares[Ware.Token] ? TOKEN_PERCENT : 0n;
     return (toll * (100n - off)) / 100n;
@@ -2084,7 +2108,7 @@ export class Session {
       return;
     }
     // Without the crank, each player's page keeps the monsters moving.
-    const sinceBegin = rollup.slot() - LATE_TICK_SLOTS - this.beganAt(run);
+    const sinceBegin = rollup.slot() - LATE_TICK_SLOTS - beganAtSlot(run);
     const due = Math.floor(sinceBegin / Number(TICK_SLOTS));
     if (due > Math.max(this.ticksSent, monsters.ticks)) {
       this.ticksSent = due;
@@ -2103,19 +2127,20 @@ export class Session {
     }
   }
 
-  /** The rollup slots at which a run began and at which its gate opens. */
   /** How many monster ticks were due by a slot, as the program counts them. */
   private tickAt(run: Run, slot: number): number {
-    const played = Math.min(slot, Number(run.endsAtSlot)) - this.beganAt(run);
+    const played = Math.min(slot, Number(run.endsAtSlot)) - beganAtSlot(run);
     return Math.max(0, Math.floor(played / Number(TICK_SLOTS)));
   }
 
-  private beganAt(run: Run): number {
-    return Number(run.endsAtSlot) - runSlots(run.room);
+  /** The rollup slot at which time is up. The run ends when the hounds have had theirs. */
+  private timeUpAt(run: Run): number {
+    return Number(run.endsAtSlot) - overtimeSlots(run.room);
   }
 
+  /** The rollup slot at which a run's gate opens. */
   private gateOpensAt(run: Run): number {
-    return this.beganAt(run) + gateSlots(run.room);
+    return beganAtSlot(run) + gateSlots(run.room);
   }
 
   private tick() {

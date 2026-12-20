@@ -21,8 +21,7 @@ fn debt(loan: u64, slots: u64) -> u64 {
 /// What a fallen hero owes: the debt as it stood at the tick they fell
 /// in, or when the gate opened if that came first.
 fn debt_of_the_fallen(run: &Run, player: &PlayerState, fell_at: u32) -> u64 {
-    let began = run.ends_at_slot - run.room.run_slots();
-    let fell_at_slot = began + fell_at as u64 * TICK_SLOTS;
+    let fell_at_slot = run.began_at_slot() + fell_at as u64 * TICK_SLOTS;
     let until = fell_at_slot.min(run.gate_opens_at_slot());
     debt(player.borrowed, until - player.borrowed_at_slot)
 }
@@ -106,7 +105,7 @@ fn the_usurer_stops_lending_when_the_gate_opens() {
     // 30% into a five-minute run.
     assert_eq!(
         state.gate_opens_at_slot() + 210 * SLOTS_PER_SECOND,
-        state.ends_at_slot
+        state.time_up_slot()
     );
     w.svm.warp_to_slot(state.gate_opens_at_slot());
     fails_with(w.borrow(run, &host, LOAN), "StallClosed");
@@ -117,7 +116,7 @@ fn the_usurer_stops_lending_when_the_gate_opens() {
     // One slot of interest, and no more after that.
     let player = w.player(run, &host);
     assert_eq!(
-        player.debt_at(state.ends_at_slot),
+        player.debt_at(state.time_up_slot()),
         debt(LOAN, 1 + 210 * SLOTS_PER_SECOND)
     );
     assert_eq!(

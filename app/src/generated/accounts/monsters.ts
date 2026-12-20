@@ -168,6 +168,8 @@ export type Monsters = {
    * trophy, or in some runs his arm. The oracle's draw decides this too.
    */
   leaves: Gear;
+  /** How many waves of his hounds the Usurer has loosed since time was up. */
+  hounds: number;
   /**
    * The seats whose hero carries a Writ of Reprieve that has not burned
    * up yet. It is kept here because the blow it stops lands in a tick.
@@ -266,6 +268,8 @@ export type MonstersArgs = {
    * trophy, or in some runs his arm. The oracle's draw decides this too.
    */
   leaves: GearArgs;
+  /** How many waves of his hounds the Usurer has loosed since time was up. */
+  hounds: number;
   /**
    * The seats whose hero carries a Writ of Reprieve that has not burned
    * up yet. It is kept here because the blow it stops lands in a tick.
@@ -297,7 +301,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["discriminator", fixEncoderSize(getBytesEncoder(), 8)],
       ["run", getAddressEncoder()],
       ["ticks", getU32Encoder()],
-      ["list", getArrayEncoder(getMonsterEncoder(), { size: 41 })],
+      ["list", getArrayEncoder(getMonsterEncoder(), { size: 49 })],
       ["masterAt", getU32Encoder()],
       ["moonAt", getU32Encoder()],
       ["chests", getArrayEncoder(getChestEncoder(), { size: 8 })],
@@ -316,6 +320,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["find", getGearEncoder()],
       ["openedBefore", getU8Encoder()],
       ["leaves", getGearEncoder()],
+      ["hounds", getU8Encoder()],
       ["writs", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["shadedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["lure", getLureEncoder()],
@@ -334,7 +339,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["discriminator", fixDecoderSize(getBytesDecoder(), 8)],
     ["run", getAddressDecoder()],
     ["ticks", getU32Decoder()],
-    ["list", getArrayDecoder(getMonsterDecoder(), { size: 41 })],
+    ["list", getArrayDecoder(getMonsterDecoder(), { size: 49 })],
     ["masterAt", getU32Decoder()],
     ["moonAt", getU32Decoder()],
     ["chests", getArrayDecoder(getChestDecoder(), { size: 8 })],
@@ -353,6 +358,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["find", getGearDecoder()],
     ["openedBefore", getU8Decoder()],
     ["leaves", getGearDecoder()],
+    ["hounds", getU8Decoder()],
     ["writs", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["shadedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["lure", getLureDecoder()],

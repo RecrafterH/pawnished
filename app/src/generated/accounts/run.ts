@@ -100,7 +100,10 @@ export type Run = {
   openedAt: bigint;
   /** When the lobby closed. */
   startedAt: bigint;
-  /** The rollup slot at which time is up. Zero until the run begins. */
+  /**
+   * The rollup slot at which the run ends, when the hounds have had
+   * their time. Zero until the run begins.
+   */
   endsAtSlot: bigint;
   bump: number;
   escrowBump: number;
@@ -132,7 +135,10 @@ export type RunArgs = {
   openedAt: number | bigint;
   /** When the lobby closed. */
   startedAt: number | bigint;
-  /** The rollup slot at which time is up. Zero until the run begins. */
+  /**
+   * The rollup slot at which the run ends, when the hounds have had
+   * their time. Zero until the run begins.
+   */
   endsAtSlot: number | bigint;
   bump: number;
   escrowBump: number;

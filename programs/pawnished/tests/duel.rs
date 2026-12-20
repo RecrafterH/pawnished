@@ -79,7 +79,7 @@ fn whoever_strikes_a_hero_down_takes_most_of_what_they_lose() {
 
     // The winner walks out late, when the toll is low, and takes the spoils home.
     let state: Run = w.read(Ephemeral, &run);
-    w.svm.warp_to_slot(state.ends_at_slot - 1);
+    w.svm.warp_to_slot(state.time_up_slot());
     w.spirit_away(run, a);
     let toll = state.toll(w.slot());
     let supply = w.supply();

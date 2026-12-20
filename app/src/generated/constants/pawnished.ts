@@ -132,6 +132,8 @@ export const EXCHANGE_SEED: ReadonlyUint8Array = new Uint8Array([
   101, 120, 99, 104, 97, 110, 103, 101,
 ]);
 
+export const FAST_HOUND_STEP_TICKS: number = 1;
+
 export const FAUCET_FLOOR: bigint = 25000000n;
 
 export const FAUCET_HELLER: bigint = 50000000n;
@@ -205,6 +207,20 @@ export const HOARDER_TICKS: number = 240;
 
 export const HOOK_REACH: number = 5;
 
+export const HOUND_HEALTH: number = 2;
+
+export const HOUND_HIT: number = 15;
+
+export const HOUND_REACH: number = 3;
+
+export const HOUND_REST_TICKS: number = 2;
+
+export const HOUND_STEP_TICKS: number = 2;
+
+export const HOUND_WAVES: number = 3;
+
+export const HOUND_WINDUP_TICKS: number = 2;
+
 export const IMP_HEALTH: number = 1;
 
 export const IMP_REST_TICKS: number = 4;
@@ -237,6 +253,8 @@ export const LASH_HIT: number = 5;
 
 export const LASH_PRICE: bigint = 1000000n;
 
+export const LATE_TOLL_PERCENT: bigint = 60n;
+
 export const LINE_REACH: number = 2;
 
 export const LIQUIDATION_PERCENT: bigint = 85n;
@@ -251,6 +269,8 @@ export const LOAN_PURSES: bigint = 2n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 
+export const LONG_OVERTIME_SECONDS: bigint = 30n;
+
 export const LONG_RUN_HEALS: number = 3;
 
 export const MALLET_PUSH: number = 2;
@@ -262,6 +282,8 @@ export const MASTER_DUST_PERCENT: bigint = 25n;
 export const MASTER_WARNING_TICKS: number = 20;
 
 export const MASTER_WITHIN_PERCENT: number = 10;
+
+export const MAX_HOUNDS: number = 8;
 
 export const MAX_POTIONS: number = 2;
 
@@ -290,6 +312,8 @@ export const MONSTERS_SEED: ReadonlyUint8Array = new Uint8Array([
 ]);
 
 export const MOON_TICKS: number = 120;
+
+export const OVERTIME_SECONDS: bigint = 20n;
 
 export const PANIC_REACH: number = 2;
 

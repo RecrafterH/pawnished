@@ -444,11 +444,12 @@ fn a_late_tick_catches_up_a_few_ticks_at_a_time() {
 }
 
 #[test]
-fn the_monsters_stop_when_time_is_up() {
+fn the_monsters_stop_when_the_run_ends() {
     let (mut w, _, run) = alone();
     let state: Run = w.read(Ephemeral, &run);
-    w.wait_slots(state.room.run_slots() + 10 * TICK_SLOTS);
-    let total = (state.room.run_slots() / TICK_SLOTS) as u32;
+    let slots = state.room.run_slots() + state.room.overtime_slots();
+    w.wait_slots(slots + 10 * TICK_SLOTS);
+    let total = (slots / TICK_SLOTS) as u32;
     for _ in 0..total / MAX_TICKS_PER_CALL + 2 {
         w.tick(run).unwrap();
     }

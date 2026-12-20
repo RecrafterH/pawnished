@@ -20,7 +20,8 @@ fn a_run_begins_with_everyone_on_their_spawn() {
 
         let run: Run = w.read(Ephemeral, &address);
         assert_eq!(run.phase, Phase::Running);
-        assert_eq!(run.ends_at_slot, w.slot() + seconds * SLOTS_PER_SECOND);
+        assert_eq!(run.time_up_slot(), w.slot() + seconds * SLOTS_PER_SECOND);
+        assert_eq!(run.ends_at_slot, run.time_up_slot() + room.overtime_slots());
         let map = first_map(room);
         for (seat, who) in everyone.iter().enumerate() {
             let at = position(&w, address, who);
@@ -97,7 +98,7 @@ fn the_first_answer_begins_the_run_and_the_others_change_nothing() {
     assert_eq!(first.len(), 2);
     let began: Run = w.read(Ephemeral, &run);
     let woke = w.monsters(run);
-    assert_eq!(began.ends_at_slot, w.slot() + began.room.run_slots());
+    assert_eq!(began.time_up_slot(), w.slot() + began.room.run_slots());
 
     // And one more, late, with another answer.
     w.svm.set_vrf_randomness(Some([2; 32]));

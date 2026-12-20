@@ -306,6 +306,8 @@ fn at_every_third_the_dragon_s_eggs_hatch_wyrmlings() {
 #[test]
 fn the_blow_that_fells_the_dragon_leaves_his_scale() {
     let (mut w, host, run, toward) = before_the_dragon(1);
+    // In half the runs the draw gives him his blade to leave.
+    w.set_monsters(run, |monsters| monsters.leaves = Gear::Scale);
     swing(&mut w, run, &host, toward).unwrap();
     assert_eq!(w.player(run, &host).find, Gear::Scale);
     assert_eq!(Gear::Scale.slot(), None);

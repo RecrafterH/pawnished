@@ -31,6 +31,7 @@ export enum Kind {
   Armoured,
   Dragon,
   Bot,
+  Hound,
 }
 
 export type KindArgs = Kind;

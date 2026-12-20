@@ -3,14 +3,12 @@ mod common;
 use {
     common::*,
     pawnished::{
-        monsters::{Kind, Monster, IMPS, MASTER},
+        monsters::{Kind, Monster, HOARDER, IMPS, MASTER},
         DEBT_STIR_PERCENT, HEART_HEAL, HEART_SLOTS, HOARDER_DISTANCE, HOARDER_HEALTH,
-        HOARDER_TICKS, LOAN_PURSES, MAX_MONSTERS, MAX_TICKS_PER_CALL, RESPAWN_TICKS,
-        SLIME_DROP_PERCENT, SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
+        HOARDER_TICKS, LOAN_PURSES, MAX_TICKS_PER_CALL, RESPAWN_TICKS, SLIME_DROP_PERCENT,
+        SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
     },
 };
-
-const HOARDER: usize = MAX_MONSTERS - 1;
 
 fn steps((ax, ay): (u8, u8), (bx, by): (u8, u8)) -> u8 {
     ax.abs_diff(bx) + ay.abs_diff(by)
@@ -336,5 +334,5 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
     assert_eq!(slimes_awake(&w, run), pack);
-    assert!(w.last_cost < 160_000, "{} units", w.last_cost);
+    assert!(w.last_cost < 170_000, "{} units", w.last_cost);
 }
