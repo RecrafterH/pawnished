@@ -178,6 +178,24 @@ body > div:not(#game, #touch, #title) {
   font-weight: 700;
 }
 
+/* A warning is said small, under the master's bar and clear of the fight. */
+#banner.minor {
+  top: 26%;
+  gap: 2px;
+  padding: 8px 0 10px;
+  background: none;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+#banner.minor b {
+  font-size: clamp(20px, 2.6vw, 30px);
+}
+
+#banner.minor span {
+  font-size: 13px;
+  font-weight: 400;
+}
+
 @keyframes banner {
   0% {
     opacity: 0;
@@ -206,6 +224,17 @@ body > div:not(#game, #touch, #title) {
   margin: 0;
   transform: translateX(-50%);
   font-size: 16px;
+}
+
+/* While a run is written to Solana, its seal is pressed beside the words, over and over. */
+#status.settling::before {
+  content: "";
+  flex-shrink: 0;
+  width: 34px;
+  height: 46px;
+  background: url("/assets/fx/ticket_seal_68x92.png") 0 0 / 600% 100%;
+  image-rendering: pixelated;
+  animation: frames 1.2s steps(6, jump-none) infinite;
 }
 
 /* A dark plate with a verdigris stud in each corner. */
@@ -473,12 +502,37 @@ kbd {
   gap: 2px 10px;
   align-content: center;
   padding-right: 4px;
-  font-size: 13px;
+  font-size: 15px;
   white-space: nowrap;
 }
 
 #dust {
   color: var(--amber);
+}
+
+#price {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The Merchant's price over the last half minute, in the colour of where it is heading. */
+#chart {
+  width: 60px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+#story-best {
+  margin: 0;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+#story-best:empty {
+  display: none;
 }
 
 /* What the next kill leaves. It only ever falls. */
@@ -559,6 +613,8 @@ kbd {
   position: fixed;
   left: 50%;
   top: 72px;
+  /* Never under the purse or the clock in the corners. */
+  max-width: 42vw;
   margin: 0;
   transform: translateX(-50%);
   color: var(--violet);
@@ -573,10 +629,17 @@ kbd {
   transform: translateX(-50%);
   flex-direction: column;
   align-items: stretch;
-  width: 240px;
+  gap: 3px;
+  width: 200px;
+  padding: 4px 8px 6px;
   color: var(--amber);
+  font-size: 12px;
   font-weight: 700;
   text-align: center;
+}
+
+#boss .bar {
+  height: 6px;
 }
 
 #boss-bar {
@@ -2419,6 +2482,16 @@ button:active {
   padding: 14px 16px;
   border: 2px solid var(--slate);
   background: var(--ink);
+}
+
+#story-moves {
+  margin: 0;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#story-moves:empty {
+  display: none;
 }
 
 #story-receipt {

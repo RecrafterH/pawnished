@@ -48,6 +48,7 @@ import {
   LONG_RUN_HEALS,
   getUseArmInstruction,
   BREW_FRAGMENTS,
+  HAMMER_SLOW_PERCENT,
   HASTE_STEP_SLOTS,
   Potion,
   Kind,
@@ -293,7 +294,7 @@ export class Session {
   /** What the last run paid back into the wallet, once it is closed. */
   broughtHome?: bigint;
   /** What the gate and the Usurer took from a hero who walked out. */
-  paid?: { toll: bigint; loan: bigint };
+  paid?: { toll: bigint; loan: bigint; arms: bigint };
   /** How the wallet's debtors stand with the Usurer, in the order of `Hero`. */
   standings?: Standing[];
   /** His cut of the last run, which went toward the debtor's contract. */
@@ -915,6 +916,15 @@ export class Session {
     );
   }
 
+  /** How long the hero was below, in seconds: until they got out or fell, or till time was up. */
+  timeBelow(): number {
+    const { run, player, monsters } = this;
+    if (!run || !player || !monsters) return 0;
+    const fell = monsters.fellAt[player.seat] * Number(TICK_SLOTS);
+    const until = Number(player.leftAtSlot) || (fell ? this.beganAt(run) + fell : 0);
+    return ((until || Number(run.endsAtSlot)) - this.beganAt(run)) / Number(SLOTS_PER_SECOND);
+  }
+
   /** Whether the player is free to pick a debtor and a way down: no run on, no seat taken. */
   canChoose(): boolean {
     return this.stage === "idle" || this.stage === "over";
@@ -1018,15 +1028,15 @@ export class Session {
 
   /**
    * Interest until the gate opens. From then on the debt doubles at every
-   * call. One the Usurer has collected is paid.
+   * call. What the lash and the blade have cost comes on top and does not
+   * double. One the Usurer has collected is paid.
    */
   private debtAt(run: Run, player: PlayerState, slot: number): bigint {
     if (this.collected() > 0n) return 0n;
     const gate = this.gateOpensAt(run);
     const calls = Math.floor(Math.max(0, slot - gate) / callInSlots(run.room));
-    return (
-      grown(player.borrowed, Math.min(slot, gate) - Number(player.borrowedAtSlot)) << BigInt(calls)
-    );
+    const since = Math.min(slot, gate) - Number(player.borrowedAtSlot);
+    return (grown(player.borrowed, since) << BigInt(calls)) + player.charged;
   }
 
   /** The toll at a slot: it falls in a straight line from the gate's opening until time is up. */
@@ -1410,13 +1420,16 @@ export class Session {
   }
 
   /**
-   * Looses a bolt or thrusts a pike the way the hero faces. Returns the tile
-   * it ends on: the first thing in its way, or as far as it goes. Undefined
-   * if the hero has no arm with anything left in it.
+   * Looses a bolt, thrusts a pike or cracks the lash the way the hero faces,
+   * or brings the hammer down where they stand. Returns the tile it ends on:
+   * the first thing in its way, or as far as it goes. Undefined if the hero
+   * has no arm with anything left in it, or only the blade, which is not
+   * used by itself.
    */
   useArm(): Tile | undefined {
     const arm = this.arm();
-    if (!arm || arm.left === 0 || !this.canAct() || this.reeling()) return undefined;
+    if (!arm || arm.left === 0 || arm.gear === Gear.Blade) return undefined;
+    if (!this.canAct() || this.reeling()) return undefined;
     const direction = this.facing;
     let at: Tile = this.hero;
     for (let flown = 0; flown < (ARM_FAR[arm.gear] ?? 0); flown++) {
@@ -1518,9 +1531,18 @@ export class Session {
     return Math.max(0, (Number(until) - rollup.slot()) / Number(SLOTS_PER_SECOND));
   }
 
-  /** The slots a step takes right now: fewer under haste. */
+  /** The slots a step takes right now: fewer under haste, more with the hammer in hand. */
   stepSlots(): bigint {
-    return this.worksFor(Potion.Haste) > 0 ? HASTE_STEP_SLOTS : STEP_SLOTS;
+    const slots = this.worksFor(Potion.Haste) > 0 ? HASTE_STEP_SLOTS : STEP_SLOTS;
+    const arm = this.arm();
+    const heavy = arm?.gear === Gear.Hammer && arm.left > 0;
+    return heavy ? (slots * (100n + HAMMER_SLOW_PERCENT)) / 100n : slots;
+  }
+
+  /** Whether the Brimstone Blade is in hand with a blow left in it. */
+  hasBlade(): boolean {
+    const arm = this.arm();
+    return arm?.gear === Gear.Blade && arm.left > 0;
   }
 
   /** Whether the hero stands at one of the Usurer's stalls, as the chain has them. */
@@ -2183,13 +2205,17 @@ export class Session {
       this.player = decodePlayerState(home).data;
       this.monsters = decodeMonsters(ledger).data;
       const { rentPayer: runRent } = this.run;
-      const { rentPayer: playerRent, borrowed, leftAtSlot } = this.player;
+      const { rentPayer: playerRent, borrowed, charged, leftAtSlot } = this.player;
       if (leftAtSlot > 0n) {
         const left = Number(leftAtSlot);
         const fee = (borrowed * LOAN_FEE_PERCENT) / 100n;
+        // What the lash and the blade cost is owed like the loan, and told apart from it.
+        const owed = this.debtAt(this.run, this.player, left);
+        const arms = owed > 0n ? charged : 0n;
         this.paid = {
           toll: this.tollAt(this.run, left),
-          loan: this.debtAt(this.run, this.player, left) + this.collected() - borrowed + fee,
+          loan: owed - arms + this.collected() - borrowed + fee,
+          arms,
         };
       }
       const { hero } = this.player;

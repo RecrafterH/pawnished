@@ -139,6 +139,8 @@ export const PAWNISHED_ERROR__REELING = 0x17ab; // 6059
 export const PAWNISHED_ERROR__NOTHING_BOUGHT = 0x17ac; // 6060
 /** BagFull: The bag holds no more of that */
 export const PAWNISHED_ERROR__BAG_FULL = 0x17ad; // 6061
+/** RidesAlong: That arm rides on your own blows */
+export const PAWNISHED_ERROR__RIDES_ALONG = 0x17ae; // 6062
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -192,6 +194,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__PRICE_CHANGED
   | typeof PAWNISHED_ERROR__PURSE_CHANGED
   | typeof PAWNISHED_ERROR__REELING
+  | typeof PAWNISHED_ERROR__RIDES_ALONG
   | typeof PAWNISHED_ERROR__ROOM_FULL
   | typeof PAWNISHED_ERROR__STALL_CLOSED
   | typeof PAWNISHED_ERROR__TICKS_BEHIND
@@ -258,6 +261,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__PRICE_CHANGED]: `The price of that listing has changed`,
     [PAWNISHED_ERROR__PURSE_CHANGED]: `The room's purse is not the one you agreed to`,
     [PAWNISHED_ERROR__REELING]: `You are reeling from a blow`,
+    [PAWNISHED_ERROR__RIDES_ALONG]: `That arm rides on your own blows`,
     [PAWNISHED_ERROR__ROOM_FULL]: `Every seat in this room is taken`,
     [PAWNISHED_ERROR__STALL_CLOSED]: `The Usurer stops lending when the gate opens`,
     [PAWNISHED_ERROR__TICKS_BEHIND]: `The monsters are behind the clock, send tick_run first`,

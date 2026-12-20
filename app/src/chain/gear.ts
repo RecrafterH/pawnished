@@ -10,6 +10,8 @@ import {
   type SolanaRpcApi,
 } from "@solana/kit";
 import {
+  BLADE_A_RUN,
+  BLADE_PRICE,
   BOLT_FAR,
   CROSSBOW_A_RUN,
   fetchAllMaybeCharges,
@@ -18,6 +20,12 @@ import {
   findStubPda,
   Gear,
   GLOW_TILES,
+  H_E_L_L_E_R as HELLER,
+  HAMMER_A_RUN,
+  HAMMER_SLOW_PERCENT,
+  LASH_A_RUN,
+  LASH_FAR,
+  LASH_PRICE,
   PAWNISHED_PROGRAM_ADDRESS,
   PIKE_A_RUN,
   PIKE_FAR,
@@ -47,9 +55,10 @@ export const GEAR: Record<
   [Gear.Hammer]: {
     name: "The Mintmaster's Hammer",
     file: "ticket_hammer",
-    does: "A trophy. Whoever holds it struck him down.",
+    does: `A slam on T throws back and holds what stands around you, and what it fells leaves its dust twice. ${HAMMER_A_RUN} slams in it, and you walk ${HAMMER_SLOW_PERCENT}% slower while one is left.`,
     from: "From the Mintmaster, under the Old Mint.",
     rarity: "gold",
+    slot: 2,
   },
   [Gear.Ring]: {
     name: "Ring of Greed",
@@ -100,7 +109,7 @@ export const GEAR: Record<
   [Gear.Crossbow]: {
     name: "Crossbow",
     file: "ticket_crossbow",
-    does: `A bolt on F flies ${BOLT_FAR} tiles and hits the first thing in its way hard. ${CROSSBOW_A_RUN} bolts a run, until it is spent.`,
+    does: `A bolt on T flies ${BOLT_FAR} tiles and hits the first thing in its way hard. ${CROSSBOW_A_RUN} bolts a run, until it is spent.`,
     from: CHEST,
     rarity: "epic",
     slot: 2,
@@ -108,17 +117,34 @@ export const GEAR: Record<
   [Gear.Pike]: {
     name: "Pike",
     file: "ticket_spear",
-    does: `A thrust on F reaches ${PIKE_FAR} tiles and throws a monster back. ${PIKE_A_RUN} thrusts a run, until it is spent.`,
+    does: `A thrust on T reaches ${PIKE_FAR} tiles and throws a monster back. ${PIKE_A_RUN} thrusts a run, until it is spent.`,
     from: CHEST,
+    rarity: "epic",
+    slot: 2,
+  },
+  [Gear.Lash]: {
+    name: "The Usurer's Lash",
+    file: "ticket_lash",
+    does: `A crack on T reaches ${LASH_FAR} tiles, drags a monster closer and shakes dust out of it. ${LASH_A_RUN} cracks a run, and each adds ${LASH_PRICE / HELLER} HELLER to what you owe.`,
+    from: "From the Alpha in Blackwood, and now and then from a chest.",
+    rarity: "rare",
+    slot: 2,
+  },
+  [Gear.Blade]: {
+    name: "Brimstone Blade",
+    file: "ticket_brimstone",
+    does: `Your own blows hit harder. ${BLADE_A_RUN} blows a run, and each adds ${BLADE_PRICE / HELLER} HELLER to what you owe.`,
+    from: "From the Dragon, on his hoard.",
     rarity: "epic",
     slot: 2,
   },
 };
 
-/** How far an arm reaches, in tiles. */
+/** How far an arm reaches ahead, in tiles. The hammer and the blade are not aimed. */
 export const ARM_FAR: Partial<Record<Gear, number>> = {
   [Gear.Crossbow]: BOLT_FAR,
   [Gear.Pike]: PIKE_FAR,
+  [Gear.Lash]: LASH_FAR,
 };
 
 /**
@@ -191,7 +217,9 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
   ]);
   const arms = await Promise.all(
     kept.map(({ mint, stub }) =>
-      ARM_FAR[stub.data.gear] ? findChargesPda({ mint }).then(([record]) => record) : undefined,
+      GEAR[stub.data.gear as Ticket["gear"]].slot === 2
+        ? findChargesPda({ mint }).then(([record]) => record)
+        : undefined,
     ),
   );
   const records = arms.filter((record) => record !== undefined);

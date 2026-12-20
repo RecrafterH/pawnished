@@ -20,6 +20,16 @@ impl Dungeon {
             Dungeon::Hoard => Gear::Scale,
         }
     }
+
+    /// The arm its master leaves in some runs, in place of the trophy. The
+    /// Mintmaster's trophy is his arm.
+    pub fn arm(self) -> Option<Gear> {
+        match self {
+            Dungeon::OldMint => None,
+            Dungeon::Blackwood => Some(Gear::Lash),
+            Dungeon::Hoard => Some(Gear::Blade),
+        }
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
@@ -149,6 +159,8 @@ pub enum Gear {
     Scale,
     Crossbow,
     Pike,
+    Lash,
+    Blade,
 }
 
 impl Gear {
@@ -157,13 +169,14 @@ impl Gear {
     pub const ROOM: usize = 24;
 
     /// What a chest can hold.
-    pub const FOUND: [Gear; 6] = [
+    pub const FOUND: [Gear; 7] = [
         Gear::Ring,
         Gear::Purse,
         Gear::Hound,
         Gear::Ferret,
         Gear::Crossbow,
         Gear::Pike,
+        Gear::Lash,
     ];
 
     /// The name on its pawn ticket.
@@ -179,6 +192,8 @@ impl Gear {
             Gear::Scale => "The Dragon's Scale",
             Gear::Crossbow => "Crossbow",
             Gear::Pike => "Pike",
+            Gear::Lash => "The Usurer's Lash",
+            Gear::Blade => "Brimstone Blade",
         }
     }
 
@@ -189,8 +204,8 @@ impl Gear {
         match self {
             Gear::Ring | Gear::Purse => Some(0),
             Gear::Hound | Gear::Ferret => Some(1),
-            Gear::Crossbow | Gear::Pike => Some(2),
-            Gear::None | Gear::Hammer | Gear::Fang | Gear::Scale => None,
+            Gear::Hammer | Gear::Crossbow | Gear::Pike | Gear::Lash | Gear::Blade => Some(2),
+            Gear::None | Gear::Fang | Gear::Scale => None,
         }
     }
 
@@ -200,6 +215,9 @@ impl Gear {
         match self {
             Gear::Crossbow => (CROSSBOW_CHARGES, CROSSBOW_A_RUN),
             Gear::Pike => (PIKE_CHARGES, PIKE_A_RUN),
+            Gear::Lash => (LASH_CHARGES, LASH_A_RUN),
+            Gear::Blade => (BLADE_CHARGES, BLADE_A_RUN),
+            Gear::Hammer => (HAMMER_CHARGES, HAMMER_A_RUN),
             _ => (0, 0),
         }
     }
@@ -843,15 +861,16 @@ impl Run {
     }
 
     /// What a player owes at `slot`. Interest runs until the gate opens.
-    /// Then the loans are called in, and a debt doubles at every call. One
-    /// the Usurer has collected is paid.
+    /// Then the loans are called in, and a debt doubles at every call. What
+    /// the lash and the blade have cost comes on top and does not double.
+    /// One the Usurer has collected is paid.
     pub fn debt(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> u64 {
         if monsters.collected[player.seat as usize] > 0 {
             return 0;
         }
         let gate = self.gate_opens_at_slot();
         let calls = slot.saturating_sub(gate) / self.room.call_in_slots();
-        player.debt_at(slot.min(gate)) << calls
+        (player.debt_at(slot.min(gate)) << calls) + player.charged
     }
 
     /// Whether a player's debt has reached the red line at `slot`.
@@ -860,8 +879,6 @@ impl Run {
         debt > 0 && debt * 100 >= self.carried(player, monsters) * LIQUIDATION_PERCENT
     }
 
-    /// The toll for leaving at `slot`: it falls in a straight line from the
-    /// moment the gate opens until time is up.
     /// The toll for this hero: less for one who carries the Tollkeeper's Token.
     pub fn toll_of(&self, player: &PlayerState, slot: u64) -> u64 {
         let off = match player.wares[Ware::Token as usize] {
@@ -876,6 +893,8 @@ impl Run {
         self.purse * WARE_PERCENT[ware as usize] / 100
     }
 
+    /// The toll for leaving at `slot`: it falls in a straight line from the
+    /// moment the gate opens until time is up.
     pub fn toll(&self, slot: u64) -> u64 {
         let share = match self.room {
             RoomSize::Solo => SOLO_TOLL_PERCENT,
@@ -982,6 +1001,9 @@ pub struct PlayerState {
     /// the HELLER they have spent on them.
     pub wares: [u8; 4],
     pub spent: u64,
+    /// What the Usurer's Lash and the Brimstone Blade have added to what
+    /// they owe, blow by blow.
+    pub charged: u64,
     /// How many of each ware they brought from town. No more than that
     /// goes back into their bag.
     pub packed: [u8; 4],
@@ -1032,6 +1054,7 @@ impl PlayerState {
             arm_left: 0,
             wares: [0; 4],
             spent: 0,
+            charged: 0,
             packed: [0; 4],
             pledged: 0,
             revenge: 0,
@@ -1091,6 +1114,22 @@ impl PlayerState {
 
     pub fn wears(&self, gear: Gear) -> bool {
         self.worn.contains(&gear)
+    }
+
+    /// Takes up what a chest held or a master left. An arm goes into the
+    /// hand where it is found, if the hand is free.
+    pub fn take_up(&mut self, found: Gear) {
+        self.find = found;
+        let (_, a_run) = found.charges();
+        if a_run > 0 && self.worn[2] == Gear::None {
+            self.worn[2] = found;
+            self.arm_left = a_run;
+        }
+    }
+
+    /// Whether the Brimstone Blade is in hand with a blow left in it.
+    pub fn has_blade(&self) -> bool {
+        self.worn[2] == Gear::Blade && self.arm_left > 0
     }
 
     /// How much further off than another hero a monster notices them, in
@@ -1160,6 +1199,9 @@ impl PlayerState {
     ) -> Result<()> {
         let hasted = slot < self.hasted_until_slot;
         let cost = if hasted { HASTE_STEP_SLOTS } else { STEP_SLOTS };
+        // The Mintmaster's hammer is heavy in the hand.
+        let heavy = self.worn[2] == Gear::Hammer && self.arm_left > 0;
+        let cost = cost * (100 + heavy as u64 * HAMMER_SLOW_PERCENT) / 100;
         self.spend(monsters, number, slot, cost)?;
         let (x, y) = direction.from(self.x, self.y);
         require!(

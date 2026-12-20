@@ -16,6 +16,7 @@ const CODES: Record<string, number> = {
   e: 69,
   q: 81,
   r: 82,
+  t: 84,
   v: 86,
 };
 

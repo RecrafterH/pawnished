@@ -164,6 +164,11 @@ export type Monsters = {
   find: Gear;
   openedBefore: number;
   /**
+   * What the dungeon's master leaves whoever strikes the last blow: his
+   * trophy, or in some runs his arm. The oracle's draw decides this too.
+   */
+  leaves: Gear;
+  /**
    * The seats whose hero carries a Writ of Reprieve that has not burned
    * up yet. It is kept here because the blow it stops lands in a tick.
    */
@@ -257,6 +262,11 @@ export type MonstersArgs = {
   find: GearArgs;
   openedBefore: number;
   /**
+   * What the dungeon's master leaves whoever strikes the last blow: his
+   * trophy, or in some runs his arm. The oracle's draw decides this too.
+   */
+  leaves: GearArgs;
+  /**
    * The seats whose hero carries a Writ of Reprieve that has not burned
    * up yet. It is kept here because the blow it stops lands in a tick.
    */
@@ -305,6 +315,7 @@ export function getMonstersEncoder(): Encoder<MonstersArgs> {
       ["reelingUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["find", getGearEncoder()],
       ["openedBefore", getU8Encoder()],
+      ["leaves", getGearEncoder()],
       ["writs", getArrayEncoder(getBooleanEncoder(), { size: 8 })],
       ["shadedUntil", getArrayEncoder(getU32Encoder(), { size: 8 })],
       ["lure", getLureEncoder()],
@@ -341,6 +352,7 @@ export function getMonstersDecoder(): Decoder<Monsters> {
     ["reelingUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["find", getGearDecoder()],
     ["openedBefore", getU8Decoder()],
+    ["leaves", getGearDecoder()],
     ["writs", getArrayDecoder(getBooleanDecoder(), { size: 8 })],
     ["shadedUntil", getArrayDecoder(getU32Decoder(), { size: 8 })],
     ["lure", getLureDecoder()],

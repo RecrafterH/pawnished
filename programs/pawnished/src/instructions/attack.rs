@@ -47,6 +47,12 @@ pub fn handle_attack<'info>(
     player.hasted_until_slot = 0;
 
     let strong = slot < player.strong_until_slot;
+    // The Brimstone Blade rides on the hero's own blows while it lasts.
+    let blade = player.has_blade();
+    let (keener, harder) = match blade {
+        true => (BLADE_POWER, BLADE_HIT),
+        false => (0, 0),
+    };
     let push = if hero == Hero::Mags { MALLET_PUSH } else { 1 };
     let mut dice = monsters.dice.for_kill(slot, &player.wallet, number);
     let tiles = reached(
@@ -73,7 +79,7 @@ pub fn handle_attack<'info>(
             let unseen = hero == Hero::Kestrel && monsters.looks_away(monster, direction);
             let swing = Swing {
                 direction,
-                power: if strong || unseen { HEAVY_BLOW } else { 1 },
+                power: keener + if strong || unseen { HEAVY_BLOW } else { 1 },
                 push,
             };
             land(
@@ -81,10 +87,15 @@ pub fn handle_attack<'info>(
             );
         } else if let Some(rival) = monsters.player_at(&players, x, y) {
             struck = true;
-            strike_hero(run, monsters, player, rival, hero.player_hit(), slot);
+            let hit = hero.player_hit() + harder;
+            strike_hero(run, monsters, player, rival, hit, slot);
         }
     }
     require!(struck, PawnError::Missed);
+    if blade {
+        player.arm_left -= 1;
+        player.charged += BLADE_PRICE;
+    }
     Ok(())
 }
 
@@ -109,7 +120,8 @@ pub fn strike_hero(
 
 /// A hero's blow on monster `i`, by weapon or by ability, and what it leaves
 /// them: the dust the Mintmaster sheds, a fragment, and for a kill its dust
-/// and now and then half a heart back.
+/// and now and then half a heart back. It answers whether it was a kill
+/// that left dust.
 #[allow(clippy::too_many_arguments)]
 pub fn land(
     run: &Run,
@@ -120,13 +132,13 @@ pub fn land(
     swing: Swing,
     dice: &mut Dice,
     slot: u64,
-) {
+) -> bool {
     let blow = monsters.hit(run, players, i, swing, dice);
     player.dust += run.master_drop(player.borrowed) * blow.knocked as u64;
     // Only a blow at the dungeon's master knocks anything off, and the
-    // last one leaves his trophy to whoever struck it.
+    // last one leaves what he had to whoever struck it.
     if blow.killed && blow.knocked > 0 {
-        player.find = run.dungeon.trophy();
+        player.take_up(monsters.leaves);
     }
     if let Some(potion) = blow.fragment {
         let held = &mut player.fragments[potion as usize];
@@ -141,6 +153,7 @@ pub fn land(
             player.next_heart_slot = slot + HEART_SLOTS;
         }
     }
+    blow.pays
 }
 
 /// The tiles a swing reaches, nearest first. `taken` says whether a monster

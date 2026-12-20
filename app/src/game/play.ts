@@ -51,6 +51,8 @@ const MUSIC = {
   loops: Object.values(DUNGEONS).map(({ files }) => files),
   volume: 0.35,
   fadeMs: 1500,
+  // Once the gate is open it is a little louder and a little faster.
+  urged: { volume: 0.5, rate: 1.06 },
 };
 const loopOf = (map: Drawn) => MUSIC.loops.find((place) => map.name.startsWith(place))!;
 
@@ -129,7 +131,10 @@ const EFFECTS = {
   vial: { file: "fx/oswin_vial_16.png", size: 16, ms: 180 },
   splash: { file: "fx/oswin_splash_32.png", size: 32, ms: 240 },
   hit: { file: "fx/hit_32.png", size: 32, ms: 250 },
+  puff: { file: "fx/dust_puff_32.png", size: 32, ms: 260 },
   bolt: { file: "fx/crossbow_bolt_48x16.png", size: 16, wide: 48, ms: 140 },
+  lash: { file: "fx/lash_crack_96x32.png", size: 32, wide: 96, ms: 240 },
+  ember: { file: "fx/slash_ember_48.png", size: 48, ms: 160 },
   burst: { file: "gates/escape_burst_north.png", size: 96, ms: 480 },
   step_out: { file: "gates/step_out_48x96.png", size: 96, wide: 48, ms: 480 },
   press: { file: "props/landmark_coin_press_96_anim.png", size: 96, ms: 520 },
@@ -250,6 +255,8 @@ const STEP_OUT = { feet: [24 / 48, 86 / 96] as const, goneAfterMs: 180 };
 /** How many seconds before the gate opens are counted down aloud. */
 const GATE_COUNTED = 5;
 /** The figure a blow leaves over a monster: how it is written, how far it rises and for how long. */
+/** How long a blow near the hero holds the picture, how slow it runs meanwhile, and how near is near. */
+const HIT_STOP = { ms: 55, pace: 0.05, tiles: 3 };
 const DAMAGE = {
   style: {
     fontFamily: "Pixelify Sans",
@@ -399,6 +406,8 @@ export class Play extends Phaser.Scene {
   private open?: Phaser.Input.Keyboard.Key;
   private ability?: Phaser.Input.Keyboard.Key;
   private shaded = false;
+  /** Whether the picture is held for a blow that has just landed. */
+  private held = false;
   private flask?: Phaser.Input.Keyboard.Key;
   private draught?: Phaser.Input.Keyboard.Key;
   private arm?: Phaser.Input.Keyboard.Key;
@@ -428,7 +437,7 @@ export class Play extends Phaser.Scene {
     this.ability = this.input.keyboard!.addKey("C", false);
     this.flask = this.input.keyboard!.addKey("R", false);
     this.draught = this.input.keyboard!.addKey("V", false);
-    this.arm = this.input.keyboard!.addKey("F", false);
+    this.arm = this.input.keyboard!.addKey("T", false);
 
     this.cameras.main.setRoundPixels(true);
     this.scale.on(Phaser.Scale.Events.RESIZE, () => fitCamera(this, RUN_HEIGHT));
@@ -558,8 +567,11 @@ export class Play extends Phaser.Scene {
         this.effect("hit", monster.x, monster.y);
         // A blow that lands is felt, a little less than one that is taken.
         this.cameras.main.shake(70, 0.002);
+        this.hold(monster);
       }
       if (event === "death") {
+        this.hold(monster);
+        this.effect("puff", monster.x, monster.y);
         this.effect("coins", monster.x, monster.y);
         this.sound.play("coin_pickup", { delay: 0.15 });
       }
@@ -570,6 +582,21 @@ export class Play extends Phaser.Scene {
     this.moonlight();
     this.bait();
     this.heel();
+  }
+
+  /**
+   * A blow that lands close to the hero holds the picture for a moment, so
+   * it has weight. Only what is drawn stands still: the chain plays on.
+   */
+  private hold(monster: Monster): void {
+    const { x, y } = this.session.hero;
+    if (this.held || Math.abs(monster.x - x) + Math.abs(monster.y - y) > HIT_STOP.tiles) return;
+    this.held = true;
+    this.anims.globalTimeScale = this.tweens.timeScale = HIT_STOP.pace;
+    window.setTimeout(() => {
+      this.anims.globalTimeScale = this.tweens.timeScale = 1;
+      this.held = false;
+    }, HIT_STOP.ms);
   }
 
   /** Keeps the hero's pet at their side, on the side of what it has scented. */
@@ -798,7 +825,8 @@ export class Play extends Phaser.Scene {
       this.music = this.sound.add(loop, { loop: true });
     }
     this.tweens.killTweensOf(this.music);
-    this.music.play({ volume: 0 });
+    // The pace is set back too: the last run may have ended with the gate open.
+    this.music.play({ volume: 0, rate: 1 });
     this.tweens.add({ targets: this.music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
   }
 
@@ -926,6 +954,9 @@ export class Play extends Phaser.Scene {
     if (!this.gateOpen && session.gateOpensIn() === 0) {
       this.gateOpen = true;
       this.sound.play("gate_open");
+      if (this.music) {
+        this.tweens.add({ targets: this.music, ...MUSIC.urged, duration: MUSIC.fadeMs });
+      }
       this.tweens.addCounter({
         from: 0,
         to: GATE_LIT,
@@ -1100,9 +1131,15 @@ export class Play extends Phaser.Scene {
       const to = session.useArm();
       if (!to) return;
       this.hero!.swing();
-      if (session.arm()!.gear === Gear.Pike) {
-        const thrust = this.effect("glaive", x, y);
-        thrust.setOrigin(TILE / 2 / thrust.width, 0.5).setAngle(TURN[session.facing]);
+      const { gear } = session.arm()!;
+      if (gear === Gear.Hammer) {
+        // The hammer comes down where the hero stands, and the floor rings with it.
+        this.effect("shockwave", x, y);
+        this.cameras.main.shake(180, 0.006);
+        this.sound.play("swing_hammer");
+      } else if (gear === Gear.Pike || gear === Gear.Lash) {
+        const reach = this.effect(gear === Gear.Pike ? "glaive" : "lash", x, y);
+        reach.setOrigin(TILE / 2 / reach.width, 0.5).setAngle(TURN[session.facing]);
         this.sound.play("swing_spear");
       } else {
         // The bolt flies from the hero to where it stops.
@@ -1146,7 +1183,9 @@ export class Play extends Phaser.Scene {
         onComplete: () => this.effect(effect, to.x, to.y),
       });
     } else {
-      for (const tile of struck) this.effect(effect, tile.x, tile.y).setAngle(turn);
+      // The Brimstone Blade burns where a plain blade cuts.
+      const cut = effect === "slash" && session.hasBlade() ? "ember" : effect;
+      for (const tile of struck) this.effect(cut, tile.x, tile.y).setAngle(turn);
     }
     // A Safeback that has its shell turned to the hero takes nothing from the blow.
     const opposite = (session.facing + 2) % 4;

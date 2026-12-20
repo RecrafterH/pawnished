@@ -60,7 +60,10 @@
         </div>
         <div id="pouch">
           <span id="dust"></span>
-          <span id="price"></span>
+          <span id="price">
+            <span id="price-now"></span>
+            <svg id="chart" viewBox="0 0 60 16" aria-hidden="true"><polyline /></svg>
+          </span>
           <span id="drop"></span>
         </div>
         <div id="owing" class="slot"><i></i></div>
@@ -93,6 +96,7 @@
       <div id="thumbs">
         <button data-key="q" class="quiet small">Coins</button>
         <button data-key="b" class="quiet small">Bounty</button>
+        <button data-key="t" class="quiet small">Arm</button>
         <button data-key="r" class="quiet small">Flask</button>
         <button data-key="v" class="quiet small">Shade</button>
         <button data-key="e" class="quiet">Use</button>
@@ -189,11 +193,7 @@
           </div>
         </div>
       </div>
-      <p id="keys">
-        <kbd>WASD</kbd> walk <kbd>Q</kbd><kbd>E</kbd> another debtor · down below
-        <kbd>Space</kbd> strike <kbd>C</kbd> ability <kbd>E</kbd> use <kbd>B</kbd> bounty
-        <kbd>R</kbd> flask <kbd>V</kbd> shade <kbd>1</kbd><kbd>2</kbd> borrow
-      </p>
+      <p id="keys"><kbd>WASD</kbd> walk <kbd>Q</kbd><kbd>E</kbd> another debtor</p>
     </div>
     <div id="story" role="dialog" aria-label="How the run ended" hidden>
       <div class="panel">
@@ -219,6 +219,8 @@
             <span>HELLER<br />to your wallet</span>
             <b id="story-net"></b>
           </div>
+          <p id="story-best"></p>
+          <p id="story-moves"></p>
           <a id="story-link" target="_blank" rel="noopener">See the run on Solana</a>
         </div>
         <div class="row">

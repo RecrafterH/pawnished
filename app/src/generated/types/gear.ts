@@ -31,6 +31,8 @@ export enum Gear {
   Scale,
   Crossbow,
   Pike,
+  Lash,
+  Blade,
 }
 
 export type GearArgs = Gear;

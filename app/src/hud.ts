@@ -20,6 +20,8 @@ import {
   LOBBY_SECONDS,
   Potion,
   POTION_HEAL,
+  PRICE_CEILING_BPS,
+  PRICE_FLOOR_BPS,
   RoomSize,
   MASTER_WARNING_TICKS,
   SLOTS_PER_SECOND,
@@ -30,9 +32,20 @@ import {
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
 const ESCAPED_KEY = "pawnished.escaped";
+/** The most a run has brought home over its purse, in this browser. */
+const BEST_KEY = "pawnished.best";
+/** How many marks the price chart keeps, one a second. */
+const CHART_MARKS = 30;
 
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
+/**
+ * How long a rival's sale is news, and from which price and which worth of
+ * the pouch on the Merchant is worth the walk.
+ */
+const SALE_SECONDS = 4;
+const HIGH_PRICE_BPS = 11_000n;
+const WORTH_THE_WALK = 5n * HELLER;
 
 /** A dungeon's master is heard this long before he wakes. */
 const MASTER_WARNING_SECONDS = Number(
@@ -167,6 +180,7 @@ function settlement(session: Session): [string, string][] {
     lines.push(["Toll at the gate", less(paid.toll)]);
   }
   if (paid && paid.loan > 0n) lines.push(["Loan repaid", less(paid.loan)]);
+  if (paid && paid.arms > 0n) lines.push(["Owed for the arm's blows", less(paid.arms)]);
   if (session.collected() > 0n) lines.push(["The Usurer collected", less(session.collected())]);
   if (session.fees() > 0n) lines.push(["His imps' fees", less(session.fees())]);
   if (cut) lines.push([`His cut, toward ${name}'s debt`, less(cut)]);
@@ -216,6 +230,8 @@ function storyCard(session: Session): () => boolean {
   const link = element<HTMLAnchorElement>("story-link");
   let told: Story | undefined;
   let toldOf = "";
+  /** The run whose sum was last held against the best so far, and what came of it. */
+  let [weighed, best] = ["", ""];
   // Put away, it stays away until there is another run to tell.
   let read = false;
   const shut = () => {
@@ -273,6 +289,14 @@ function storyCard(session: Session): () => boolean {
         }),
       );
       if (session.address) link.href = explorer(session.address);
+      const moves = session.player?.lastAction ?? 0;
+      const below = clock(session.timeBelow());
+      write(
+        element("story-moves"),
+        moves > 0
+          ? `${below} below, ${moves} moves, each written on chain. None asked you to sign.`
+          : "",
+      );
       receipt.replaceChildren(
         ...settlement(session).flatMap(([about, sum]) => [
           Object.assign(document.createElement("dt"), { textContent: about }),
@@ -282,8 +306,23 @@ function storyCard(session: Session): () => boolean {
       write(home, coins(bill.home));
       // Up or down against the purse the run began with.
       const won = bill.home - bill.purse;
-      write(net, won < 0n ? `▼ ${coins(-won)}` : `▲ ${coins(won)}`);
+      const signed = (sum: bigint) => (sum < 0n ? `▼ ${coins(-sum)}` : `▲ ${coins(sum)}`);
+      write(net, signed(won));
       net.className = won < 0n ? "falling" : "rising";
+      // Held against the best once: the story is told again when the ticket comes.
+      if (weighed !== session.address) {
+        weighed = session.address ?? "";
+        const kept = localStorage.getItem(BEST_KEY);
+        const before = kept !== null && /^-?\d+$/.test(kept) ? BigInt(kept) : undefined;
+        if (before === undefined || won > before) localStorage.setItem(BEST_KEY, String(won));
+        const beaten = before !== undefined && won > before && won > 0n;
+        best = beaten
+          ? "Your best run yet."
+          : before === undefined
+            ? ""
+            : `Your best: ${signed(before)}`;
+      }
+      write(element("story-best"), best);
     }
     return true;
   };
@@ -615,6 +654,9 @@ function chipText(session: Session, potion: Potion, key: string): string {
 const ARM_ICONS: Partial<Record<Gear, string>> = {
   [Gear.Crossbow]: "weapon_crossbow",
   [Gear.Pike]: "weapon_spear",
+  [Gear.Lash]: "weapon_lash",
+  [Gear.Blade]: "weapon_brimstone",
+  [Gear.Hammer]: "weapon_hammer",
 };
 
 /** From how many tiles away the bar of a dungeon's master shows. */
@@ -768,6 +810,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   ];
   const showShop = shop(session);
   const [dust, price, drop] = [element("dust"), element("price"), element("drop")];
+  const priceNow = element("price-now");
+  const chart = document.querySelector<SVGPolylineElement>("#chart polyline")!;
+  /** The Merchant's price a second apart, the newest last, and when the last was taken. */
+  let marks: number[] = [];
+  let markedAt = 0;
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
   const [brew, omen] = [element("brew"), element("omen")];
   const [boss, bossName, bossBar] = [element("boss"), element("boss-name"), element("boss-bar")];
@@ -784,6 +831,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   /** When the dungeon's master was first seen awake. */
   let masterSince: number | undefined;
   let [found, dropped, foundSince] = [Gear.None, Gear.None, 0];
+  /** When the hero first held a fragment. */
+  let fragmentSince: number | undefined;
+  /** The dust each rival held a moment ago, and who of them sold theirs last, and when. */
+  let pouches = new Map<number, bigint>();
+  let [seller, soldSince] = ["", 0];
 
   /**
    * The turns of a run that are shouted across the screen for a moment, each
@@ -793,8 +845,16 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const banner = element("banner");
   const [shout, figure] = [...banner.firstElementChild!.children];
   const under = banner.lastElementChild!;
-  /** Three of them are drawn: `drawn` names the picture that stands for the word. */
-  type Turn = { has: () => boolean; says: () => [string, string]; colour: string; drawn?: string };
+  /**
+   * Three of them are drawn: `drawn` names the picture that stands for the
+   * word. What only warns is `minor`, and said small, clear of the fight.
+   */
+  type Turn = {
+    has: () => boolean;
+    says: () => [string, string];
+    colour: string;
+    drawn?: "liquidated" | "escaped" | "locked" | "minor";
+  };
   const turns: Turn[] = [
     {
       has: () => session.collected() > 0n,
@@ -814,9 +874,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       colour: "var(--ember)",
     },
     {
-      has: () => session.gateOpensIn() === 0 && session.debt() > 0n,
+      // Only a loan is called in. What an arm has cost is owed at the gate.
+      has: () => session.gateOpensIn() === 0 && session.debt() > 0n && !!session.player?.borrowed,
       says: () => ["Loans called in", "His imps are coming for your purse"],
       colour: "var(--violet)",
+      drawn: "minor",
     },
     {
       has: () => session.master() !== undefined,
@@ -824,7 +886,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         `${DUNGEONS[session.run!.dungeon].master} wakes`,
         "Every blow knocks gold off him",
       ],
-      colour: "var(--ember)",
+      colour: "var(--bone)",
+      drawn: "minor",
     },
   ];
   /** Time ran out on a hero who was still below: the one turn that ends the run it is shouted in. */
@@ -1041,7 +1104,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     masterSince = master ? (masterSince ?? performance.now()) : undefined;
     if (master && performance.now() - masterSince! < NEWS_SECONDS * 1000) {
       const where = compass(master.x - session.hero.x, master.y - session.hero.y);
-      return `${DUNGEONS[dungeon].master} is awake to the ${where}. ${MASTER_NEWS[dungeon].awake}`;
+      // In some runs the Alpha and the Dragon have their arm on them, and not their trophy.
+      const leaves = session.monsters?.leaves ?? Gear.None;
+      const armed = leaves === Gear.Lash || leaves === Gear.Blade;
+      const carries = armed ? ` He carries ${GEAR[leaves].name}.` : "";
+      return `${DUNGEONS[dungeon].master} is awake to the ${where}. ${MASTER_NEWS[dungeon].awake}${carries}`;
     }
     if ((session.masterWakesIn() ?? Infinity) <= MASTER_WARNING_SECONDS) {
       return MASTER_NEWS[dungeon].stirs;
@@ -1066,6 +1133,26 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     const stolen = session.stolen();
     if (stolen > 0n) {
       return `A Pinchbat has ${coins(stolen)} of your HELLER. Kill it to get them back.`;
+    }
+    // A pouch that empties while its hero lives and stays has been sold.
+    const rivals = session.rivals().filter((rival) => session.isInside(rival));
+    const sold = rivals.find((rival) => rival.dust === 0n && (pouches.get(rival.seat) ?? 0n) > 0n);
+    if (sold) [seller, soldSince] = [DEBTORS[sold.hero].name, performance.now()];
+    pouches = new Map(rivals.map((rival) => [rival.seat, rival.dust]));
+    if (seller && performance.now() - soldSince < SALE_SECONDS * 1000) {
+      return `${seller} sold their dust. ▼ The price dips.`;
+    }
+    // Said to whoever has not got out yet: what the first fragment is for.
+    const held = session.fragments()?.held.some((count) => count > 0) ?? false;
+    if (held) fragmentSince ??= performance.now();
+    if (!escaped && fragmentSince && performance.now() - fragmentSince < NEWS_SECONDS * 1000) {
+      const takes = session.fragments()!.takes;
+      return `A fragment. ${takes} of a colour brew a potion.`;
+    }
+    // Once the gate is open the Tollkeeper buys the dust on the way out.
+    const worth = session.bid() >= WORTH_THE_WALK && session.gateOpensIn() > 0;
+    if (worth && session.price() >= HIGH_PRICE_BPS && !session.atMerchant()) {
+      return `Dust is high: the Merchant pays ${running(session.bid())} for your pouch now.`;
     }
     if (open) return "";
     const owed = session.roomOwes();
@@ -1105,6 +1192,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const bounties = heads.filter(Boolean).join(" ");
       const hint = chest || bounties;
       status.hidden = playing && hint === "";
+      status.classList.toggle("settling", session.stage === "leaving");
       write(status, out ? `${watching(session)} ${bounties}`.trim() : hint || session.note);
       // Whoever is out and watches sees how he fares, too.
       const master = session.stage === "playing" ? session.master() : undefined;
@@ -1147,7 +1235,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       }
       const carried = playing ? session.arm() : undefined;
       armSlot.classList.toggle("none", !carried || carried.left === 0);
-      write(armCount, carried ? `F ×${carried.left}` : "F");
+      // The blade has no key of its own: it rides on the hero's own blows.
+      const armKey = carried?.gear === Gear.Blade ? "" : "T ";
+      write(armCount, carried ? `${armKey}×${carried.left}` : "T");
       const picture = carried ? `url("/assets/icons/${ARM_ICONS[carried.gear]}_32.png")` : "";
       if (armIcon.style.backgroundImage !== picture) armIcon.style.backgroundImage = picture;
       own.classList.toggle("none", !playing);
@@ -1174,8 +1264,21 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       omen.hidden = word === "";
       write(omen, word);
       const rising = session.rising();
-      write(price, `${rising ? "▲" : "▼"} ${percent(session.price())}`);
+      write(priceNow, `${rising ? "▲" : "▼"} ${percent(session.price())}`);
       price.className = rising ? "rising" : "falling";
+      if (session.stage === "playing" && performance.now() - markedAt >= 1000) {
+        markedAt = performance.now();
+        marks = [...marks.slice(1 - CHART_MARKS), Number(session.price())];
+        const [low, high] = [Number(PRICE_FLOOR_BPS), Number(PRICE_CEILING_BPS)];
+        const height = (mark: number) =>
+          16 - Math.min(1, Math.max(0, (mark - low) / (high - low))) * 16;
+        // The newest mark stands at the right edge, and the line grows back from it.
+        const step = 60 / (CHART_MARKS - 1);
+        const points = marks.map(
+          (mark, i) => `${60 - (marks.length - 1 - i) * step},${height(mark)}`,
+        );
+        chart.setAttribute("points", points.join(" "));
+      }
       const owes = session.debt();
       // A debt that has just doubled cracks its bar.
       if (owedBefore > 0n && owes >= 2n * owedBefore) {
@@ -1227,6 +1330,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     if (!stall.hidden) showShelf();
     showWardrobe(!inRun && session.canChoose());
     if (!inRun) {
+      if (marks.length > 0) chart.setAttribute("points", "");
+      marks = [];
       pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
       if (over && session.paid && !escaped) {

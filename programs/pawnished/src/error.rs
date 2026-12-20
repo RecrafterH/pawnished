@@ -126,4 +126,6 @@ pub enum PawnError {
     NothingBought,
     #[msg("The bag holds no more of that")]
     BagFull,
+    #[msg("That arm rides on your own blows")]
+    RidesAlong,
 }

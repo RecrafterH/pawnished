@@ -38,6 +38,16 @@ export const BAG_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 103]);
 
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
 
+export const BLADE_A_RUN: number = 6;
+
+export const BLADE_CHARGES: number = 18;
+
+export const BLADE_HIT: number = 5;
+
+export const BLADE_POWER: number = 1;
+
+export const BLADE_PRICE: bigint = 2000000n;
+
 export const BOLT_FAR: number = 5;
 
 export const BOLT_HIT: number = 5;
@@ -160,6 +170,12 @@ export const GOLEM_WINDUP_TICKS: number = 3;
 
 export const GUARD_TICKS: number = 2;
 
+export const HAMMER_A_RUN: number = 5;
+
+export const HAMMER_CHARGES: number = 5;
+
+export const HAMMER_SLOW_PERCENT: bigint = 25n;
+
 export const HASTE_SLOTS: bigint = 600n;
 
 export const HASTE_STEP_SLOTS: bigint = 15n;
@@ -209,6 +225,18 @@ export const KILLER_PERCENT: bigint = 80n;
 
 export const LADEN_STEP_TICKS: number = 2;
 
+export const LASH_A_RUN: number = 8;
+
+export const LASH_CHARGES: number = 24;
+
+export const LASH_DUST: bigint = 1000000n;
+
+export const LASH_FAR: number = 3;
+
+export const LASH_HIT: number = 5;
+
+export const LASH_PRICE: bigint = 1000000n;
+
 export const LINE_REACH: number = 2;
 
 export const LIQUIDATION_PERCENT: bigint = 85n;
@@ -226,6 +254,8 @@ export const LOBBY_SECONDS: bigint = 30n;
 export const LONG_RUN_HEALS: number = 3;
 
 export const MALLET_PUSH: number = 2;
+
+export const MASTER_ARM_PERCENT: bigint = 50n;
 
 export const MASTER_DUST_PERCENT: bigint = 25n;
 
@@ -338,6 +368,10 @@ export const SCALD_HIT: number = 2;
 export const SHADE_TICKS: number = 10;
 
 export const SHADOW_SIGHT: number = 3;
+
+export const SLAM_HIT: number = 5;
+
+export const SLAM_TICKS: number = 2;
 
 export const SLIME_DROP_PERCENT: bigint = 8n;
 

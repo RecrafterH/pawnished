@@ -391,6 +391,9 @@ pub struct Monsters {
     /// so there is no place to race to for whoever reads this.
     pub find: Gear,
     pub opened_before: u8,
+    /// What the dungeon's master leaves whoever strikes the last blow: his
+    /// trophy, or in some runs his arm. The oracle's draw decides this too.
+    pub leaves: Gear,
     /// The seats whose hero carries a Writ of Reprieve that has not burned
     /// up yet. It is kept here because the blow it stops lands in a tick.
     pub writs: [bool; MAX_SEATS],
@@ -458,6 +461,10 @@ impl Monsters {
             let gear = dice.below(Gear::FOUND.len() as u64) as usize;
             self.find = Gear::FOUND[gear];
         }
+        self.leaves = match run.dungeon.arm() {
+            Some(arm) if dice.below(100) < MASTER_ARM_PERCENT => arm,
+            _ => run.dungeon.trophy(),
+        };
         // The moon rises once over Blackwood, no sooner than a quarter into
         // the run, and has set again before time is up.
         self.moon_at = match run.dungeon {
@@ -1339,6 +1346,29 @@ impl Monsters {
             fragment,
             knocked,
         }
+    }
+
+    /// Drags monster `i` a tile against `direction`, towards whoever cracked
+    /// the lash at it, if it lives and there is room. What a blow does not
+    /// move, the lash does not either.
+    pub fn pull(&mut self, run: &Run, players: Players, i: usize, direction: Direction) {
+        let monster = self.list[i];
+        let kind = monster.kind;
+        if monster.health == 0 || kind == Kind::Safeback || kind == Kind::Bot || kind.is_master() {
+            return;
+        }
+        let (x, y) = direction.opposite().from(monster.x, monster.y);
+        if self.is_free(&Map::of(run), players, x, y) {
+            (self.list[i].x, self.list[i].y) = (x, y);
+        }
+    }
+
+    /// The dust a crack of the lash knocks loose, out of what the run's
+    /// monsters have still to give.
+    pub fn shake_dust(&mut self) -> u64 {
+        let dust = LASH_DUST.min(self.dust_left);
+        self.dust_left -= dust;
+        dust
     }
 
     /// The dust a kill leaves its killer, by what they have borrowed: their

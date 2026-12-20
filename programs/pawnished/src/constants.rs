@@ -966,6 +966,55 @@ pub const PIKE_FAR: u8 = 2;
 #[constant]
 pub const PIKE_PUSH: u8 = 2;
 
+/// The Usurer's Lash, in cracks. It reaches this far, drags a monster a
+/// tile closer and knocks this much dust out of it, and takes this off a
+/// hero. Every crack adds its price to what the hero owes.
+#[constant]
+pub const LASH_CHARGES: u16 = 24;
+#[constant]
+pub const LASH_A_RUN: u8 = 8;
+#[constant]
+pub const LASH_FAR: u8 = 3;
+#[constant]
+pub const LASH_HIT: u16 = HEART / 2;
+#[constant]
+pub const LASH_DUST: u64 = HELLER;
+#[constant]
+pub const LASH_PRICE: u64 = HELLER;
+
+/// The Brimstone Blade, in blows of the hero's own weapon that land. Each
+/// takes this much more off a monster and this much more off a hero, and
+/// adds its price to what the hero owes.
+#[constant]
+pub const BLADE_CHARGES: u16 = 18;
+#[constant]
+pub const BLADE_A_RUN: u8 = 6;
+#[constant]
+pub const BLADE_POWER: u8 = 1;
+#[constant]
+pub const BLADE_HIT: u16 = HEART / 2;
+#[constant]
+pub const BLADE_PRICE: u64 = 2 * HELLER;
+
+/// The Mintmaster's Hammer, in slams. A slam takes this off every hero
+/// around and holds every monster around for this many ticks. Whoever has
+/// it in hand walks this much slower, in percent, while a slam is left.
+#[constant]
+pub const HAMMER_CHARGES: u16 = 5;
+#[constant]
+pub const HAMMER_A_RUN: u8 = 5;
+#[constant]
+pub const SLAM_HIT: u16 = HEART / 2;
+#[constant]
+pub const SLAM_TICKS: u8 = 2;
+#[constant]
+pub const HAMMER_SLOW_PERCENT: u64 = 25;
+
+/// In this many runs of a hundred, the Alpha and the Dragon leave their
+/// arm and not their trophy.
+#[constant]
+pub const MASTER_ARM_PERCENT: u64 = 50;
+
 /// The stub the Usurer keeps of a pawn ticket: `[STUB_SEED, mint]`.
 #[constant]
 pub const STUB_SEED: &[u8] = b"stub";

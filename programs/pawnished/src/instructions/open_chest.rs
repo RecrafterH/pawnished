@@ -55,13 +55,7 @@ pub fn handle_loot_chest<'info>(ctx: Context<'info, OpenChest<'info>>) -> Result
     monsters.shut_chest(player.x, player.y)?.open = true;
     let found = monsters.take_find(player.find);
     if found != Gear::None {
-        player.find = found;
-        // An arm is taken in hand where it is found, if the hand is free.
-        let (_, a_run) = found.charges();
-        if a_run > 0 && player.worn[2] == Gear::None {
-            player.worn[2] = found;
-            player.arm_left = a_run;
-        }
+        player.take_up(found);
     }
 
     // Every chest holds the same dust, so only the colour of its fragments

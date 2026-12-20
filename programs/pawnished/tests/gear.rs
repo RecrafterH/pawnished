@@ -204,21 +204,21 @@ fn nobody_wears_what_they_hold_no_ticket_for() {
 }
 
 #[test]
-fn a_token_without_a_stub_is_no_ticket_and_a_hammer_is_not_worn() {
+fn a_token_without_a_stub_is_no_ticket_and_a_trophy_is_not_worn() {
     let mut w = World::new();
     let [host, other] = humans();
     let ring = found(&mut w, &host, Gear::Ring);
-    let hammer = found(&mut w, &other, Gear::Hammer);
+    let fang = found(&mut w, &other, Gear::Fang);
 
     // The ring's token account with the stub of another ticket.
     let mut shown = w.showing(&host.pubkey(), &ring);
-    shown[1] = AccountMeta::new(stub_address(&hammer), false);
+    shown[1] = AccountMeta::new(stub_address(&fang), false);
     fails_with(open_showing(&mut w, &host, shown.clone()), "NotYours");
     // And with an account that is no stub at all.
     shown[1] = AccountMeta::new(contract_address(&host.pubkey(), Hero::Garrick), false);
     fails_with(open_showing(&mut w, &host, shown), "NotYours");
 
-    w.shown = vec![hammer];
+    w.shown = vec![fang];
     fails_with(
         w.create(&other, RoomSize::Solo, PURSE).map(|_| ()),
         "NotYours",

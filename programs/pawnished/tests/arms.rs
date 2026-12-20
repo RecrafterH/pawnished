@@ -3,8 +3,11 @@ mod common;
 use {
     common::*,
     pawnished::{
-        BOLT_HIT, CROSSBOW_A_RUN, CROSSBOW_CHARGES, HEAVY_BLOW, PIKE_A_RUN, PIKE_CHARGES,
-        PIKE_PUSH, SLIME_HEALTH, SLIME_SIGHT,
+        monsters::{Kind, Monster, Spell, MASTER},
+        BLADE_A_RUN, BLADE_HIT, BLADE_POWER, BLADE_PRICE, BOLT_HIT, CROSSBOW_A_RUN,
+        CROSSBOW_CHARGES, HAMMER_A_RUN, HAMMER_SLOW_PERCENT, HEAVY_BLOW, LASH_A_RUN, LASH_DUST,
+        LASH_HIT, LASH_PRICE, PIKE_A_RUN, PIKE_CHARGES, PIKE_PUSH, SLAM_HIT, SLIME_HEALTH,
+        SLIME_SIGHT, STEP_SLOTS,
     },
     Direction::{Left, Right},
 };
@@ -194,4 +197,226 @@ fn an_arm_found_in_a_chest_is_in_the_hand_at_once() {
         (Gear::Crossbow, Gear::Crossbow)
     );
     assert_eq!(player.arm_left, CROSSBOW_A_RUN);
+}
+
+#[test]
+fn a_crack_of_the_lash_drags_a_monster_in_and_shakes_dust_out_of_it() {
+    let (mut w, host, run, _) = armed(Gear::Lash);
+    slime_at(&mut w, run, 3);
+    let pool = w.monsters(run).dust_left;
+    loose(&mut w, run, &host, Left).unwrap();
+    let slime = w.monsters(run).list[NEAR];
+    assert_eq!(slime.health, SLIME_HEALTH + HEAVY_BLOW - 1);
+    assert_eq!((slime.x, slime.y), (6, 4));
+    let player = w.player(run, &host);
+    assert_eq!(player.dust, LASH_DUST);
+    // The dust comes out of what the run's monsters had to give.
+    assert_eq!(w.monsters(run).dust_left, pool - LASH_DUST);
+    assert_eq!(player.arm_left, LASH_A_RUN - 1);
+}
+
+#[test]
+fn every_crack_goes_on_the_debt_even_of_a_hero_who_never_borrowed() {
+    let (mut w, host, run, _) = armed(Gear::Lash);
+    // One that finds nothing costs the same.
+    loose(&mut w, run, &host, Right).unwrap();
+    slime_at(&mut w, run, 2);
+    loose(&mut w, run, &host, Left).unwrap();
+    let player = w.player(run, &host);
+    assert_eq!(player.charged, 2 * LASH_PRICE);
+    assert_eq!(player.dust, LASH_DUST);
+    let owed = w.run(run).debt(&player, &w.monsters(run), w.slot());
+    assert_eq!(owed, 2 * LASH_PRICE);
+}
+
+#[test]
+fn the_lash_takes_half_a_heart_off_a_hero_three_tiles_away() {
+    let mut w = World::new();
+    let pair: [Keypair; 2] = humans();
+    let run = w.play(RoomSize::Duel, &pair);
+    let map = first_map(RoomSize::Duel);
+    let monsters = w.monsters(run);
+    let quiet = |(x, y): (u8, u8)| {
+        let mut slimes = monsters.list.iter().filter(|m| m.health > 0);
+        !map.is_wall(x, y) && slimes.all(|m| m.x.abs_diff(x) + m.y.abs_diff(y) > SLIME_SIGHT + 1)
+    };
+    let left = (1..u8::MAX)
+        .flat_map(|y| (1..u8::MAX - 3).map(move |x| (x, y)))
+        .find(|&(x, y)| (0..4).all(|i| quiet((x + i, y))))
+        .unwrap();
+    let [a, b] = &pair;
+    w.place(run, a, left);
+    w.place(run, b, (left.0 + 3, left.1));
+    w.set_player(run, a, |player| {
+        player.worn[2] = Gear::Lash;
+        player.arm_left = 1;
+    });
+    loose(&mut w, run, a, Right).unwrap();
+    let seat = w.player(run, b).seat as usize;
+    assert_eq!(w.monsters(run).damage[seat], LASH_HIT);
+    // A hero is not dragged anywhere.
+    assert_eq!(position(&w, run, b), (left.0 + 3, left.1));
+}
+
+#[test]
+fn the_brimstone_blade_rides_on_the_heros_own_blows_and_each_goes_on_the_debt() {
+    let (mut w, host, run, _) = armed(Gear::Blade);
+    assert_eq!(w.player(run, &host).arm_left, BLADE_A_RUN);
+    // A swing at nothing fails as ever, and costs nothing.
+    fails_with(swing(&mut w, run, &host, Right), "Missed");
+    assert_eq!(w.player(run, &host).charged, 0);
+
+    slime_at(&mut w, run, 1);
+    swing(&mut w, run, &host, Left).unwrap();
+    assert_eq!(
+        w.monsters(run).list[NEAR].health,
+        SLIME_HEALTH + HEAVY_BLOW - 1 - BLADE_POWER
+    );
+    let player = w.player(run, &host);
+    assert_eq!(player.arm_left, BLADE_A_RUN - 1);
+    assert_eq!(player.charged, BLADE_PRICE);
+    // It is no arm to loose by itself.
+    fails_with(loose(&mut w, run, &host, Left), "RidesAlong");
+}
+
+#[test]
+fn a_blade_with_no_blow_left_is_a_plain_weapon_again() {
+    let (mut w, host, run, _) = armed(Gear::Blade);
+    w.set_player(run, &host, |player| player.arm_left = 0);
+    slime_at(&mut w, run, 1);
+    swing(&mut w, run, &host, Left).unwrap();
+    assert_eq!(
+        w.monsters(run).list[NEAR].health,
+        SLIME_HEALTH + HEAVY_BLOW - 1
+    );
+    assert_eq!(w.player(run, &host).charged, 0);
+}
+
+#[test]
+fn the_blade_cuts_a_hero_half_a_heart_deeper() {
+    let mut w = World::new();
+    let pair: [Keypair; 2] = humans();
+    let run = w.play(RoomSize::Duel, &pair);
+    let map = first_map(RoomSize::Duel);
+    let monsters = w.monsters(run);
+    let quiet = |(x, y): (u8, u8)| {
+        let mut slimes = monsters.list.iter().filter(|m| m.health > 0);
+        !map.is_wall(x, y) && slimes.all(|m| m.x.abs_diff(x) + m.y.abs_diff(y) > SLIME_SIGHT + 1)
+    };
+    let left = (1..u8::MAX)
+        .flat_map(|y| (1..u8::MAX - 1).map(move |x| (x, y)))
+        .find(|&(x, y)| quiet((x, y)) && quiet((x + 1, y)))
+        .unwrap();
+    let [a, b] = &pair;
+    w.place(run, a, left);
+    w.place(run, b, (left.0 + 1, left.1));
+    w.set_player(run, a, |player| {
+        player.worn[2] = Gear::Blade;
+        player.arm_left = 1;
+    });
+    let plain = w.player(run, a).hero.player_hit();
+    swing(&mut w, run, a, Right).unwrap();
+    let seat = w.player(run, b).seat as usize;
+    assert_eq!(w.monsters(run).damage[seat], plain + BLADE_HIT);
+}
+
+#[test]
+fn the_hammer_slams_what_stands_around_back_and_holds_it() {
+    let (mut w, host, run, _) = armed(Gear::Hammer);
+    assert_eq!(w.player(run, &host).arm_left, HAMMER_A_RUN);
+    slime_at(&mut w, run, 1);
+    // One more at the hero's shoulder, up and to the right.
+    w.set_monsters(run, |monsters| {
+        monsters.list[NEAR + 1] = Monster {
+            x: 9,
+            y: 3,
+            ..monsters.list[NEAR]
+        };
+    });
+    loose(&mut w, run, &host, Right).unwrap();
+    let list = w.monsters(run).list;
+    for (slime, to) in [(list[NEAR], (6, 4)), (list[NEAR + 1], (10, 3))] {
+        assert_eq!(slime.health, SLIME_HEALTH + HEAVY_BLOW - 1);
+        assert_eq!((slime.x, slime.y), to);
+        assert_eq!(slime.spell, Spell::Held);
+    }
+    assert_eq!(w.player(run, &host).arm_left, HAMMER_A_RUN - 1);
+}
+
+#[test]
+fn what_a_slam_fells_leaves_its_dust_twice() {
+    let (mut w, host, run, _) = armed(Gear::Hammer);
+    w.set_monsters(run, |monsters| {
+        let slime = &mut monsters.list[NEAR];
+        (slime.x, slime.y, slime.health) = (7, 4, 1);
+    });
+    loose(&mut w, run, &host, Right).unwrap();
+    let once = w.run(run).slime_drop(0);
+    let dust = w.player(run, &host).dust;
+    assert!(dust > once && dust <= 2 * once, "{dust} of {once}");
+}
+
+#[test]
+fn a_slam_takes_half_a_heart_off_a_hero_who_stands_close() {
+    let mut w = World::new();
+    let pair: [Keypair; 2] = humans();
+    let run = w.play(RoomSize::Duel, &pair);
+    let [a, b] = &pair;
+    let at = position(&w, run, a);
+    w.place(run, b, (at.0 + 1, at.1));
+    w.set_player(run, a, |player| {
+        player.worn[2] = Gear::Hammer;
+        player.arm_left = 1;
+    });
+    loose(&mut w, run, a, Left).unwrap();
+    let seat = w.player(run, b).seat as usize;
+    assert_eq!(w.monsters(run).damage[seat], SLAM_HIT);
+}
+
+#[test]
+fn the_hammer_is_heavy_in_the_hand_while_a_slam_is_left() {
+    let (mut w, host, run, _) = armed(Gear::Hammer);
+    let cost = |w: &mut World| {
+        let number = ready(w, run, &host);
+        let at = w.slot();
+        let way = if position(w, run, &host).0 > 8 {
+            Left
+        } else {
+            Right
+        };
+        w.step(run, &host, way, number).unwrap();
+        w.player(run, &host).next_action_slot - at
+    };
+    assert_eq!(cost(&mut w), STEP_SLOTS * (100 + HAMMER_SLOW_PERCENT) / 100);
+    w.set_player(run, &host, |player| player.arm_left = 0);
+    assert_eq!(cost(&mut w), STEP_SLOTS);
+}
+
+#[test]
+fn a_master_leaves_what_the_draw_gave_him_and_an_arm_goes_into_a_free_hand() {
+    for (leaves, in_hand, left) in [
+        (Gear::Hammer, Gear::Hammer, HAMMER_A_RUN),
+        (Gear::Lash, Gear::Lash, LASH_A_RUN),
+        (Gear::Fang, Gear::None, 0),
+    ] {
+        let (mut w, host, run) = alone();
+        // He is drawn with the Old Mint's hammer every time.
+        assert_eq!(w.monsters(run).leaves, Gear::Hammer);
+        w.set_monsters(run, |monsters| {
+            monsters.leaves = leaves;
+            monsters.list[MASTER] = Monster {
+                kind: Kind::Mintmaster,
+                x: 7,
+                y: 4,
+                health: 1,
+                ..Monster::default()
+            };
+            // Out of the way of the blow.
+            monsters.list[NEAR].health = 0;
+        });
+        swing(&mut w, run, &host, Left).unwrap();
+        let player = w.player(run, &host);
+        assert_eq!(player.find, leaves);
+        assert_eq!((player.worn[2], player.arm_left), (in_hand, left));
+    }
 }

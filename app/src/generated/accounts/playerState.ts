@@ -163,6 +163,11 @@ export type PlayerState = {
   wares: ReadonlyUint8Array;
   spent: bigint;
   /**
+   * What the Usurer's Lash and the Brimstone Blade have added to what
+   * they owe, blow by blow.
+   */
+  charged: bigint;
+  /**
    * How many of each ware they brought from town. No more than that
    * goes back into their bag.
    */
@@ -271,6 +276,11 @@ export type PlayerStateArgs = {
   wares: ReadonlyUint8Array;
   spent: number | bigint;
   /**
+   * What the Usurer's Lash and the Brimstone Blade have added to what
+   * they owe, blow by blow.
+   */
+  charged: number | bigint;
+  /**
    * How many of each ware they brought from town. No more than that
    * goes back into their bag.
    */
@@ -320,6 +330,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["armLeft", getU8Encoder()],
       ["wares", fixEncoderSize(getBytesEncoder(), 4)],
       ["spent", getU64Encoder()],
+      ["charged", getU64Encoder()],
       ["packed", fixEncoderSize(getBytesEncoder(), 4)],
       ["pledged", getU64Encoder()],
       ["revenge", getU64Encoder()],
@@ -364,6 +375,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["armLeft", getU8Decoder()],
     ["wares", fixDecoderSize(getBytesDecoder(), 4)],
     ["spent", getU64Decoder()],
+    ["charged", getU64Decoder()],
     ["packed", fixDecoderSize(getBytesDecoder(), 4)],
     ["pledged", getU64Decoder()],
     ["revenge", getU64Decoder()],
@@ -435,5 +447,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 297;
+  return 305;
 }
