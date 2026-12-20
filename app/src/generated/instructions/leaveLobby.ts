@@ -61,6 +61,7 @@ export type LeaveLobbyInstruction<
   TAccountRunRent extends string | AccountMeta<string> = string,
   TAccountEscrow extends string | AccountMeta<string> = string,
   TAccountWalletHeller extends string | AccountMeta<string> = string,
+  TAccountBag extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -80,6 +81,7 @@ export type LeaveLobbyInstruction<
       TAccountWalletHeller extends string
         ? WritableAccount<TAccountWalletHeller>
         : TAccountWalletHeller,
+      TAccountBag extends string ? WritableAccount<TAccountBag> : TAccountBag,
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
@@ -118,6 +120,7 @@ export type LeaveLobbyAsyncInput<
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   /**
@@ -132,6 +135,11 @@ export type LeaveLobbyAsyncInput<
   runRent: TAccountRunRent;
   escrow?: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
+  /**
+   * The bag of the wallet that owns the hero: what they brought and
+   * did not use goes back into it.
+   */
+  bag: TAccountBag;
   tokenProgram?: TAccountTokenProgram;
 };
 
@@ -144,6 +152,7 @@ export async function getLeaveLobbyInstructionAsync<
   TAccountRunRent extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
@@ -156,6 +165,7 @@ export async function getLeaveLobbyInstructionAsync<
     TAccountRunRent,
     TAccountEscrow,
     TAccountWalletHeller,
+    TAccountBag,
     TAccountTokenProgram
   >,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -182,6 +192,7 @@ export async function getLeaveLobbyInstructionAsync<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -206,6 +217,7 @@ export async function getLeaveLobbyInstructionAsync<
     runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
@@ -241,6 +253,7 @@ export async function getLeaveLobbyInstructionAsync<
       getAccountMeta("runRent", accounts.runRent),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
     data: getLeaveLobbyInstructionDataEncoder().encode({}),
@@ -267,6 +280,7 @@ export async function getLeaveLobbyInstructionAsync<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -283,6 +297,7 @@ export type LeaveLobbyInput<
   TAccountRunRent extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
   /**
@@ -297,6 +312,11 @@ export type LeaveLobbyInput<
   runRent: TAccountRunRent;
   escrow: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
+  /**
+   * The bag of the wallet that owns the hero: what they brought and
+   * did not use goes back into it.
+   */
+  bag: TAccountBag;
   tokenProgram?: TAccountTokenProgram;
 };
 
@@ -309,6 +329,7 @@ export function getLeaveLobbyInstruction<
   TAccountRunRent extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
 >(
@@ -321,6 +342,7 @@ export function getLeaveLobbyInstruction<
     TAccountRunRent,
     TAccountEscrow,
     TAccountWalletHeller,
+    TAccountBag,
     TAccountTokenProgram
   >,
   config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -343,6 +365,7 @@ export function getLeaveLobbyInstruction<
     TAccountWalletHeller,
     InstructionAccountInputAddress<TAccountWalletHeller>
   >,
+  ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
@@ -366,6 +389,7 @@ export function getLeaveLobbyInstruction<
     runRent: { value: input.runRent ?? null, isSigner: false, isWritable: true },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
@@ -389,6 +413,7 @@ export function getLeaveLobbyInstruction<
       getAccountMeta("runRent", accounts.runRent),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
     data: getLeaveLobbyInstructionDataEncoder().encode({}),
@@ -415,6 +440,7 @@ export function getLeaveLobbyInstruction<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -440,7 +466,12 @@ export type ParsedLeaveLobbyInstruction<
     runRent: TAccountMetas[5];
     escrow: TAccountMetas[6];
     walletHeller: TAccountMetas[7];
-    tokenProgram: TAccountMetas[8];
+    /**
+     * The bag of the wallet that owns the hero: what they brought and
+     * did not use goes back into it.
+     */
+    bag: TAccountMetas[8];
+    tokenProgram: TAccountMetas[9];
   };
   data: LeaveLobbyInstructionData;
 };
@@ -453,10 +484,10 @@ export function parseLeaveLobbyInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedLeaveLobbyInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 9) {
+  if (instruction.accounts.length < 10) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 9,
+      expectedAccountMetas: 10,
     });
   }
   let accountIndex = 0;
@@ -476,6 +507,7 @@ export function parseLeaveLobbyInstruction<
       runRent: getNextAccount(),
       escrow: getNextAccount(),
       walletHeller: getNextAccount(),
+      bag: getNextAccount(),
       tokenProgram: getNextAccount(),
     },
     data: getLeaveLobbyInstructionDataDecoder().decode(instruction.data),

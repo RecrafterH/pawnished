@@ -48,6 +48,10 @@ pub struct ClosePlayer<'info> {
     pub wallet_heller: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [VAULT_SEED], bump)]
     pub vault: Box<Account<'info, TokenAccount>>,
+    /// The bag of the wallet that owns the hero: what they brought and
+    /// did not use goes back into it.
+    #[account(mut, seeds = [BAG_SEED, player.wallet.as_ref()], bump = bag.bump)]
+    pub bag: Box<Account<'info, Bag>>,
     #[account(mut, address = escrow.mint)]
     pub mint: Account<'info, Mint>,
     pub token_program: Program<'info, Token>,
@@ -67,6 +71,8 @@ pub fn handle_close_player(ctx: Context<ClosePlayer>) -> Result<()> {
         &[run.bump],
     ]];
     let (paid, burned) = run.payout(player, &ctx.accounts.monsters);
+    let back = player.brings_back(run, &ctx.accounts.monsters);
+    ctx.accounts.bag.take_back(back);
     // His cut stays in the escrow, and so reaches the vault with the rest.
     let contract = &mut ctx.accounts.contract;
     let cut = contract.cut(paid.saturating_sub(run.purse));

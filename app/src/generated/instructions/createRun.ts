@@ -48,6 +48,7 @@ import {
   type ResolvedInstructionAccountMeta,
 } from "@solana/program-client-core";
 import {
+  findBagPda,
   findBankPda,
   findEscrowPda,
   findMonstersPda,
@@ -96,6 +97,7 @@ export type CreateRunInstruction<
   TAccountMint extends string | AccountMeta<string> = string,
   TAccountEscrow extends string | AccountMeta<string> = string,
   TAccountWalletHeller extends string | AccountMeta<string> = string,
+  TAccountBag extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   TAccountSystemProgram extends string | AccountMeta<string> = "11111111111111111111111111111111",
@@ -121,6 +123,7 @@ export type CreateRunInstruction<
       TAccountWalletHeller extends string
         ? WritableAccount<TAccountWalletHeller>
         : TAccountWalletHeller,
+      TAccountBag extends string ? WritableAccount<TAccountBag> : TAccountBag,
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
         : TAccountTokenProgram,
@@ -200,6 +203,7 @@ export type CreateRunAsyncInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -217,6 +221,11 @@ export type CreateRunAsyncInput<
   mint: TAccountMint;
   escrow?: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
+  /**
+   * What the wallet bought in town: the hero takes out of it what they
+   * may carry. Opened empty the first time a wallet goes down.
+   */
+  bag?: TAccountBag;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   runId: CreateRunInstructionDataArgs["runId"];
@@ -240,6 +249,7 @@ export async function getCreateRunInstructionAsync<
   TAccountMint extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
@@ -256,6 +266,7 @@ export async function getCreateRunInstructionAsync<
     TAccountMint,
     TAccountEscrow,
     TAccountWalletHeller,
+    TAccountBag,
     TAccountTokenProgram,
     TAccountSystemProgram
   >,
@@ -283,6 +294,7 @@ export async function getCreateRunInstructionAsync<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -314,6 +326,7 @@ export async function getCreateRunInstructionAsync<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
@@ -365,6 +378,12 @@ export async function getCreateRunInstructionAsync<
       { programAddress },
     );
   }
+  if (!accounts.bag.value) {
+    accounts.bag.value = await findBagPda(
+      { wallet: getAddressFromResolvedInstructionAccount("wallet", accounts.wallet.value) },
+      { programAddress },
+    );
+  }
   if (!accounts.tokenProgram.value) {
     accounts.tokenProgram.value =
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
@@ -387,6 +406,7 @@ export async function getCreateRunInstructionAsync<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
@@ -414,6 +434,7 @@ export async function getCreateRunInstructionAsync<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -437,6 +458,7 @@ export type CreateRunInput<
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -454,6 +476,11 @@ export type CreateRunInput<
   mint: TAccountMint;
   escrow: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
+  /**
+   * What the wallet bought in town: the hero takes out of it what they
+   * may carry. Opened empty the first time a wallet goes down.
+   */
+  bag: TAccountBag;
   tokenProgram?: TAccountTokenProgram;
   systemProgram?: TAccountSystemProgram;
   runId: CreateRunInstructionDataArgs["runId"];
@@ -477,6 +504,7 @@ export function getCreateRunInstruction<
   TAccountMint extends InstructionAccountInput,
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
@@ -493,6 +521,7 @@ export function getCreateRunInstruction<
     TAccountMint,
     TAccountEscrow,
     TAccountWalletHeller,
+    TAccountBag,
     TAccountTokenProgram,
     TAccountSystemProgram
   >,
@@ -519,6 +548,7 @@ export function getCreateRunInstruction<
     TAccountWalletHeller,
     InstructionAccountInputAddress<TAccountWalletHeller>
   >,
+  ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
     InstructionAccountInputAddress<TAccountTokenProgram>
@@ -549,6 +579,7 @@ export function getCreateRunInstruction<
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
     systemProgram: { value: input.systemProgram ?? null, isSigner: false, isWritable: false },
   };
@@ -583,6 +614,7 @@ export function getCreateRunInstruction<
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
@@ -610,6 +642,7 @@ export function getCreateRunInstruction<
       TAccountWalletHeller,
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
       InstructionAccountInputAddress<TAccountTokenProgram>
@@ -641,8 +674,13 @@ export type ParsedCreateRunInstruction<
     mint: TAccountMetas[8];
     escrow: TAccountMetas[9];
     walletHeller: TAccountMetas[10];
-    tokenProgram: TAccountMetas[11];
-    systemProgram: TAccountMetas[12];
+    /**
+     * What the wallet bought in town: the hero takes out of it what they
+     * may carry. Opened empty the first time a wallet goes down.
+     */
+    bag: TAccountMetas[11];
+    tokenProgram: TAccountMetas[12];
+    systemProgram: TAccountMetas[13];
   };
   data: CreateRunInstructionData;
 };
@@ -655,10 +693,10 @@ export function parseCreateRunInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedCreateRunInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 13) {
+  if (instruction.accounts.length < 14) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 13,
+      expectedAccountMetas: 14,
     });
   }
   let accountIndex = 0;
@@ -681,6 +719,7 @@ export function parseCreateRunInstruction<
       mint: getNextAccount(),
       escrow: getNextAccount(),
       walletHeller: getNextAccount(),
+      bag: getNextAccount(),
       tokenProgram: getNextAccount(),
       systemProgram: getNextAccount(),
     },

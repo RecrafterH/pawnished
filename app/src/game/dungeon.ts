@@ -51,6 +51,8 @@ const GATE = {
     file: `gates/${place}_north_apron.png`,
   }),
 };
+/** What turns in the open gate: rings drawn inward, on the gate's own cell. */
+const SWIRL = { key: "portal_swirl", file: "gates/portal_swirl_north.png", frames: 6, ms: 110 };
 const LIGHT = { key: "light", file: "fx/light_torch.png", size: 128, reach: 1 };
 /** The lights with a picture of their own, and how much farther than the map says each reaches. */
 const LIGHTS: Record<string, typeof LIGHT> = {
@@ -110,6 +112,7 @@ export class Dungeon {
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly things: Phaser.GameObjects.GameObject[] = [];
   private gate?: Phaser.GameObjects.Image;
+  private swirl?: Phaser.GameObjects.Sprite;
   private readonly flickers: Flicker[] = [];
 
   /** Loads a map and everything it is drawn with, then builds it with its gate in one of its places. */
@@ -132,8 +135,9 @@ export class Dungeon {
       const [gate, apron] = [GATE.of(sets[0]), GATE.apronOf(sets[0])];
       image(apron.key, apron.file);
       for (const { key, file } of [LIGHT, ...Object.values(LIGHTS)]) image(key, file);
-      if (!scene.textures.exists(gate.key)) {
-        loader.spritesheet(gate.key, `assets/${gate.file}`, {
+      for (const { key, file } of [gate, SWIRL]) {
+        if (scene.textures.exists(key)) continue;
+        loader.spritesheet(key, `assets/${file}`, {
           frameWidth: GATE.frame,
           frameHeight: GATE.frame,
         });
@@ -254,9 +258,22 @@ export class Dungeon {
         );
         const { key } = GATE.of(place);
         this.gate = scene.add.image(marker.x + offset.x, marker.y + offset.y, key, 0);
+        if (!scene.anims.exists(SWIRL.key)) {
+          scene.anims.create({
+            key: SWIRL.key,
+            frames: scene.anims.generateFrameNumbers(SWIRL.key),
+            duration: SWIRL.frames * SWIRL.ms,
+            repeat: -1,
+          });
+        }
+        this.swirl = scene.add.sprite(this.gate.x, this.gate.y, SWIRL.key).play(SWIRL.key);
         this.things.push(
           decal.setOrigin(0).setDepth(FLOOR_DEPTH),
           this.gate.setOrigin(0).setDepth(marker.y),
+          this.swirl
+            .setOrigin(0)
+            .setDepth(marker.y + 0.5)
+            .setVisible(false),
         );
       }
     }
@@ -304,6 +321,7 @@ export class Dungeon {
   /** Shows the gate at one frame of its sheet: 0 is shut, `GATE_LIT` open. */
   showGate(frame: number): void {
     this.gate?.setFrame(frame);
+    this.swirl?.setVisible(frame === GATE_LIT);
   }
 
   /** Moves the animated tiles on. */

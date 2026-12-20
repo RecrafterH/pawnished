@@ -35,6 +35,7 @@ export * from "./sellDust";
 export * from "./settlePlayer";
 export * from "./settleRun";
 export * from "./startRun";
+export * from "./stockUp";
 export * from "./throwCoins";
 export * from "./tickRun";
 export * from "./turnTide";

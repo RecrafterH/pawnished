@@ -2,10 +2,10 @@ use anchor_lang::prelude::*;
 
 use crate::{constants::*, error::PawnError, monsters::Monsters, state::*};
 
-/// Brews a potion out of fragments of its colour and drinks it on the
-/// spot. The player accounts follow in seat order and are only read: the
-/// monsters catch up with the clock first, as before a swing, so nobody
-/// drinks after the blow that felled them.
+/// Brews a potion out of fragments of its colour and drinks it on the spot,
+/// or drinks one brought from town where the fragments are missing. The
+/// player accounts follow in seat order and are only read: the monsters catch
+/// up first, as before a swing, so nobody drinks after the blow that felled them.
 #[derive(Accounts)]
 pub struct BrewPotion<'info> {
     pub session: Signer<'info>,
@@ -31,8 +31,9 @@ pub fn handle_brew_potion<'info>(
     let player = &mut ctx.accounts.player;
     player.check_present(monsters)?;
     let takes = player.hero.brew_fragments();
+    let brewed = player.fragments[potion as usize] >= takes;
     require!(
-        player.fragments[potion as usize] >= takes,
+        brewed || player.bottles[potion as usize] > 0,
         PawnError::NoFragments
     );
     require!(
@@ -48,7 +49,11 @@ pub fn handle_brew_potion<'info>(
         Potion::Haste => player.hasted_until_slot = slot + HASTE_SLOTS,
         Potion::Strength => player.strong_until_slot = slot + STRENGTH_SLOTS,
     }
-    player.fragments[potion as usize] -= takes;
+    if brewed {
+        player.fragments[potion as usize] -= takes;
+    } else {
+        player.bottles[potion as usize] -= 1;
+    }
     player.potions[potion as usize] += 1;
     Ok(())
 }

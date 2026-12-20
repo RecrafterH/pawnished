@@ -37,7 +37,8 @@ pub fn handle_leave_run(ctx: Context<LeaveRun>, min_home: u64) -> Result<()> {
         PawnError::NotAtGate
     );
 
-    player.heller += run.gate_sale(player.dust, &monsters.market, slot);
+    player.gate_sale = run.gate_sale(player.dust, &monsters.market, slot);
+    player.heller += player.gate_sale;
     player.dust = 0;
     let owed = run.debt(player, monsters, slot) + run.toll_of(player, slot);
     let home = run

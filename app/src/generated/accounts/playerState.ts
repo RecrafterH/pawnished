@@ -115,6 +115,11 @@ export type PlayerState = {
   fragments: ReadonlyUint8Array;
   /** Potions drunk in this run, of each kind. */
   potions: ReadonlyUint8Array;
+  /**
+   * Potions brought from town and not yet drunk, of each kind. One of
+   * them is drunk where there are not the fragments to brew it.
+   */
+  bottles: ReadonlyUint8Array;
   /** The rollup slot until which a potion of haste works. */
   hastedUntilSlot: bigint;
   /** The rollup slot until which a potion of strength works. */
@@ -138,6 +143,8 @@ export type PlayerState = {
    * while they are inside.
    */
   leftAtSlot: bigint;
+  /** What the Tollkeeper paid them for the dust they still had there. */
+  gateSale: bigint;
   /**
    * What they have found in this run: the Mintmaster's hammer if they
    * struck him down, or what a chest held. Out through the gate with
@@ -155,6 +162,11 @@ export type PlayerState = {
    */
   wares: ReadonlyUint8Array;
   spent: bigint;
+  /**
+   * How many of each ware they brought from town. No more than that
+   * goes back into their bag.
+   */
+  packed: ReadonlyUint8Array;
   /**
    * The HELLER they have put on other heroes' heads while they stood,
    * and what they put on the head of whoever struck them down.
@@ -211,6 +223,11 @@ export type PlayerStateArgs = {
   fragments: ReadonlyUint8Array;
   /** Potions drunk in this run, of each kind. */
   potions: ReadonlyUint8Array;
+  /**
+   * Potions brought from town and not yet drunk, of each kind. One of
+   * them is drunk where there are not the fragments to brew it.
+   */
+  bottles: ReadonlyUint8Array;
   /** The rollup slot until which a potion of haste works. */
   hastedUntilSlot: number | bigint;
   /** The rollup slot until which a potion of strength works. */
@@ -234,6 +251,8 @@ export type PlayerStateArgs = {
    * while they are inside.
    */
   leftAtSlot: number | bigint;
+  /** What the Tollkeeper paid them for the dust they still had there. */
+  gateSale: number | bigint;
   /**
    * What they have found in this run: the Mintmaster's hammer if they
    * struck him down, or what a chest held. Out through the gate with
@@ -251,6 +270,11 @@ export type PlayerStateArgs = {
    */
   wares: ReadonlyUint8Array;
   spent: number | bigint;
+  /**
+   * How many of each ware they brought from town. No more than that
+   * goes back into their bag.
+   */
+  packed: ReadonlyUint8Array;
   /**
    * The HELLER they have put on other heroes' heads while they stood,
    * and what they put on the head of whoever struck them down.
@@ -282,6 +306,7 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["borrowedAtSlot", getU64Encoder()],
       ["fragments", fixEncoderSize(getBytesEncoder(), 3)],
       ["potions", fixEncoderSize(getBytesEncoder(), 3)],
+      ["bottles", fixEncoderSize(getBytesEncoder(), 3)],
       ["hastedUntilSlot", getU64Encoder()],
       ["strongUntilSlot", getU64Encoder()],
       ["nextHeartSlot", getU64Encoder()],
@@ -289,11 +314,13 @@ export function getPlayerStateEncoder(): FixedSizeEncoder<PlayerStateArgs> {
       ["chestSlot", getU64Encoder()],
       ["chestWounds", getU16Encoder()],
       ["leftAtSlot", getU64Encoder()],
+      ["gateSale", getU64Encoder()],
       ["find", getGearEncoder()],
       ["worn", getArrayEncoder(getGearEncoder(), { size: 3 })],
       ["armLeft", getU8Encoder()],
       ["wares", fixEncoderSize(getBytesEncoder(), 4)],
       ["spent", getU64Encoder()],
+      ["packed", fixEncoderSize(getBytesEncoder(), 4)],
       ["pledged", getU64Encoder()],
       ["revenge", getU64Encoder()],
       ["bump", getU8Encoder()],
@@ -323,6 +350,7 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["borrowedAtSlot", getU64Decoder()],
     ["fragments", fixDecoderSize(getBytesDecoder(), 3)],
     ["potions", fixDecoderSize(getBytesDecoder(), 3)],
+    ["bottles", fixDecoderSize(getBytesDecoder(), 3)],
     ["hastedUntilSlot", getU64Decoder()],
     ["strongUntilSlot", getU64Decoder()],
     ["nextHeartSlot", getU64Decoder()],
@@ -330,11 +358,13 @@ export function getPlayerStateDecoder(): FixedSizeDecoder<PlayerState> {
     ["chestSlot", getU64Decoder()],
     ["chestWounds", getU16Decoder()],
     ["leftAtSlot", getU64Decoder()],
+    ["gateSale", getU64Decoder()],
     ["find", getGearDecoder()],
     ["worn", getArrayDecoder(getGearDecoder(), { size: 3 })],
     ["armLeft", getU8Decoder()],
     ["wares", fixDecoderSize(getBytesDecoder(), 4)],
     ["spent", getU64Decoder()],
+    ["packed", fixDecoderSize(getBytesDecoder(), 4)],
     ["pledged", getU64Decoder()],
     ["revenge", getU64Decoder()],
     ["bump", getU8Decoder()],
@@ -405,5 +435,5 @@ export async function fetchAllMaybePlayerState(
 }
 
 export function getPlayerStateSize(): number {
-  return 282;
+  return 297;
 }

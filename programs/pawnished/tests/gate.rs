@@ -108,7 +108,8 @@ fn whoever_leaves_takes_home_what_they_carry_less_the_toll() {
     assert_eq!(sold, DROP * price / 10_000 * GATE_SALE_PERCENT / 100);
     w.leave_run(run, &host, 0).unwrap();
     let left = w.player(run, &host);
-    assert_eq!((left.dust, left.heller), (0, sold));
+    // What the dust fetched stays on their account as a figure of its own.
+    assert_eq!((left.dust, left.heller, left.gate_sale), (0, sold, sold));
     // The toll goes on falling for those still inside. Not for them.
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);

@@ -43,12 +43,20 @@ pub struct LeaveLobby<'info> {
     pub escrow: Account<'info, TokenAccount>,
     #[account(mut, token::mint = escrow.mint, token::authority = player.wallet)]
     pub wallet_heller: Account<'info, TokenAccount>,
+    /// The bag of the wallet that owns the hero: what they brought and
+    /// did not use goes back into it.
+    #[account(mut, seeds = [BAG_SEED, player.wallet.as_ref()], bump = bag.bump)]
+    pub bag: Box<Account<'info, Bag>>,
     pub token_program: Program<'info, Token>,
 }
 
 pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Result<()> {
     let seat = ctx.accounts.player.seat;
     ctx.accounts.run.stand(seat)?;
+
+    // Nothing was used in a lobby: all they packed goes back.
+    let packed = (ctx.accounts.player.bottles, ctx.accounts.player.packed);
+    ctx.accounts.bag.take_back(packed);
 
     let unused = ctx.accounts.player.arm_left;
     if unused > 0 {

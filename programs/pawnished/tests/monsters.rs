@@ -57,6 +57,21 @@ fn the_oracle_picks_the_lairs_the_slimes_wake_in() {
 }
 
 #[test]
+fn a_monster_wakes_in_the_lair_nearest_to_each_hero() {
+    let mut w = World::new();
+    let pair = humans::<2>();
+    let run = w.play_as_drawn(RoomSize::Duel, &pair);
+    let map = Map::of(&w.run(run));
+    let taken = lairs_taken(&w, run);
+    for seat in 0..2 {
+        let (x, y) = map.spawn(seat);
+        let gap = |lair: &&(u8, u8)| lair.0.abs_diff(x) as u16 + lair.1.abs_diff(y) as u16;
+        let nearest = map.lairs().iter().min_by_key(gap).unwrap();
+        assert!(taken.contains(nearest));
+    }
+}
+
+#[test]
 fn no_two_runs_need_look_the_same() {
     let mut w = World::new();
     let first = w.play_as_drawn(RoomSize::Squad, &[Keypair::new()]);

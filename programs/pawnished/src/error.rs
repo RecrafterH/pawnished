@@ -122,4 +122,8 @@ pub enum PawnError {
     NoRevenge,
     #[msg("You are reeling from a blow")]
     Reeling,
+    #[msg("Nothing was asked for")]
+    NothingBought,
+    #[msg("The bag holds no more of that")]
+    BagFull,
 }

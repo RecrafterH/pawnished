@@ -29,6 +29,21 @@ pub const CONTRACT_SEED: &[u8] = b"debtor";
 #[constant]
 pub const RECORD_SEED: &[u8] = b"record";
 
+/// What a wallet has bought in town and not yet used up: `[BAG_SEED, wallet]`.
+#[constant]
+pub const BAG_SEED: &[u8] = b"bag";
+
+/// What the Merchant in town takes for a potion of any kind, and for each
+/// of his wares in the order of `Ware`. No ware is cheaper here than at his
+/// stall in a run with the common purse.
+#[constant]
+pub const TOWN_POTION_PRICE: u64 = 4 * HELLER;
+#[constant]
+pub const TOWN_WARE_PRICE: [u64; 4] = [4 * HELLER, 5 * HELLER, 10 * HELLER, 4 * HELLER];
+/// The most of one kind the Merchant sells into a bag.
+#[constant]
+pub const BAG_MOST: u8 = 9;
+
 /// The largest room. Every run reserves this many seats.
 pub const MAX_SEATS: usize = 8;
 

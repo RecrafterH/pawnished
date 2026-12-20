@@ -507,6 +507,41 @@ kbd {
   width: 24px;
 }
 
+/* The Merchant's shelf in town: what it is, what it costs, and how many wait in the bag. */
+#shelf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+#shelf button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+
+#shelf img {
+  width: 24px;
+  image-rendering: pixelated;
+}
+
+#shelf span {
+  flex: 1;
+}
+
+#shelf i {
+  font-style: normal;
+  color: var(--amber);
+}
+
+#shelf b {
+  min-width: 22px;
+  text-align: right;
+}
+
 /* The wait for the gate, running out. Violet once it is gone. */
 #patience {
   width: 96px;

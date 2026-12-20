@@ -173,6 +173,7 @@ fn open_showing(w: &mut World, host: &Keypair, shown: [AccountMeta; 3]) -> Resul
             mint: w.mint,
             escrow: escrow_address(&run),
             wallet_heller,
+            bag: bag_address(&host.pubkey()),
             token_program: anchor_spl::token::ID,
             system_program: anchor_lang::solana_program::system_program::ID,
         },

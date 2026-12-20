@@ -33,6 +33,7 @@ import {
   decodeRun,
   findMonstersPda,
   findPlayerPda,
+  findBagPda,
   findRecordPda,
   getAskTideInstruction,
   getClosePlayerInstructionAsync,
@@ -421,6 +422,7 @@ async function bringHome(
       runRent: charge.run.rentPayer,
       mint: heller.mint,
       walletHeller: await heller.accountOf(wallet),
+      bag: (await findBagPda({ wallet }))[0],
     }),
   ]);
   say(charge, `paid out ${wallet}`);

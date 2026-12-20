@@ -257,6 +257,12 @@ pub mod pawnished {
         instructions::close_player::handle_close_player(ctx)
     }
 
+    /// Buys potions and wares from the Merchant in town, into the wallet's
+    /// bag: how many of each, in the order of `Potion` and of `Ware`.
+    pub fn stock_up(ctx: Context<StockUp>, potions: [u8; 3], wares: [u8; 4]) -> Result<()> {
+        instructions::stock_up::handle_stock_up(ctx, potions, wares)
+    }
+
     /// Pays down a debtor's contract with the Usurer out of the wallet.
     pub fn repay(ctx: Context<Repay>, amount: u64) -> Result<()> {
         instructions::repay::handle_repay(ctx, amount)

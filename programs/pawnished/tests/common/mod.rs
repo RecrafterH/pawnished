@@ -38,8 +38,8 @@ pub use {
     },
     magicsvm::TransactionTarget::{self, Base, Ephemeral},
     pawnished::{
-        gear::ticket_mint, map::Map, Contract, Direction, Dungeon, Gear, Hero, Monsters, Phase,
-        PlayerState, Potion, Record, Region, RoomSize, Run, Stub, Ware,
+        gear::ticket_mint, map::Map, Bag, Contract, Direction, Dungeon, Gear, Hero, Monsters,
+        Phase, PlayerState, Potion, Record, Region, RoomSize, Run, Stub, Ware,
     },
     solana_keypair::Keypair,
     solana_signer::Signer,
@@ -307,6 +307,7 @@ impl World {
                 mint: self.mint,
                 escrow: escrow_address(&run),
                 wallet_heller,
+                bag: bag_address(&host.pubkey()),
                 token_program: token::ID,
                 system_program: system_program::ID,
             },
@@ -357,6 +358,7 @@ impl World {
                 record: record_address(&who.pubkey()),
                 escrow: escrow_address(&run),
                 wallet_heller,
+                bag: bag_address(&who.pubkey()),
                 token_program: token::ID,
                 system_program: system_program::ID,
             },
@@ -388,6 +390,7 @@ impl World {
             run_rent: rent_to,
             escrow: escrow_address(&run),
             wallet_heller: self.heller_address(wallet),
+            bag: bag_address(wallet),
             token_program: token::ID,
         }
     }
@@ -999,6 +1002,7 @@ impl World {
             escrow: escrow_address(&run),
             wallet_heller: self.heller_address(wallet),
             vault: vault_address(),
+            bag: bag_address(wallet),
             mint: self.mint,
             token_program: token::ID,
         }
@@ -1029,6 +1033,33 @@ impl World {
             .try_serialize(&mut account.data.as_mut_slice())
             .unwrap();
         self.svm.set_account(address, account).unwrap();
+    }
+
+    /// Buys potions and wares from the Merchant in town.
+    pub fn stock_up(
+        &mut self,
+        who: &Keypair,
+        potions: [u8; 3],
+        wares: [u8; 4],
+    ) -> Result<(), String> {
+        let wallet_heller = self.stock(&who.pubkey());
+        self.send(
+            accounts::StockUp {
+                payer: self.team.pubkey(),
+                wallet: who.pubkey(),
+                bag: bag_address(&who.pubkey()),
+                wallet_heller,
+                vault: vault_address(),
+                token_program: token::ID,
+                system_program: system_program::ID,
+            },
+            ix::StockUp { potions, wares },
+            who,
+        )
+    }
+
+    pub fn bag(&self, wallet: &Pubkey) -> Bag {
+        self.read(Base, &bag_address(wallet))
     }
 
     /// Pays down a debtor's contract out of the wallet.
@@ -1603,6 +1634,10 @@ pub fn stub_address(mint: &Pubkey) -> Pubkey {
 pub fn contract_address(wallet: &Pubkey, hero: Hero) -> Pubkey {
     let seeds = [CONTRACT_SEED, wallet.as_ref(), &[hero as u8]];
     Pubkey::find_program_address(&seeds, &pawnished::ID).0
+}
+
+pub fn bag_address(wallet: &Pubkey) -> Pubkey {
+    address(&[pawnished::BAG_SEED, wallet.as_ref()])
 }
 
 pub fn record_address(wallet: &Pubkey) -> Pubkey {

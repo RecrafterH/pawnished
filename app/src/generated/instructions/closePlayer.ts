@@ -60,6 +60,7 @@ export type ClosePlayerInstruction<
   TAccountEscrow extends string | AccountMeta<string> = string,
   TAccountWalletHeller extends string | AccountMeta<string> = string,
   TAccountVault extends string | AccountMeta<string> = string,
+  TAccountBag extends string | AccountMeta<string> = string,
   TAccountMint extends string | AccountMeta<string> = string,
   TAccountTokenProgram extends string | AccountMeta<string> =
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -80,6 +81,7 @@ export type ClosePlayerInstruction<
         ? WritableAccount<TAccountWalletHeller>
         : TAccountWalletHeller,
       TAccountVault extends string ? WritableAccount<TAccountVault> : TAccountVault,
+      TAccountBag extends string ? WritableAccount<TAccountBag> : TAccountBag,
       TAccountMint extends string ? WritableAccount<TAccountMint> : TAccountMint,
       TAccountTokenProgram extends string
         ? ReadonlyAccount<TAccountTokenProgram>
@@ -124,6 +126,7 @@ export type ClosePlayerAsyncInput<
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -137,6 +140,11 @@ export type ClosePlayerAsyncInput<
   escrow?: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
   vault?: TAccountVault;
+  /**
+   * The bag of the wallet that owns the hero: what they brought and
+   * did not use goes back into it.
+   */
+  bag: TAccountBag;
   mint: TAccountMint;
   tokenProgram?: TAccountTokenProgram;
 };
@@ -152,6 +160,7 @@ export async function getClosePlayerInstructionAsync<
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountVault extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
@@ -167,6 +176,7 @@ export async function getClosePlayerInstructionAsync<
     TAccountEscrow,
     TAccountWalletHeller,
     TAccountVault,
+    TAccountBag,
     TAccountMint,
     TAccountTokenProgram
   >,
@@ -199,6 +209,7 @@ export async function getClosePlayerInstructionAsync<
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
@@ -226,6 +237,7 @@ export async function getClosePlayerInstructionAsync<
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
     vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
@@ -267,6 +279,7 @@ export async function getClosePlayerInstructionAsync<
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
       getAccountMeta("vault", accounts.vault),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
@@ -299,6 +312,7 @@ export async function getClosePlayerInstructionAsync<
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
@@ -318,6 +332,7 @@ export type ClosePlayerInput<
   TAccountEscrow extends InstructionAccountInput = InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput = InstructionAccountInput,
   TAccountVault extends InstructionAccountInput = InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput = InstructionAccountInput,
   TAccountMint extends InstructionAccountInput = InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
@@ -331,6 +346,11 @@ export type ClosePlayerInput<
   escrow: TAccountEscrow;
   walletHeller: TAccountWalletHeller;
   vault: TAccountVault;
+  /**
+   * The bag of the wallet that owns the hero: what they brought and
+   * did not use goes back into it.
+   */
+  bag: TAccountBag;
   mint: TAccountMint;
   tokenProgram?: TAccountTokenProgram;
 };
@@ -346,6 +366,7 @@ export function getClosePlayerInstruction<
   TAccountEscrow extends InstructionAccountInput,
   TAccountWalletHeller extends InstructionAccountInput,
   TAccountVault extends InstructionAccountInput,
+  TAccountBag extends InstructionAccountInput,
   TAccountMint extends InstructionAccountInput,
   TAccountTokenProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PAWNISHED_PROGRAM_ADDRESS,
@@ -361,6 +382,7 @@ export function getClosePlayerInstruction<
     TAccountEscrow,
     TAccountWalletHeller,
     TAccountVault,
+    TAccountBag,
     TAccountMint,
     TAccountTokenProgram
   >,
@@ -389,6 +411,7 @@ export function getClosePlayerInstruction<
     InstructionAccountInputAddress<TAccountWalletHeller>
   >,
   ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+  ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
   ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
   ResolvedInstructionAccountMeta<
     TAccountTokenProgram,
@@ -415,6 +438,7 @@ export function getClosePlayerInstruction<
     escrow: { value: input.escrow ?? null, isSigner: false, isWritable: true },
     walletHeller: { value: input.walletHeller ?? null, isSigner: false, isWritable: true },
     vault: { value: input.vault ?? null, isSigner: false, isWritable: true },
+    bag: { value: input.bag ?? null, isSigner: false, isWritable: true },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: true },
     tokenProgram: { value: input.tokenProgram ?? null, isSigner: false, isWritable: false },
   };
@@ -441,6 +465,7 @@ export function getClosePlayerInstruction<
       getAccountMeta("escrow", accounts.escrow),
       getAccountMeta("walletHeller", accounts.walletHeller),
       getAccountMeta("vault", accounts.vault),
+      getAccountMeta("bag", accounts.bag),
       getAccountMeta("mint", accounts.mint),
       getAccountMeta("tokenProgram", accounts.tokenProgram),
     ],
@@ -473,6 +498,7 @@ export function getClosePlayerInstruction<
       InstructionAccountInputAddress<TAccountWalletHeller>
     >,
     ResolvedInstructionAccountMeta<TAccountVault, InstructionAccountInputAddress<TAccountVault>>,
+    ResolvedInstructionAccountMeta<TAccountBag, InstructionAccountInputAddress<TAccountBag>>,
     ResolvedInstructionAccountMeta<TAccountMint, InstructionAccountInputAddress<TAccountMint>>,
     ResolvedInstructionAccountMeta<
       TAccountTokenProgram,
@@ -497,8 +523,13 @@ export type ParsedClosePlayerInstruction<
     escrow: TAccountMetas[7];
     walletHeller: TAccountMetas[8];
     vault: TAccountMetas[9];
-    mint: TAccountMetas[10];
-    tokenProgram: TAccountMetas[11];
+    /**
+     * The bag of the wallet that owns the hero: what they brought and
+     * did not use goes back into it.
+     */
+    bag: TAccountMetas[10];
+    mint: TAccountMetas[11];
+    tokenProgram: TAccountMetas[12];
   };
   data: ClosePlayerInstructionData;
 };
@@ -511,10 +542,10 @@ export function parseClosePlayerInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedClosePlayerInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 12) {
+  if (instruction.accounts.length < 13) {
     throw new SolanaError(SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS, {
       actualAccountMetas: instruction.accounts.length,
-      expectedAccountMetas: 12,
+      expectedAccountMetas: 13,
     });
   }
   let accountIndex = 0;
@@ -536,6 +567,7 @@ export function parseClosePlayerInstruction<
       escrow: getNextAccount(),
       walletHeller: getNextAccount(),
       vault: getNextAccount(),
+      bag: getNextAccount(),
       mint: getNextAccount(),
       tokenProgram: getNextAccount(),
     },

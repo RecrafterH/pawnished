@@ -413,13 +413,27 @@ pub struct Monsters {
 type Players<'a, 'info> = &'a [Account<'info, PlayerState>];
 
 impl Monsters {
-    /// Wakes the pack of the map, each in a lair of its own that the dice
-    /// pick. They pick where the chests stand too.
+    /// Wakes the pack of the map, each in a lair of its own. The first of
+    /// them take the lair nearest to where each hero comes down, so nobody
+    /// starts with nothing to fight, and the dice pick the rest. They pick
+    /// where the chests stand too.
     pub fn place(&mut self, run: &Run, dice: &mut Dice) {
         let map = Map::of(run);
         let mut lairs = map.lairs().to_vec();
+        let mut seated = (0..run.room.seats()).filter(|seat| run.seats[*seat] != Pubkey::default());
         for (i, monster) in self.list[..map.slimes()].iter_mut().enumerate() {
-            let lair = lairs.swap_remove(dice.below(lairs.len() as u64) as usize);
+            let picked = match seated.next() {
+                Some(seat) => {
+                    let (x, y) = map.spawn(seat);
+                    let gap =
+                        |lair: &(u8, u8)| lair.0.abs_diff(x) as u16 + lair.1.abs_diff(y) as u16;
+                    (0..lairs.len())
+                        .min_by_key(|l| gap(&lairs[*l]))
+                        .unwrap_or(0)
+                }
+                None => dice.below(lairs.len() as u64) as usize,
+            };
+            let lair = lairs.swap_remove(picked);
             *monster = Monster::wakes(Kind::of(run.dungeon, map, i), lair, run.room);
         }
         let mut spots = map.chest_spots().to_vec();

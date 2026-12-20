@@ -135,6 +135,10 @@ export const PAWNISHED_ERROR__BOUNTY_FULL = 0x17a9; // 6057
 export const PAWNISHED_ERROR__NO_REVENGE = 0x17aa; // 6058
 /** Reeling: You are reeling from a blow */
 export const PAWNISHED_ERROR__REELING = 0x17ab; // 6059
+/** NothingBought: Nothing was asked for */
+export const PAWNISHED_ERROR__NOTHING_BOUGHT = 0x17ac; // 6060
+/** BagFull: The bag holds no more of that */
+export const PAWNISHED_ERROR__BAG_FULL = 0x17ad; // 6061
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -143,6 +147,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__BAD_LOAN
   | typeof PAWNISHED_ERROR__BAD_MINT
   | typeof PAWNISHED_ERROR__BAD_PURSE
+  | typeof PAWNISHED_ERROR__BAG_FULL
   | typeof PAWNISHED_ERROR__BLOCKED
   | typeof PAWNISHED_ERROR__BOUNTY_FULL
   | typeof PAWNISHED_ERROR__BOUNTY_IN_DEBT
@@ -168,6 +173,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NO_STALL
   | typeof PAWNISHED_ERROR__NO_SUCH_HEAD
   | typeof PAWNISHED_ERROR__NOT_AT_GATE
+  | typeof PAWNISHED_ERROR__NOTHING_BOUGHT
   | typeof PAWNISHED_ERROR__NOTHING_OWED
   | typeof PAWNISHED_ERROR__NOT_HUNTED
   | typeof PAWNISHED_ERROR__NO_TICKET
@@ -207,6 +213,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__BAD_LOAN]: `A loan is more than nothing and at most twice the purse`,
     [PAWNISHED_ERROR__BAD_MINT]: `HELLER must have 6 decimals and nobody who can mint or freeze it`,
     [PAWNISHED_ERROR__BAD_PURSE]: `The purse must be 10, 25 or 50 HELLER`,
+    [PAWNISHED_ERROR__BAG_FULL]: `The bag holds no more of that`,
     [PAWNISHED_ERROR__BLOCKED]: `Something is in the way`,
     [PAWNISHED_ERROR__BOUNTY_FULL]: `There is as much on that head as the room allows`,
     [PAWNISHED_ERROR__BOUNTY_IN_DEBT]: `Borrowed HELLER goes on nobody's head`,
@@ -232,6 +239,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NO_STALL]: `The Usurer only deals at his stall`,
     [PAWNISHED_ERROR__NO_SUCH_HEAD]: `That hero is not in the dungeon to be hunted`,
     [PAWNISHED_ERROR__NOT_AT_GATE]: `Stand in front of the gate to leave`,
+    [PAWNISHED_ERROR__NOTHING_BOUGHT]: `Nothing was asked for`,
     [PAWNISHED_ERROR__NOTHING_OWED]: `This debtor owes the Usurer nothing more`,
     [PAWNISHED_ERROR__NOT_HUNTED]: `The Usurer is not after you`,
     [PAWNISHED_ERROR__NO_TICKET]: `There is no pawn ticket to write out`,

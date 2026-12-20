@@ -57,9 +57,9 @@ const EMPTY_LAMPORTS = 50_000_000n;
 
 /**
  * What the team pays for: the faucet, everything a run needs on Solana, a
- * pawn ticket, the fee of a payment at the Usurer's stall, and a listing
- * or a sale on the Pawn Exchange. The rent of a listing comes back when it
- * is sold or taken down.
+ * pawn ticket, the fee of a payment at the Usurer's stall, a purchase from
+ * the Merchant in town, and a listing or a sale on the Pawn Exchange. The
+ * rent of a listing comes back when it is sold or taken down.
  */
 const SPONSORED = new Set([
   PawnishedInstruction.ClaimHeller,
@@ -71,6 +71,7 @@ const SPONSORED = new Set([
   PawnishedInstruction.MintTicket,
   PawnishedInstruction.ClosePlayer,
   PawnishedInstruction.Repay,
+  PawnishedInstruction.StockUp,
   PawnishedInstruction.ListTicket,
   PawnishedInstruction.CancelListing,
   PawnishedInstruction.BuyTicket,
@@ -81,6 +82,7 @@ const COSTLY = new Set([
   PawnishedInstruction.CreateRun,
   PawnishedInstruction.JoinRun,
   PawnishedInstruction.MintTicket,
+  PawnishedInstruction.StockUp,
   PawnishedInstruction.ListTicket,
   PawnishedInstruction.BuyTicket,
 ]);

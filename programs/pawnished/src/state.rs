@@ -229,6 +229,47 @@ pub enum Ware {
     Token,
 }
 
+/// What a wallet has bought from the Merchant in town and not used up:
+/// potions in the order of `Potion`, wares in the order of `Ware`. A hero
+/// going down takes out of it what they may carry, and what they bring
+/// back up unused goes in again.
+#[account]
+#[derive(InitSpace)]
+pub struct Bag {
+    pub wallet: Pubkey,
+    pub potions: [u8; 3],
+    pub wares: [u8; 4],
+    pub bump: u8,
+}
+
+impl Bag {
+    /// Hands a hero what they may carry into such a room, as much of it as
+    /// the bag holds.
+    pub fn pack(&mut self, player: &mut PlayerState, room: RoomSize) {
+        for potion in Potion::ALL {
+            let i = potion as usize;
+            let most = player.hero.max_potions(potion, room);
+            player.bottles[i] = self.potions[i].min(most);
+            self.potions[i] -= player.bottles[i];
+        }
+        for i in 0..self.wares.len() {
+            player.packed[i] = self.wares[i].min(WARE_CARRY[i]);
+            player.wares[i] = player.packed[i];
+            self.wares[i] -= player.packed[i];
+        }
+    }
+
+    /// Takes back what a hero brought up again.
+    pub fn take_back(&mut self, (potions, wares): ([u8; 3], [u8; 4])) {
+        for (held, back) in self.potions.iter_mut().zip(potions) {
+            *held = held.saturating_add(back);
+        }
+        for (held, back) in self.wares.iter_mut().zip(wares) {
+            *held = held.saturating_add(back);
+        }
+    }
+}
+
 /// The stub the Usurer keeps of every pawn ticket he writes out. It says
 /// what the ticket is for, so no other token passes for one, and which hero
 /// wears it, so nobody wears it in a second run meanwhile. It stays with
@@ -906,6 +947,9 @@ pub struct PlayerState {
     pub fragments: [u8; 3],
     /// Potions drunk in this run, of each kind.
     pub potions: [u8; 3],
+    /// Potions brought from town and not yet drunk, of each kind. One of
+    /// them is drunk where there are not the fragments to brew it.
+    pub bottles: [u8; 3],
     /// The rollup slot until which a potion of haste works.
     pub hasted_until_slot: u64,
     /// The rollup slot until which a potion of strength works.
@@ -923,6 +967,8 @@ pub struct PlayerState {
     /// The rollup slot at which the hero went out through the gate. Zero
     /// while they are inside.
     pub left_at_slot: u64,
+    /// What the Tollkeeper paid them for the dust they still had there.
+    pub gate_sale: u64,
     /// What they have found in this run: the Mintmaster's hammer if they
     /// struck him down, or what a chest held. Out through the gate with
     /// it, and its pawn ticket is theirs. One find a run: the hammer takes
@@ -936,6 +982,9 @@ pub struct PlayerState {
     /// the HELLER they have spent on them.
     pub wares: [u8; 4],
     pub spent: u64,
+    /// How many of each ware they brought from town. No more than that
+    /// goes back into their bag.
+    pub packed: [u8; 4],
     /// The HELLER they have put on other heroes' heads while they stood,
     /// and what they put on the head of whoever struck them down.
     pub pledged: u64,
@@ -971,6 +1020,7 @@ impl PlayerState {
             borrowed_at_slot: 0,
             fragments: [0; 3],
             potions: [0; 3],
+            bottles: [0; 3],
             hasted_until_slot: 0,
             strong_until_slot: 0,
             next_heart_slot: 0,
@@ -982,9 +1032,11 @@ impl PlayerState {
             arm_left: 0,
             wares: [0; 4],
             spent: 0,
+            packed: [0; 4],
             pledged: 0,
             revenge: 0,
             left_at_slot: 0,
+            gate_sale: 0,
             bump,
         }
     }
@@ -1008,6 +1060,27 @@ impl PlayerState {
                 Ok(player)
             })
             .collect()
+    }
+
+    /// What goes back into their bag: everything if the run was called off
+    /// before it began, and otherwise what a hero who got out through the
+    /// gate has left of what they brought. The writ is left while it has
+    /// not saved them, and the Tollkeeper's token was used at the gate.
+    pub fn brings_back(&self, run: &Run, monsters: &Monsters) -> ([u8; 3], [u8; 4]) {
+        if run.ends_at_slot == 0 {
+            return (self.bottles, self.packed);
+        }
+        if self.left_at_slot == 0 {
+            return ([0; 3], [0; 4]);
+        }
+        let mut wares = [0; 4];
+        for (i, back) in wares.iter_mut().enumerate() {
+            *back = self.wares[i].min(self.packed[i]);
+        }
+        wares[Ware::Writ as usize] =
+            self.packed[Ware::Writ as usize].min(monsters.writs[self.seat as usize] as u8);
+        wares[Ware::Token as usize] = 0;
+        (self.bottles, wares)
     }
 
     /// Whether they have earned a pawn ticket: only what a hero gets out

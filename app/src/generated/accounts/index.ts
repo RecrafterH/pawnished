@@ -6,6 +6,7 @@
  * @see https://github.com/codama-idl/codama
  */
 
+export * from "./bag";
 export * from "./bank";
 export * from "./charges";
 export * from "./contract";

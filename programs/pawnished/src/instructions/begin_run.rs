@@ -30,12 +30,14 @@ pub fn handle_begin_run<'info>(
     let mut dice = Dice::new(&randomness);
     run.layout = dice.below(Map::layouts(run.dungeon, run.room).len() as u64) as u8;
     let map = Map::of(run);
+    let monsters = &mut ctx.accounts.monsters;
     for mut player in PlayerState::load_all(run, ctx.remaining_accounts)? {
         (player.x, player.y) = map.spawn(player.seat as usize);
+        // A writ brought from town is in force from the first step.
+        monsters.writs[player.seat as usize] = player.wares[Ware::Writ as usize] > 0;
         player.exit(&crate::ID)?;
     }
 
-    let monsters = &mut ctx.accounts.monsters;
     monsters.place(run, &mut dice);
     monsters.market.open(&mut dice);
     monsters.dust_left = run.dust_budget();

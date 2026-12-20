@@ -16,13 +16,16 @@ import {
   SOLANA_ERROR__ACCOUNTS__FAILED_TO_DECODE_ACCOUNT,
 } from "@solana/kit";
 import {
+  BAG_MOST,
   CALL_IN_PERCENT,
   decodeMonsters,
   decodePlayerState,
   decodeRun,
   Direction,
   Dungeon,
+  fetchMaybeBag,
   fetchPlayerState,
+  findBagPda,
   findMonstersPda,
   findRecordPda,
   findPlayerPda,
@@ -67,6 +70,7 @@ import {
   getDelegatePlayerInstructionAsync,
   getReadyRunInstruction,
   getRepayInstructionAsync,
+  getStockUpInstructionAsync,
   getJoinRunInstructionAsync,
   getLeaveLobbyInstructionAsync,
   getLeaveRunInstruction,
@@ -109,6 +113,7 @@ import {
   getBuyWareInstruction,
   getUseWareInstruction,
   TOKEN_PERCENT,
+  TOWN_POTION_PRICE,
   Ware,
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
@@ -117,7 +122,7 @@ import { contractOf, cutOf, standings, writeTicket, type Standing } from "./cont
 import { records, type WalletRecord } from "./records";
 import { buy, cancel, list, lots, trade, type Lot, type Trade } from "./exchange";
 import { ARM_FAR, GEAR, showing, ticketsOf, type Slot, type Ticket } from "./gear";
-import { WARE_LIMITS, WARE_PRICES } from "../wares";
+import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Good } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { Refused } from "./errors";
 import { priceAt, salePrice } from "./market";
@@ -139,6 +144,10 @@ import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
 
 export type Stage = "idle" | "entering" | "waiting" | "playing" | "leaving" | "over";
+
+/** How many potions and wares of each kind, in the order of `Potion` and of `Ware`. */
+type Bag = { potions: number[]; wares: number[] };
+const EMPTY_BAG: Bag = { potions: [0, 0, 0], wares: [0, 0, 0, 0] };
 
 /** Who signs a transaction for Solana: the one who pays, and the hero's wallet. */
 type Signers = { payer: TransactionSigner; wallet: TransactionSigner };
@@ -279,6 +288,8 @@ export class Session {
   chosen = Hero.Garrick;
   /** The HELLER in the player's wallet, once it has been counted. */
   pocket?: bigint;
+  /** What the wallet has bought from the Merchant in town and not used up. */
+  bag: Bag = EMPTY_BAG;
   /** What the last run paid back into the wallet, once it is closed. */
   broughtHome?: bigint;
   /** What the gate and the Usurer took from a hero who walked out. */
@@ -320,7 +331,10 @@ export class Session {
   /** The tile a monster had taken before the hero's step got there. The scene shows it once. */
   bumped?: { x: number; y: number };
   /** Whether a payment at the Usurer's stall is on its way. */
-  private repaying = false;
+  private paying = false;
+  /** What is picked off the Merchant's shelf in town and not yet sent, and whether a purchase is on its way. */
+  private readonly basket: Good[] = [];
+  private stocking = false;
   /** The chest the hero has set to work on, with the moment and their health then. */
   private picking?: { chest: Chest; since: number; health: number };
   /** Until when a use of the ability is taken as sent, before the chain says so itself. */
@@ -594,6 +608,7 @@ export class Session {
         playerRent,
         runRent: lobby.rentPayer,
         walletHeller,
+        bag: await this.bagOf(),
       });
       const roles = [AccountRole.READONLY, AccountRole.WRITABLE];
       const more = named.map((address, i) => ({ address, role: roles[i] }));
@@ -648,13 +663,19 @@ export class Session {
 
   /** Looks into the wallet, and into the Usurer's book on its debtors. */
   private async count(): Promise<bigint> {
-    const [held, book, tickets] = await Promise.all([
+    const [held, book, tickets, bag] = await Promise.all([
       this.heller.held(this.owner),
       standings(this.solana, this.owner),
       // What is worn is a comfort: the wallet's count never waits on it.
       ticketsOf(this.solana, this.owner).catch(() => this.tickets),
+      this.bagOf().then((address) =>
+        fetchMaybeBag(this.solana, address, { commitment: "confirmed" }),
+      ),
     ]);
     [this.standings, this.tickets] = [book, tickets];
+    this.bag = bag.exists
+      ? { potions: [...bag.data.potions], wares: [...bag.data.wares] }
+      : EMPTY_BAG;
     return (this.pocket = held);
   }
 
@@ -778,13 +799,71 @@ export class Session {
     }
   }
 
+  /** Where the wallet's bag is kept. */
+  private async bagOf(): Promise<Address> {
+    return (await findBagPda({ wallet: this.owner }))[0];
+  }
+
+  /** Whether the Merchant in town would sell one more of this: there is room for it, and the HELLER. */
+  canStock({ potion, ware }: Good): boolean {
+    const [held, price] =
+      potion !== undefined
+        ? [this.bag.potions[potion], TOWN_POTION_PRICE]
+        : [this.bag.wares[ware], TOWN_WARE_PRICES[ware]];
+    return this.canChoose() && held < BAG_MOST && price <= (this.pocket ?? 0n);
+  }
+
+  /** Puts one of this into the bag as the page shows it, or takes it out again, with its price. */
+  private shelve(good: Good, by: 1 | -1): void {
+    const add = (kind?: number) => (held: number, i: number) => (i === kind ? held + by : held);
+    this.bag = {
+      potions: this.bag.potions.map(add(good.potion)),
+      wares: this.bag.wares.map(add(good.ware)),
+    };
+    const price = good.potion !== undefined ? TOWN_POTION_PRICE : TOWN_WARE_PRICES[good.ware];
+    this.pocket = (this.pocket ?? 0n) - BigInt(by) * price;
+  }
+
+  /**
+   * Buys one potion or ware from the Merchant in town, into the wallet's bag.
+   * It shows as bought at once, since Solana takes a second to say so, and
+   * what is picked meanwhile goes out together in the next purchase.
+   */
+  async stockUp(good: Good): Promise<void> {
+    if (!this.canStock(good)) return;
+    this.shelve(good, 1);
+    this.basket.push(good);
+    if (this.stocking) return;
+    this.stocking = true;
+    while (this.basket.length > 0) {
+      const goods = this.basket.splice(0);
+      const [potions, wares] = [new Uint8Array(3), new Uint8Array(4)];
+      for (const { potion, ware } of goods) {
+        if (potion !== undefined) potions[potion] += 1;
+        else wares[ware] += 1;
+      }
+      try {
+        const walletHeller = await this.heller.accountOf(this.owner);
+        await this.pay(async ({ payer, wallet }) => [
+          await getStockUpInstructionAsync({ payer, wallet, walletHeller, potions, wares }),
+        ]);
+      } catch (error) {
+        for (const refused of goods) this.shelve(refused, -1);
+        console.error(error);
+        this.note = error instanceof Error ? error.message : String(error);
+      }
+    }
+    this.stocking = false;
+    await this.count().catch((error) => console.warn(error));
+  }
+
   /**
    * Pays down the chosen debtor's contract at the Usurer's stall, out of the
    * wallet. He takes no more than they owe.
    */
   async repay(amount: bigint): Promise<void> {
-    if (!this.canChoose() || this.repaying) return;
-    this.repaying = true;
+    if (!this.canChoose() || this.paying) return;
+    this.paying = true;
     try {
       const [contract, walletHeller] = await Promise.all([
         contractOf(this.owner, this.chosen),
@@ -798,7 +877,7 @@ export class Session {
       console.error(error);
       this.note = error instanceof Error ? error.message : String(error);
     } finally {
-      this.repaying = false;
+      this.paying = false;
     }
   }
 
@@ -1385,7 +1464,8 @@ export class Session {
    * takes of them and how many of each the hero may still drink. Each kind
    * is counted by itself, and a long run has room for one more healing.
    */
-  fragments(): { held: number[]; takes: number; potionsLeft: number[] } | undefined {
+  fragments():
+    { held: number[]; takes: number; potionsLeft: number[]; bottles: number[] } | undefined {
     const { player, run } = this;
     if (!player || !run) return undefined;
     const alchemist = player.hero === Hero.Oswin;
@@ -1397,6 +1477,7 @@ export class Session {
       held: [...player.fragments],
       takes: alchemist ? ALCHEMIST_BREW_FRAGMENTS : BREW_FRAGMENTS,
       potionsLeft: [...player.potions].map((drunk, potion) => most(potion) - drunk),
+      bottles: [...player.bottles],
     };
   }
 
@@ -1405,13 +1486,16 @@ export class Session {
     const bag = this.fragments();
     const health = this.health();
     const inside = this.stage === "playing" && !this.player?.leftAtSlot && health > 0;
-    if (!bag || !inside || bag.held[potion] < bag.takes || bag.potionsLeft[potion] <= 0)
-      return false;
+    const has = bag && (bag.held[potion] >= bag.takes || bag.bottles[potion] > 0);
+    if (!has || !inside || bag.potionsLeft[potion] <= 0) return false;
     // Nor one that is still working.
     return potion === Potion.Healing ? health < this.fullHealth() : this.worksFor(potion) === 0;
   }
 
-  /** Brews a potion and drinks it. The chain says when it is done: `player.potions` goes up. */
+  /**
+   * Brews a potion and drinks it, or drinks one brought from town where the
+   * fragments are missing. The chain says when it is done: `player.potions` goes up.
+   */
   brew(potion: Potion): void {
     if (this.signing || !this.canBrew(potion)) return;
     this.signing = true;
@@ -1421,7 +1505,7 @@ export class Session {
       ...brew,
       accounts: [...brew.accounts, ...this.players(AccountRole.READONLY)],
     })
-      // If it is turned down, the fragments are still there to try again.
+      // If it is turned down, what it would have taken is still there to try again.
       .catch((error) => console.warn(error))
       .finally(() => (this.signing = false));
   }
@@ -2128,6 +2212,7 @@ export class Session {
           runRent,
           mint: this.heller.mint,
           walletHeller,
+          bag: await this.bagOf(),
         }),
       ]).catch(async (error) => {
         // The crank closes for whoever takes too long. Then it is done all the same.

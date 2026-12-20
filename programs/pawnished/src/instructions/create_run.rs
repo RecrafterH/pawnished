@@ -69,6 +69,16 @@ pub struct CreateRun<'info> {
     pub escrow: Account<'info, TokenAccount>,
     #[account(mut, token::mint = mint, token::authority = wallet)]
     pub wallet_heller: Account<'info, TokenAccount>,
+    /// What the wallet bought in town: the hero takes out of it what they
+    /// may carry. Opened empty the first time a wallet goes down.
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Bag::INIT_SPACE,
+        seeds = [BAG_SEED, wallet.key().as_ref()],
+        bump
+    )]
+    pub bag: Box<Account<'info, Bag>>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
@@ -128,6 +138,10 @@ pub fn handle_create_run<'info>(
     let (worn, arm_left) = gear::put_on(&wallet, player, ctx.remaining_accounts)?;
     ctx.accounts.player.worn = worn;
     ctx.accounts.player.arm_left = arm_left;
+    let bag = &mut ctx.accounts.bag;
+    bag.wallet = wallet;
+    bag.bump = ctx.bumps.bag;
+    bag.pack(&mut ctx.accounts.player, room);
     let contract = &mut ctx.accounts.contract;
     contract.wallet = wallet;
     contract.hero = hero;

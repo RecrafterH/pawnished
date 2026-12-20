@@ -8,20 +8,24 @@ import { SEAT_COLOURS } from "./game/seats";
 import type { Town } from "./game/town";
 import { DEBTORS } from "./heroes";
 import { card, post, tell, type Receipt, type Story } from "./story";
-import { WARES } from "./wares";
+import { TOWN_WARE_PRICES, WARES, type Good } from "./wares";
 import {
   H_E_L_L_E_R as HELLER,
   LIQUIDATION_PERCENT,
   Dungeon,
   H_E_A_R_T as HEART,
   Gear,
+  HASTE_SLOTS,
   Hero,
   LOBBY_SECONDS,
   Potion,
+  POTION_HEAL,
   RoomSize,
   MASTER_WARNING_TICKS,
   SLOTS_PER_SECOND,
+  STRENGTH_SLOTS,
   TICK_SLOTS,
+  TOWN_POTION_PRICE,
 } from "./generated";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
@@ -154,7 +158,9 @@ function settlement(session: Session): [string, string][] {
   const lines: [string, string][] = [["Purse staked", coins(run.purse)]];
   // What a hero made and spent below only counts for one who got out with it.
   if (paid) {
-    if (player.heller > 0n) lines.push(["Made below, dust included", `+${coins(player.heller)}`]);
+    const made = player.heller - player.gateSale;
+    if (made > 0n) lines.push(["Made below", `+${coins(made)}`]);
+    if (player.gateSale > 0n) lines.push(["Dust sold at the gate", `+${coins(player.gateSale)}`]);
     if (player.spent > 0n) lines.push(["Wares bought", less(player.spent)]);
     if (player.thrown > 0n) lines.push(["Coins thrown at him", less(player.thrown)]);
     if (player.pledged > 0n) lines.push(["Bounties placed", less(player.pledged)]);
@@ -166,7 +172,7 @@ function settlement(session: Session): [string, string][] {
   if (cut) lines.push([`His cut, toward ${name}'s debt`, less(cut)]);
   // Whoever does not walk out leaves a share of the purse below.
   const taken = session.collected() + session.fees();
-  if (!paid && taken === 0n) lines.push(["Lost below", less(run.purse - home)]);
+  if (!paid && taken === 0n) lines.push(["Kept by the Usurer", less(run.purse - home)]);
   const standing = standings?.[player.hero];
   if (cut && standing && owing(standing) === 0n) lines.push([`${name}'s contract`, "Redeemed"]);
   return lines;
@@ -491,6 +497,60 @@ function shop(session: Session): () => void {
   };
 }
 
+/**
+ * Returns what draws the Merchant's shelf in town: a button for each potion
+ * and ware, with its price, its number key and how many are in the bag.
+ */
+function townShop(session: Session, atStall: () => boolean): () => void {
+  const [shelf, line] = [element("shelf"), element("stall-line")];
+  const goods = [
+    ...POTIONS.map(({ potion, name, icon, does }) => ({
+      good: { potion } as Good,
+      name: `Potion of ${name}`,
+      file: `ui/${icon}`,
+      does,
+      price: TOWN_POTION_PRICE,
+      held: () => session.bag.potions[potion],
+    })),
+    ...WARES.map(({ ware, name, file, does }) => ({
+      good: { ware } as Good,
+      name,
+      file: `wares/${file}`,
+      does,
+      price: TOWN_WARE_PRICES[ware],
+      held: () => session.bag.wares[ware],
+    })),
+  ];
+  const stock = goods.map(({ good, name, file, does, price, held }, i) => {
+    const button = document.createElement("button");
+    const icon = new Image();
+    [icon.src, icon.alt] = [`/assets/${file}.png`, ""];
+    const count = tag("b", "");
+    button.title = does;
+    button.append(icon, tag("span", `${i + 1} · ${name}`), tag("i", coins(price)), count);
+    button.addEventListener("click", () => void session.stockUp(good));
+    shelf.append(button);
+    return { good, button, count, held };
+  });
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    const wanted = stock[Number(key) - 1];
+    if (wanted && !repeat && atStall()) void session.stockUp(wanted.good);
+  });
+  return () => {
+    const packed = stock.reduce((sum, { held }) => sum + held(), 0);
+    write(
+      line,
+      packed > 0
+        ? "It waits in your bag. You take down what you can carry, and what you bring back up is yours again."
+        : "Stock up before you go down. Whoever falls below loses what they brought.",
+    );
+    for (const { good, button, count, held } of stock) {
+      button.disabled = !session.canStock(good);
+      write(count, `×${held()}`);
+    }
+  };
+}
+
 /** Where something is from the hero, as on a compass. */
 function compass(dx: number, dy: number): string {
   const [far, wide] = [Math.abs(dy) > 2 * Math.abs(dx), Math.abs(dx) > 2 * Math.abs(dy)];
@@ -513,9 +573,27 @@ function wayOut(session: Session): string {
 
 /** The potions, with the key that brews each and the picture of its fragments. */
 const POTIONS = [
-  { potion: Potion.Healing, key: "f", name: "healing", icon: "icon_fragment_heal_14" },
-  { potion: Potion.Haste, key: "g", name: "haste", icon: "icon_fragment_haste_14" },
-  { potion: Potion.Strength, key: "h", name: "strength", icon: "icon_fragment_strength_14" },
+  {
+    potion: Potion.Healing,
+    key: "f",
+    name: "healing",
+    icon: "icon_fragment_heal_14",
+    does: `Heals ${POTION_HEAL / HEART} hearts.`,
+  },
+  {
+    potion: Potion.Haste,
+    key: "g",
+    name: "haste",
+    icon: "icon_fragment_haste_14",
+    does: `Quicker steps for ${Number(HASTE_SLOTS) / Number(SLOTS_PER_SECOND)} seconds.`,
+  },
+  {
+    potion: Potion.Strength,
+    key: "h",
+    name: "strength",
+    icon: "icon_fragment_strength_14",
+    does: `Harder blows for ${Number(STRENGTH_SLOTS) / Number(SLOTS_PER_SECOND)} seconds.`,
+  },
 ] as const;
 
 /**
@@ -528,8 +606,9 @@ function chipText(session: Session, potion: Potion, key: string): string {
   if (!bag) return "";
   const left = potion === Potion.Healing ? 0 : session.worksFor(potion);
   if (left > 0) return `${Math.ceil(left)}s`;
-  if (session.canBrew(potion)) return key.toUpperCase();
-  return `${bag.held[potion]}/${bag.takes}`;
+  const bottles = bag.bottles[potion] > 0 ? ` ×${bag.bottles[potion]}` : "";
+  if (session.canBrew(potion)) return `${key.toUpperCase()}${bottles}`;
+  return `${bag.held[potion]}/${bag.takes}${bottles}`;
 }
 
 /** The icon of each arm on the item bar. */
@@ -869,6 +948,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const pick = showDebtors(session, atMerchant);
   const toExchange = () => element("exchange-open").click();
   element("stall-exchange").addEventListener("click", toExchange);
+  const showShelf = townShop(session, atMerchant);
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (!repeat && key.toLowerCase() === "e" && atMerchant()) toExchange();
   });
@@ -1060,7 +1140,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         const dry = bag?.potionsLeft[potion] === 0;
         write(says, bag ? (dry ? "0 left" : chipText(session, potion, key)) : "");
         shownAs.classList.toggle("ready", !!bag && session.canBrew(potion));
-        shownAs.classList.toggle("none", !bag || dry || bag.held[potion] === 0);
+        const empty = !!bag && bag.held[potion] + bag.bottles[potion] === 0;
+        shownAs.classList.toggle("none", !bag || dry || empty);
         const left = bag ? `${bag.potionsLeft[potion]} more this run` : "";
         if (shownAs.title !== left) shownAs.title = left;
       }
@@ -1143,6 +1224,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     descend.hidden = at !== "gate" || !free;
     ledger.hidden = at !== "usurer";
     stall.hidden = at !== "merchant";
+    if (!stall.hidden) showShelf();
     showWardrobe(!inRun && session.canChoose());
     if (!inRun) {
       pact.hidden = trade.hidden = exit.hidden = true;

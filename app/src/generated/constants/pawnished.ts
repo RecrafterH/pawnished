@@ -32,6 +32,10 @@ export const ARMOURED_SIGHT: number = 6;
 
 export const ATTACK_SLOTS: bigint = 40n;
 
+export const BAG_MOST: number = 9;
+
+export const BAG_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 103]);
+
 export const BANK_SEED: ReadonlyUint8Array = new Uint8Array([98, 97, 110, 107]);
 
 export const BOLT_FAR: number = 5;
@@ -408,6 +412,10 @@ export const TOLL_BURN_PERCENT: bigint = 5n;
 export const TOLL_END_PERCENT: bigint = 10n;
 
 export const TOLL_START_PERCENT: bigint = 160n;
+
+export const TOWN_POTION_PRICE: bigint = 4000000n;
+
+export const TOWN_WARE_PRICE: string = "[4000000, 5000000, 10000000, 4000000]";
 
 export const USURER_STEP_TICKS: number = 1;
 

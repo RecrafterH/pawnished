@@ -36,6 +36,7 @@ import {
   type SelfPlanAndSendFunctions,
 } from "@solana/program-client-core";
 import {
+  getBagCodec,
   getBankCodec,
   getChargesCodec,
   getContractCodec,
@@ -46,6 +47,8 @@ import {
   getRecordCodec,
   getRunCodec,
   getStubCodec,
+  type Bag,
+  type BagArgs,
   type Bank,
   type BankArgs,
   type Charges,
@@ -97,6 +100,7 @@ import {
   getSettlePlayerInstruction,
   getSettleRunInstruction,
   getStartRunInstructionAsync,
+  getStockUpInstructionAsync,
   getThrowCoinsInstruction,
   getTickRunInstruction,
   getTurnTideInstruction,
@@ -132,6 +136,7 @@ import {
   parseSettlePlayerInstruction,
   parseSettleRunInstruction,
   parseStartRunInstruction,
+  parseStockUpInstruction,
   parseThrowCoinsInstruction,
   parseTickRunInstruction,
   parseTurnTideInstruction,
@@ -188,6 +193,7 @@ import {
   type ParsedSettlePlayerInstruction,
   type ParsedSettleRunInstruction,
   type ParsedStartRunInstruction,
+  type ParsedStockUpInstruction,
   type ParsedThrowCoinsInstruction,
   type ParsedTickRunInstruction,
   type ParsedTurnTideInstruction,
@@ -202,6 +208,7 @@ import {
   type SettlePlayerInput,
   type SettleRunInput,
   type StartRunAsyncInput,
+  type StockUpAsyncInput,
   type ThrowCoinsInput,
   type TickRunInput,
   type TurnTideInput,
@@ -210,6 +217,7 @@ import {
   type UseWareInput,
 } from "../instructions";
 import {
+  findBagPda,
   findBankPda,
   findBufferMonstersPda,
   findBufferPlayerPda,
@@ -237,6 +245,7 @@ export const PAWNISHED_PROGRAM_ADDRESS =
   "JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN" as Address<"JDTnMen4dBid2xR6TCtTKxZYChnnQoGdXan3toMG7SUN">;
 
 export enum PawnishedAccount {
+  Bag,
   Bank,
   Charges,
   Contract,
@@ -253,6 +262,17 @@ export function identifyPawnishedAccount(
   account: { data: ReadonlyUint8Array } | ReadonlyUint8Array,
 ): PawnishedAccount {
   const data = "data" in account ? account.data : account;
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([209, 73, 132, 189, 4, 169, 188, 103]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedAccount.Bag;
+  }
   if (
     containsBytes(
       data,
@@ -399,6 +419,7 @@ export enum PawnishedInstruction {
   SettlePlayer,
   SettleRun,
   StartRun,
+  StockUp,
   ThrowCoins,
   TickRun,
   TurnTide,
@@ -732,6 +753,17 @@ export function identifyPawnishedInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([60, 230, 112, 43, 204, 157, 36, 121]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.StockUp;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([239, 123, 125, 237, 154, 54, 111, 240]),
       ),
       0,
@@ -840,6 +872,7 @@ export type ParsedPawnishedInstruction<
     } & ParsedSettlePlayerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.SettleRun } & ParsedSettleRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.StartRun } & ParsedStartRunInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.StockUp } & ParsedStockUpInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ThrowCoins } & ParsedThrowCoinsInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.TickRun } & ParsedTickRunInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.TurnTide } & ParsedTurnTideInstruction<TProgram>)
@@ -1052,6 +1085,13 @@ export function parsePawnishedInstruction<TProgram extends string>(
         ...parseStartRunInstruction(instruction),
       };
     }
+    case PawnishedInstruction.StockUp: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.StockUp,
+        ...parseStockUpInstruction(instruction),
+      };
+    }
     case PawnishedInstruction.ThrowCoins: {
       assertIsInstructionWithAccounts(instruction);
       return {
@@ -1112,6 +1152,7 @@ export type PawnishedPlugin = {
 };
 
 export type PawnishedPluginAccounts = {
+  bag: ReturnType<typeof getBagCodec> & SelfFetchFunctions<BagArgs, Bag>;
   bank: ReturnType<typeof getBankCodec> & SelfFetchFunctions<BankArgs, Bank>;
   charges: ReturnType<typeof getChargesCodec> & SelfFetchFunctions<ChargesArgs, Charges>;
   contract: ReturnType<typeof getContractCodec> & SelfFetchFunctions<ContractArgs, Contract>;
@@ -1242,6 +1283,10 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<StartRunAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getStartRunInstructionAsync> & SelfPlanAndSendFunctions;
+  stockUp: (
+    input: MakeOptional<StockUpAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getStockUpInstructionAsync> & SelfPlanAndSendFunctions;
   throwCoins: (
     input: ThrowCoinsInput,
     config?: { programAddress?: Address | HasAddress },
@@ -1280,6 +1325,7 @@ export type PawnishedPluginPdas = {
   run: typeof findRunPda;
   player: typeof findPlayerPda;
   record: typeof findRecordPda;
+  bag: typeof findBagPda;
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
@@ -1306,6 +1352,7 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
     return extendClient(client, {
       pawnished: <PawnishedPlugin>{
         accounts: {
+          bag: addSelfFetchFunctions(client, getBagCodec()),
           bank: addSelfFetchFunctions(client, getBankCodec()),
           charges: addSelfFetchFunctions(client, getChargesCodec()),
           contract: addSelfFetchFunctions(client, getContractCodec()),
@@ -1535,6 +1582,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          stockUp: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getStockUpInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           throwCoins: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1613,6 +1668,10 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           record: (seeds, pdaConfig) =>
             findRecordPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          bag: (seeds, pdaConfig) =>
+            findBagPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferPlayer: (seeds, pdaConfig) =>
