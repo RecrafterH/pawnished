@@ -34,7 +34,15 @@ import {
 } from "./actors";
 import { GEAR } from "../chain/gear";
 import { danger, ray } from "./danger";
-import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, RUN_HEIGHT, TILE } from "./dungeon";
+import {
+  Dungeon,
+  fitCamera,
+  GATE_LIT,
+  LIGHT_DEPTH,
+  MERCHANT_STALL,
+  RUN_HEIGHT,
+  TILE,
+} from "./dungeon";
 import { Collector, Usurer } from "./usurer";
 import { Pointer, POINTS } from "./pointer";
 import { Walking } from "./walking";
@@ -199,6 +207,8 @@ const POTIONS: { burst: EffectKey; drink: EffectKey; sound: string }[] = [
 ];
 /** A heart pops out of the monster and beats once, then flies to the hero in its last frames. */
 const HEART = { fliesAfterMs: 400, flightMs: 240 };
+/** The hero's own glow: a torch's light, this many tiles across, warm and faint. */
+const LANTERN = { key: "light", tiles: 6, tint: 0xffd9a0, alpha: 0.28 };
 const MONSTER_SOUNDS: Partial<Record<MonsterEvent, string>> = {
   windup: "windup_pounce",
   hit: "sword_hit",
@@ -283,6 +293,7 @@ const GATE_COUNTED = 5;
 /** How long a blow near the hero holds the picture, how slow it runs meanwhile, and how near is near. */
 const HIT_STOP = { ms: 55, pace: 0.05, tiles: 3 };
 /** The figure a blow leaves over a monster: how it is written, how far it rises and for how long. */
+const FIGURES = '"JetBrains Mono", monospace';
 const DAMAGE = {
   style: {
     fontFamily: "Pixelify Sans",
@@ -349,6 +360,13 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
     loader.spritesheet(key, `assets/${file}`, { frameWidth: size, frameHeight: size });
   }
   for (const { good, icon } of GOODS) loader.image(`loot_${good}`, `assets/icons/${icon}.png`);
+}
+
+/**
+ * The sounds of a run. There are many, and none is heard in town, so the
+ * square does not wait for them: they are fetched once it is up.
+ */
+export function loadRunSounds(loader: Phaser.Loader.LoaderPlugin): void {
   for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
 }
 
@@ -391,6 +409,8 @@ export class Play extends Phaser.Scene {
   private map?: Drawn;
   private dungeon?: Dungeon;
   private hero?: HeroActor;
+  /** The glow the hero carries, so that they are found in the darkest room. */
+  private lantern?: Phaser.GameObjects.Image;
   private rivals = new Map<number, RivalActor>();
   private outSince?: number;
   private watched?: RivalActor;
@@ -511,6 +531,7 @@ export class Play extends Phaser.Scene {
       this.monsters[index ?? -1]?.shrug();
     }
     this.hero!.update(session.hero.x, session.hero.y, session.facing, bumped ? SHOVE_MS : stepMs);
+    this.lantern?.setPosition(this.hero!.sprite.x, this.hero!.sprite.y);
     const inside = !!session.player && session.isInside(session.player);
     const { floor } = session;
     this.toGate!.point(
@@ -870,6 +891,13 @@ export class Play extends Phaser.Scene {
     this.houndsOut = false;
     this.moon = this.session.moonIsUp();
     this.dungeon!.showGate(this.gateOpen ? GATE_LIT : 0);
+    this.lantern = this.add
+      .image(this.hero.sprite.x, this.hero.sprite.y, LANTERN.key)
+      .setDisplaySize(LANTERN.tiles * TILE, LANTERN.tiles * TILE)
+      .setTint(LANTERN.tint)
+      .setAlpha(LANTERN.alpha)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(LIGHT_DEPTH + 1);
     this.cameras.main.startFollow(this.hero.sprite, true, 0.2, 0.2);
     this.cameras.main.centerOn(this.hero.sprite.x, this.hero.sprite.y);
 
@@ -1118,6 +1146,8 @@ export class Play extends Phaser.Scene {
     this.queued = undefined;
     this.hero?.destroy();
     this.hero = undefined;
+    this.lantern?.destroy();
+    this.lantern = undefined;
     this.rivals.forEach((rival) => rival.destroy());
     this.rivals.clear();
     this.monsters.forEach((monster) => monster.destroy());
@@ -1341,7 +1371,8 @@ export class Play extends Phaser.Scene {
       .setOrigin(1, 1)
       .setScale(0.5);
     const figure = this.add
-      .text(at.x, at.y, text, { ...DAMAGE.style, color })
+      // Fractions are told in the font of the figures: its 5 is not taken for an S.
+      .text(at.x, at.y, text, { ...DAMAGE.style, fontFamily: FIGURES, color })
       .setOrigin(0, 1)
       .setResolution(this.cameras.main.zoom);
     for (const shown of [picture, figure]) {

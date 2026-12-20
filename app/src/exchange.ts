@@ -120,6 +120,10 @@ export function showExchange(session: Session): void {
     return card(lot.gear, line, { left: lot.left }, price, buy, tag("small", why), more);
   };
 
+  /** A row of cards under the name of what they have in common. */
+  const lot = (name: string, cards: HTMLElement[]) =>
+    cards.length > 0 ? [tag("li", name, "heading"), ...cards] : [];
+
   const buying = () => {
     const lots = opened === undefined ? [] : offered(opened);
     // A kind that was looked into and has sold out is shut again.
@@ -133,18 +137,28 @@ export function showExchange(session: Session): void {
       back.append(shut, tag("b", `${GEAR[opened].name} · ${lots.length} on offer`));
       return [back, ...lots.map((lot) => offer(lot, `Offered by ${session.names.of(lot.seller)}`))];
     }
-    return KINDS.map((gear) => {
+    // What can be bought comes first. The rest is shown for what there is to find.
+    const [up, rest]: HTMLElement[][] = [[], []];
+    for (const gear of KINDS) {
       const [cheapest, ...others] = offered(gear);
-      const last = session.trade.lastPrice[gear] ?? 0n;
-      const sold = last ? `Last sold for ${heller(last)}.` : "None sold yet.";
-      if (!cheapest) return card(gear, sold, { held: false }, tag("small", "None on offer"));
+      if (!cheapest) {
+        const last = session.trade.lastPrice[gear] ?? 0n;
+        const sold = last ? `Last sold for ${heller(last)}.` : "None sold yet.";
+        rest.push(card(gear, sold, { held: false }, tag("small", "None on offer")));
+        continue;
+      }
       const all = button(`All ${others.length + 1} on offer`, () => {
         opened = gear;
         fill();
       });
       all.className = "more";
-      return offer(cheapest, GEAR[gear].does, others.length > 0 ? all : undefined);
-    });
+      up.push(offer(cheapest, GEAR[gear].does, others.length > 0 ? all : undefined));
+    }
+    const nothing = "Nothing on offer right now. Carry something out and list it.";
+    return [
+      ...(up.length > 0 ? lot("On offer", up) : [tag("li", nothing, "word")]),
+      ...lot("What can be found", rest),
+    ];
   };
 
   /** A ticket of the wallet's to put a price on. `count` of them are alike, and one is listed. */
@@ -192,20 +206,30 @@ export function showExchange(session: Session): void {
     return card(ticket.gear, pays, { left: 0 }, tag("strong", coins(SCRAP_PRICE)), scrap, keep);
   };
 
-  /** The wallet's tickets, kind by kind. Those that are alike share a card; every arm has its own. */
-  const selling = () =>
-    KINDS.flatMap((gear) => {
+  /**
+   * The wallet's tickets in three lots: what is on offer, what can be put on
+   * offer, and the arms with nothing left in them. Those that are alike share
+   * a card; every arm has its own.
+   */
+  const selling = () => {
+    const [up, free, used]: HTMLElement[][] = [[], [], []];
+    for (const gear of KINDS) {
       const mine = session.tickets.filter((ticket) => ticket.gear === gear);
-      const up = mine.flatMap((ticket) => {
+      const rest = mine.filter((ticket) => {
         const lot = session.lotOf(ticket);
-        return lot ? [listed(ticket, lot)] : [];
+        if (lot) up.push(listed(ticket, lot));
+        return !lot;
       });
-      const rest = mine.filter((ticket) => !session.lotOf(ticket));
-      if (rest.length === 0) return up;
-      if (!GEAR[gear].arm) return [...up, unlisted(rest[0], rest.length)];
-      const arms = rest.map((arm) => (arm.charges?.left === 0 ? spent(arm) : unlisted(arm, 1)));
-      return [...up, ...arms];
-    });
+      if (rest.length === 0) continue;
+      if (!GEAR[gear].arm) free.push(unlisted(rest[0], rest.length));
+      else
+        for (const arm of rest) {
+          if (arm.charges?.left === 0) used.push(spent(arm));
+          else free.push(unlisted(arm, 1));
+        }
+    }
+    return [...lot("On offer", up), ...lot("To sell", free), ...lot("Spent", used)];
+  };
 
   function fill(): void {
     for (const [name, at] of Object.entries(tabs)) {
@@ -219,7 +243,8 @@ export function showExchange(session: Session): void {
       const line = tag("li");
       line.append(
         tag("b", GEAR[gear as Ticket["gear"]].name),
-        tag("span", heller(price)),
+        // The coin before it says what it is counted in.
+        tag("span", coins(price)),
         tag("small", ago(at)),
       );
       return line;

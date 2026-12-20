@@ -37,6 +37,14 @@ async function ping(url: string): Promise<number> {
   }
 }
 
+/**
+ * A region named in `VITE_REGION` is played in whatever answers fastest, for
+ * trying one out. The crank reads this file too, and has no such setting.
+ */
+const FIXED = { asia: Region.Asia, europe: Region.Europe, america: Region.America }[
+  String(import.meta.env?.VITE_REGION ?? "").toLowerCase()
+];
+
 let nearest: Promise<Region> | undefined;
 
 /**
@@ -45,6 +53,7 @@ let nearest: Promise<Region> | undefined;
  * The private rollup stands in one place, so nobody is sent there unasked.
  */
 export function nearestRegion(): Promise<Region> {
+  if (FIXED !== undefined) return Promise.resolve(FIXED);
   return (nearest ??= (async () => {
     const regions = [Region.Asia, Region.Europe, Region.America];
     const times = await Promise.all(regions.map((region) => ping(ROLLUPS[region])));

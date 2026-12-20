@@ -179,7 +179,16 @@ const TOWNSFOLK = ["merchant", "tollkeeper", "cosmetics"];
  */
 const REACT = { sheet: "merchant_react", of: "merchant", frames: 4, ms: 130, tiles: 3 };
 
+/** Where a hero falls: a flash at their feet, and how long they are drawn over everything. */
+const FALL = { key: "fall_flash", size: 48, frames: 4, ms: 60, seenMs: 1000 };
+/** Added to the depth of a figure that is drawn over the others near it. */
+const OVER = 10_000;
+
 export function loadActors(loader: Phaser.Loader.LoaderPlugin): void {
+  loader.spritesheet(FALL.key, `assets/fx/${FALL.key}_${FALL.size}.png`, {
+    frameWidth: FALL.size,
+    frameHeight: FALL.size,
+  });
   const sheet = (key: string, size: number) =>
     loader.spritesheet(key, `assets/sprites/${key}_${size}.png`, {
       frameWidth: size,
@@ -239,6 +248,11 @@ export function animateActors(anims: Phaser.Animations.AnimationManager): void {
     add(sheet, PLAIN_ATTACK_CLIPS, COLUMNS);
   }
   for (const one of TOWNSFOLK) add(one, { idle: CLIPS.idle }, COLUMNS);
+  anims.create({
+    key: FALL.key,
+    frames: anims.generateFrameNumbers(FALL.key, { start: 0, end: FALL.frames - 1 }),
+    duration: FALL.frames * FALL.ms,
+  });
   anims.create({
     key: `${REACT.of}.react.${Direction.Down}`,
     frames: anims.generateFrameNumbers(REACT.sheet, { start: 0, end: REACT.frames - 1 }),
@@ -462,11 +476,14 @@ class Actor {
     });
   }
 
+  /** Until when the figure is drawn over whatever stands in front of it. */
+  protected over = 0;
+
   /** Keeps the shadow under the feet and the figure in front of what is behind it. */
-  private settle(): void {
+  protected settle(): void {
     const { sprite } = this;
     this.shadow.setPosition(sprite.x, sprite.y).setDepth(sprite.y - 1);
-    sprite.setDepth(sprite.y);
+    sprite.setDepth(sprite.y + (this.scene.time.now < this.over ? OVER : 0));
     this.tag
       ?.setPosition(sprite.x, sprite.y - TAG_HEIGHT)
       .setDepth(sprite.y + 1)
@@ -616,7 +633,13 @@ export class HeroActor extends Actor {
   fall(): void {
     if (this.fallen) return;
     this.fallen = true;
-    // The last frame stays: the hero lies where they fell.
+    // The last frame stays: the hero lies where they fell. For a moment
+    // they are drawn over whatever felled them, with a flash at their feet.
+    this.over = this.scene.time.now + FALL.seenMs;
+    this.settle();
+    const { x, y, depth } = this.sprite;
+    const flash = this.scene.add.sprite(x, y, FALL.key).setDepth(depth - 0.5);
+    flash.play(FALL.key).once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => flash.destroy());
     this.act("death", () => {});
   }
 }

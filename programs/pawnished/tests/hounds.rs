@@ -4,9 +4,9 @@ use {
     common::*,
     pawnished::{
         monsters::{Kind, Monster, HOUNDS, MASTER},
-        HOUNDS_A_HERO, HOUND_HEALTH, HOUND_HIT, HOUND_PACK, HOUND_WAVES, LATE_TOLL_PERCENT,
-        MAX_HOUNDS, MAX_TICKS_PER_CALL, SOLO_TOLL_PERCENT, TICK_SLOTS, TOLL_END_PERCENT,
-        WAKE_DISTANCE,
+        HOUNDS_A_HERO, HOUND_HEALTH, HOUND_HIT, HOUND_PACK, HOUND_WAVES, IMP_AFTER_GATE_TICKS,
+        LATE_TOLL_PERCENT, MAX_HOUNDS, MAX_TICKS_PER_CALL, SOLO_TOLL_PERCENT, TICK_SLOTS,
+        TOLL_END_PERCENT, WAKE_DISTANCE,
     },
     Direction::Left,
 };
@@ -73,11 +73,10 @@ fn the_run_goes_on_when_time_is_up_and_the_hounds_are_loosed() {
     let map = Map::of(&state);
     for hound in pack {
         assert_eq!((hound.kind, hound.health), (Kind::Hound, HOUND_HEALTH));
-        assert!(map
-            .lairs()
-            .contains(&hound.home.map(|[x, y]| (x, y)).unwrap()));
-        let home = hound.home.unwrap();
-        assert!(home[0].abs_diff(x) + home[1].abs_diff(y) >= WAKE_DISTANCE);
+        // It may have taken its first step by now.
+        let near = |&(lx, ly): &(u8, u8)| hound.x.abs_diff(lx) + hound.y.abs_diff(ly) <= 1;
+        assert!(map.lairs().iter().any(near));
+        assert!(hound.x.abs_diff(x) + hound.y.abs_diff(y) + 1 >= WAKE_DISTANCE);
     }
 }
 
@@ -171,6 +170,46 @@ fn a_hound_bites_hard() {
 }
 
 #[test]
+fn a_hound_that_loses_its_prey_behind_a_wall_comes_out_of_another_lair() {
+    let (mut w, host, run) = before_time_is_up();
+    let map = first_map(RoomSize::Squad);
+    let (x, y) = position(&w, run, &host);
+    // The nearest floor in the hero's row with a wall right in its way that
+    // a step to the side does not get it past.
+    let behind = |to: u8| {
+        let next = if to < x { to + 1 } else { to - 1 };
+        to.abs_diff(x) > 1
+            && !map.is_wall(to, y)
+            && (y - 1..=y + 1).all(|row| map.is_wall(next, row))
+    };
+    let from = (1..u8::MAX)
+        .filter(|&to| behind(to))
+        .min_by_key(|to| to.abs_diff(x));
+    let from = from.expect("a wall across the hero's row");
+    w.set_monsters(run, |monsters| {
+        // Whatever bit them on the way here does not count.
+        monsters.damage[0] = 0;
+        monsters.hounds = 1;
+        // The rest of the first wave is not in this.
+        for hound in &mut monsters.list[HOUNDS..] {
+            hound.health = 0;
+        }
+        monsters.list[HOUNDS] = Monster {
+            kind: Kind::Hound,
+            x: from,
+            y,
+            health: HOUND_HEALTH,
+            ..Default::default()
+        };
+    });
+
+    // It runs to and fro in its corner a while. Then it is sent again, and bites.
+    let before_the_next = wave(&w, run) - 2;
+    w.ticks(run, before_the_next);
+    assert!(w.monsters(run).damage[0] > 0);
+}
+
+#[test]
 fn the_later_waves_run_faster() {
     /// How often the quickest hound moved in the four ticks after a wave.
     fn steps(waves: u8) -> usize {
@@ -245,7 +284,7 @@ fn a_late_tick_with_the_hounds_out_fits_the_budget() {
         monsters.health = [u16::MAX; 8];
         monsters.master_at = 1;
     });
-    w.ticks(run, gate + 1);
+    w.ticks(run, gate + IMP_AFTER_GATE_TICKS + 1);
     let up = w.run(run).time_up_tick();
     w.set_monsters(run, |monsters| monsters.ticks = up);
     w.ticks(run, 2);

@@ -43,9 +43,9 @@ svg {
 
 /*
  * Everything the page lays over the game grows with the window. The title
- * measures itself against the window instead.
+ * and the loading screen measure themselves against the window instead.
  */
-body > div:not(#game, #touch, #title) {
+body > div:not(#game, #touch, #title, #loading) {
   zoom: var(--ui, 1);
 }
 
@@ -133,11 +133,13 @@ body > div:not(#game, #touch, #title) {
 
 /* Two turns are drawn: the picture stands for the word, which stays for whoever cannot see it. */
 #banner.escaped,
+#banner.fell,
 #banner.liquidated {
   background: none;
 }
 
 #banner.escaped b,
+#banner.fell b,
 #banner.locked b,
 #banner.liquidated b {
   display: block;
@@ -151,6 +153,12 @@ body > div:not(#game, #touch, #title) {
   background: url("/assets/ui/banner_escaped_240x44.png") center / contain no-repeat;
 }
 
+#banner.fell b {
+  width: min(720px, 92vw);
+  aspect-ratio: 240 / 44;
+  background: url("/assets/ui/banner_you_fell_240x44.png") center / contain no-repeat;
+}
+
 #banner.locked b {
   width: min(720px, 92vw);
   aspect-ratio: 240 / 44;
@@ -162,7 +170,11 @@ body > div:not(#game, #touch, #title) {
   display: none;
 }
 
-#banner.escaped i {
+#banner.fell p i {
+  color: var(--ember);
+}
+
+#banner:is(.escaped, .fell, .liquidated) i {
   position: absolute;
   top: 27%;
   left: 72%;
@@ -179,10 +191,16 @@ body > div:not(#game, #touch, #title) {
 
 /* The stamp comes down in four frames and stays. */
 #banner.liquidated b {
-  width: min(682px, 92vw);
-  aspect-ratio: 341 / 149;
-  background: url("/assets/fx/stamp_liquidated_land_4.png") 100% 0 / 400% 100%;
-  animation: frames 0.28s steps(4, jump-none);
+  width: min(840px, 92vw);
+  aspect-ratio: 280 / 44;
+  background: url("/assets/ui/banner_liquidated_280x44.png") center / contain no-repeat;
+}
+
+/* His banner is longer, and its slot sits farther along. */
+#banner.liquidated i {
+  left: 76%;
+  width: 20%;
+  color: var(--violet);
 }
 
 @keyframes frames {
@@ -288,6 +306,7 @@ body > div:not(#game, #touch, #title) {
 
 /* What the hero carries and their hearts, and under them the debt, if there is one: a long line of it wraps. */
 .purse {
+  position: relative;
   flex-direction: column;
   align-items: stretch;
   min-width: 262px;
@@ -324,6 +343,103 @@ kbd {
   color: var(--amber);
   font-weight: 700;
   font-size: 16px;
+}
+
+#gate-in,
+#run-time,
+.clock:not(.before) #patience {
+  display: none;
+}
+
+/*
+ * Until the gate opens the wait for it is the clock: what it counts to on
+ * the left, a bar that fills as it nears, and the run's own time under it.
+ */
+.clock.before {
+  display: grid;
+  grid-template: "what time" "way time" "bar bar" "run run" / 1fr auto;
+  gap: 4px 28px;
+  align-items: center;
+  min-width: 300px;
+}
+
+.clock.before #gate-in {
+  display: block;
+  grid-area: what;
+  align-self: end;
+  color: var(--verdigris);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.clock.before #time {
+  grid-area: time;
+}
+
+/* Amber is for coins: a word of advice is bone. */
+.clock.before #way {
+  grid-area: way;
+  align-self: start;
+  color: var(--bone);
+  font-weight: 500;
+}
+
+.clock.before #patience {
+  grid-area: bar;
+  width: 100%;
+  height: 6px;
+  margin-top: 8px;
+  background: #1d2d32;
+}
+
+.clock.before #patience div {
+  background: var(--verdigris);
+}
+
+.clock.before #run-time {
+  display: block;
+  grid-area: run;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+.clock.before #roster {
+  grid-column: 1 / -1;
+}
+
+/* What the Merchant would pay for all that is carried, on a small plate under the purse. */
+#carrying {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  margin: 0;
+  padding: 4px 12px;
+  border: 2px solid var(--verdigris);
+  background: var(--ink);
+  color: var(--mist);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+#carrying[hidden] {
+  display: none;
+}
+
+#carrying b {
+  color: var(--bone);
+  font-size: 18px;
+}
+
+#carrying b::before,
+.good b::before {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: var(--amber);
+  content: "";
 }
 
 /* Who else is in the run: a square in each one's colour, dim once they have fallen, hollow once they are out. */
@@ -379,7 +495,7 @@ kbd {
 
 #brew,
 #belt,
-#pouch {
+#goods {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -519,54 +635,65 @@ kbd {
   display: none;
 }
 
-/* What the Merchant pays for a piece of each good, what the pouch holds of it, and what the next kill leaves. */
-#pouch {
-  display: grid;
-  gap: 2px;
-  align-content: center;
+/* How much of each good the hero carries, what the Merchant pays for a piece, and the way that price is heading. */
+#goods {
+  gap: 14px;
   padding-right: 4px;
-  font-size: 13px;
   white-space: nowrap;
 }
 
-#goods {
+.good {
   display: flex;
-  gap: 10px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 2px solid transparent;
 }
 
-/* A good: its picture, its price with the way it is heading, the last half minute and what is carried. */
-.good {
-  display: grid;
-  grid-template-columns: 16px auto auto;
-  gap: 0 4px;
-  align-items: center;
+.good.changed {
+  animation: changed 150ms;
+}
+
+@keyframes changed {
+  from,
+  to {
+    border-color: var(--verdigris);
+  }
+}
+
+.good i {
+  width: 32px;
+  height: 32px;
+}
+
+.offer i {
+  width: 16px;
+  height: 16px;
 }
 
 :is(.good, .offer) i {
-  width: 16px;
-  height: 16px;
   background-size: contain;
   image-rendering: pixelated;
 }
 
-.good b {
-  grid-column: 2 / -1;
-  font-weight: normal;
-  font-size: 15px;
-}
-
-.good svg {
-  grid-column: 1 / 3;
-  width: 40px;
-  height: 12px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.5;
-}
-
-.good small {
+/* How much is carried, large, and beside it what a piece fetches. */
+.good strong {
   color: var(--bone);
-  font-size: 11px;
+  font-size: 26px;
+}
+
+.good b {
+  font-weight: normal;
+  font-size: 14px;
+}
+
+/* A good the hero has none of shows no amount and stands back, so that what they carry stands out. */
+.good.none strong {
+  display: none;
+}
+
+.good.none :is(i, b) {
+  opacity: 0.5;
 }
 
 /* The good this run is after wears a stud. */
@@ -583,12 +710,6 @@ kbd {
 
 #story-best:empty {
   display: none;
-}
-
-/* What the next kill leaves. It only ever falls. */
-#drop {
-  grid-column: 1 / -1;
-  color: var(--mist);
 }
 
 /*
@@ -686,11 +807,11 @@ kbd {
   grid-column: 1 / -1;
   align-self: start;
   box-sizing: border-box;
-  width: 80px;
+  width: 96px;
   height: 36px;
   margin-top: 24px;
   padding-left: 50px;
-  background: url("/assets/ui/stalls/price_tag_40x18.png") 0 0 / 80px 36px;
+  background: url("/assets/ui/stalls/price_tag_48x18.png") 0 0 / 96px 36px;
   color: #3a2a1c;
   font-weight: 700;
   line-height: 36px;
@@ -705,6 +826,12 @@ kbd {
 
 #stall .ware {
   width: 84px;
+}
+
+/* In town every price is a whole number, and the narrow tag leaves room for seven wares. */
+#stall .ware .tag {
+  width: 80px;
+  background: url("/assets/ui/stalls/price_tag_40x18.png") 0 0 / 80px 36px;
 }
 
 /* What the thing under the pointer does, or else which keys buy. */
@@ -783,8 +910,17 @@ kbd {
   max-width: 42vw;
   margin: 0;
   transform: translateX(-50%);
-  color: var(--violet);
+  color: var(--bone);
   font-weight: 700;
+}
+
+/* Violet is the Usurer's alone, and ember is danger. The market and the rest are told in bone. */
+#omen[data-tone="usurer"] {
+  color: var(--violet);
+}
+
+#omen[data-tone="danger"] {
+  color: var(--ember);
 }
 
 /* The Mintmaster's health, under the news, for as long as he is up. */
@@ -1356,6 +1492,17 @@ button.tab:active {
 #note {
   margin: 0;
   font-size: 16px;
+  white-space: pre-line;
+}
+
+#note.busy::before {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: url("/assets/ui/loading/heller_spin_32.png") 0 0 / 800% 100%;
+  image-rendering: pixelated;
+  animation: coin-turn 800ms steps(8, jump-none) infinite;
+  content: "";
 }
 
 #keys {
@@ -1390,6 +1537,12 @@ h2 {
   gap: 10px;
   width: min(820px, 100%);
   padding: 14px 16px 18px;
+}
+
+/* A room is being opened: the choice is made, and stands back. */
+#descend.opening :is(#ways, #rooms) {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 #descend .head {
@@ -1664,7 +1817,10 @@ h2 {
 
 /* The pawn ticket a run left in the wallet, shown with its verdict. */
 #ticket {
+  position: relative;
   display: flex;
+  /* Room for the button that puts it away. */
+  padding-right: 56px;
   align-items: center;
   gap: 14px;
 }
@@ -1876,7 +2032,6 @@ button:active {
 
 /* What lies over the game: the title, the pages of the bar and the story of a run. */
 #title,
-#return,
 #book,
 #exchange,
 #cast,
@@ -1888,7 +2043,6 @@ button:active {
 }
 
 #title[hidden],
-#return[hidden],
 #book[hidden],
 #exchange[hidden],
 #cast[hidden],
@@ -2089,9 +2243,103 @@ button:active {
   margin: 0;
 }
 
+/* Whose account it is, as large as the name on a debtor's contract. */
 #account .lead {
-  font-size: 17px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding-right: 36px;
+  font:
+    700 26px "Pixelify Sans",
+    sans-serif;
+}
+
+#account hr {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--slate);
+}
+
+/* What is seldom wanted is a link, not a button. */
+#account button.link {
+  align-self: flex-start;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid currentcolor;
+  background: none;
+  box-shadow: none;
+  color: var(--mist);
+  font-size: 13px;
+  font-weight: 400;
+  translate: none;
+}
+
+#account .lead button.link {
+  color: var(--verdigris);
+  font-size: 12px;
+}
+
+#account button.link:hover,
+#account button.link:focus-visible {
+  color: var(--bone);
+}
+
+/* A guest's account lives in one browser, and is told so in ember. */
+#account .chip {
+  align-self: flex-start;
+  padding: 3px 8px;
+  background: #ff5c5c2e;
+  color: var(--ember);
+  font-size: 12px;
   font-weight: 700;
+}
+
+/* The wallet in figures: its HELLER, and its pawn tickets. */
+#account .holds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: baseline;
+}
+
+#account .holds p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#account .holds b {
+  color: var(--bone);
+  font-size: 24px;
+}
+
+#account .holds i {
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  background: url("/assets/logo/heller_token_32.png") center / contain;
+  image-rendering: pixelated;
+}
+
+#account .row button {
+  flex: 1;
+}
+
+/* The one thing a guest is asked to do. */
+#account button.keep {
+  display: grid;
+  gap: 2px;
+  height: 58px;
+  font-size: 17px;
+}
+
+#account button.keep small {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 #account .small,
@@ -2201,7 +2449,8 @@ button:active {
 }
 
 #account-shut,
-#story-shut {
+#story-shut,
+#ticket-shut {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -2211,11 +2460,205 @@ button:active {
   box-shadow: none;
 }
 
-/* Shown over the square while the page finds the run it was in. */
-#return {
-  display: grid;
-  place-items: center;
+/*
+ * Shown until there is something to look at: while the square is opened, or
+ * while the page finds the run it was in. A short wait shows nothing at all.
+ */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
   background: var(--ink);
+  animation: loading-in 150ms 400ms both;
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+#loading.now {
+  animation-delay: 0s;
+}
+
+#loading[hidden],
+#loading:has(~ #title:not([hidden])) {
+  display: none;
+}
+
+/* The picture's own shape, large enough to cover the window, so words keep their place on it. */
+#loading .stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
+  container-type: size;
+}
+
+#loading-scene {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+#loading p,
+#loading h2 {
+  margin: 0;
+}
+
+#loading .pitch {
+  position: absolute;
+  top: 51%;
+  width: 100%;
+  color: #e8e0cfa6;
+  font:
+    500 2.6cqh "Pixelify Sans",
+    sans-serif;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+#loading.rejoin .pitch {
+  display: none;
+}
+
+#loading .where {
+  position: absolute;
+  top: 63.5%;
+  display: grid;
+  gap: 1.6cqh;
+  justify-items: center;
+  width: 100%;
+}
+
+#loading.rejoin .where {
+  top: 60.5%;
+}
+
+#loading .turning {
+  display: flex;
+  gap: 2cqh;
+  align-items: center;
+  font:
+    500 2.7cqh "JetBrains Mono",
+    monospace;
+}
+
+#loading.rejoin .turning {
+  color: var(--verdigris);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The coin turns for as long as the wait lasts, so the screen never looks stuck. */
+#loading .turning i {
+  width: 5.9cqh;
+  height: 5.9cqh;
+  background: url("/assets/ui/loading/heller_spin_32.png") 0 0 / 800% 100%;
+  image-rendering: pixelated;
+  animation: coin-turn 800ms steps(8, jump-none) infinite;
+}
+
+@keyframes coin-turn {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+#loading-place {
+  color: var(--bone);
+  font:
+    700 7.4cqh "Pixelify Sans",
+    sans-serif;
+  line-height: 1;
+  text-shadow: 0.37cqh 0.37cqh 0 var(--ink);
+  text-transform: uppercase;
+}
+
+#loading-place:empty,
+#loading-state:empty {
+  display: none;
+}
+
+#loading-state {
+  display: flex;
+  gap: 5cqh;
+  margin-top: 1cqh;
+  color: #e8e0cfa6;
+  font:
+    400 3.1cqh "JetBrains Mono",
+    monospace;
+}
+
+#loading-state b {
+  color: var(--bone);
+  font-weight: 400;
+}
+
+#loading-state :is(.held, .debt)::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  background: var(--amber);
+  content: "";
+}
+
+#loading-state .debt::before {
+  border-radius: 2px;
+  background: var(--violet);
+}
+
+#loading-tip,
+#loading-slow {
+  position: absolute;
+  right: 24px;
+  bottom: 5vh;
+  left: 24px;
+  color: #e8e0cfa6;
+  font:
+    400 max(14px, 2.6vh) "JetBrains Mono",
+    monospace;
+  text-align: center;
+}
+
+#loading-tip b {
+  color: var(--verdigris);
+  font-weight: 500;
+}
+
+#loading-tip.usurer b {
+  color: var(--violet);
+}
+
+#loading-slow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+#loading-slow[hidden],
+#loading:not(.rejoin) #loading-square {
+  display: none;
+}
+
+#loading-slow p {
+  color: var(--bone);
+}
+
+#loading-slow button {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
 }
 
 /*
@@ -2725,8 +3168,7 @@ button:active {
   font-weight: 700;
 }
 
-#book-shut,
-#exchange-shut {
+#book-shut {
   order: 2;
   margin-top: 14px;
   white-space: nowrap;
@@ -2827,8 +3269,56 @@ button:active {
   image-rendering: pixelated;
 }
 
+/*
+ * The sales are a short list: their board is as tall as what is on it and
+ * no taller, and narrow enough to stand beside the tickets on a laptop.
+ */
+#exchange section:last-of-type {
+  align-self: start;
+  width: min(380px, 100%);
+  min-height: 0;
+}
+
 #exchange section:first-of-type {
   width: min(840px, 100%);
+}
+
+#exchange header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/*
+ * Beside each other the two boards fit the window: the page stays where it
+ * is, and the tickets are scrolled under their title and tabs.
+ */
+@media (min-width: 900px) {
+  #exchange {
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  #exchange::after {
+    display: none;
+  }
+
+  #exchange section {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+  }
+
+  #exchange-lots {
+    flex: 1;
+    min-height: 0;
+    padding-right: 8px;
+    overflow-y: auto;
+    scrollbar-color: var(--verdigris) transparent;
+    scrollbar-width: thin;
+  }
 }
 
 #exchange .tabs button {
@@ -3034,6 +3524,21 @@ button:active {
   text-decoration: underline;
 }
 
+/* The name of a lot of tickets on the Sell tab, over its cards. */
+/* Said in place of the offers when there are none. */
+#exchange-lots .word {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+#exchange-lots .heading {
+  grid-column: 1 / -1;
+  color: var(--mist);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .back {
   display: flex;
   grid-column: 1 / -1;
@@ -3043,7 +3548,22 @@ button:active {
 }
 
 #exchange-sales li {
+  grid-template-columns: 1fr auto auto;
   border-color: #e8e0cf26;
+}
+
+#exchange-sales b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#exchange-sales span {
+  color: var(--amber);
+}
+
+#exchange-sales span::before {
+  content: "● ";
 }
 
 #exchange-note {
@@ -3058,6 +3578,24 @@ button:active {
   padding: 24px;
   overflow-y: auto;
   background: #0b1418cc;
+}
+
+/* Until Solana has the run, the story is its headline and what is being waited for. */
+#story-pending {
+  display: none;
+  color: var(--mist);
+}
+
+#story.pending #story-pending {
+  display: block;
+}
+
+#story.pending :is(.bill, .row, #story-shut, #story-lines, #story-room) {
+  display: none;
+}
+
+#story.pending .panel {
+  grid-template-columns: auto;
 }
 
 /* On the left how he tells it, on the right what the chain paid and took. */

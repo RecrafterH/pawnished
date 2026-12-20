@@ -4,7 +4,7 @@ use {
     common::*,
     pawnished::{
         monsters::{Kind, Monster, MASTER},
-        CALM_TICKS, MASTER_BLANKS, MASTER_DUST_PERCENT, MASTER_WARNING_TICKS,
+        CALM_TICKS, MASTER_BLANKS, MASTER_DUST_PERCENT, MASTER_QUIET_TICKS, MASTER_WARNING_TICKS,
         MASTER_WITHIN_PERCENT, MINTMASTER_HIT, MINTMASTER_REST_TICKS, MINTMASTER_WINDUP_TICKS,
         RESPAWN_TICKS, ROAM_TICKS, SLIME_DROP_PERCENT, SLIME_HEALTH, TICK_SLOTS,
     },
@@ -66,7 +66,7 @@ fn the_dice_set_when_he_wakes_as_the_gate_opens() {
     let open_for = (RoomSize::Squad.run_slots() / TICK_SLOTS) as u32 - gate;
     let at = w.monsters(run).master_at;
     // The press is heard for five seconds first.
-    let soonest = gate + MASTER_WARNING_TICKS;
+    let soonest = gate + MASTER_QUIET_TICKS + MASTER_WARNING_TICKS;
     let window = soonest..soonest + open_for * MASTER_WITHIN_PERCENT / 100;
     assert!(window.contains(&at), "{at} is not in {window:?}");
     assert_eq!(mintmaster(&w, run).health, 0);

@@ -129,7 +129,7 @@ import { buy, cancel, list, lots, scrap, trade, type Lot, type Trade } from "./e
 import { ARM_FAR, GEAR, showing, ticketsOf, TOKEN_2022, type Slot, type Ticket } from "./gear";
 import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Stock } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
-import { Refused } from "./errors";
+import { inWords, Refused } from "./errors";
 import { GOODS, priceAt, salePrice, tideAt } from "./market";
 import { nameless, Names, Taken } from "./names";
 import type { Heller } from "./heller";
@@ -150,6 +150,12 @@ import {
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
+
+/** How often the page looks at the wallet and the last run when it opens, and how long between. */
+const [LOOKS, LOOK_AGAIN_MS] = [3, 800];
+
+/** Said while the hero goes down to a run. */
+const WALKING_DOWN = "Walking down…";
 
 export type Stage = "idle" | "entering" | "waiting" | "playing" | "leaving" | "over";
 
@@ -303,6 +309,8 @@ export class Session {
   stage: Stage = "idle";
   /** One line for the player about what is going on. */
   note = "";
+  /** The run being gone down to, as Solana had it when its lobby closed. */
+  heading?: Run;
   run?: Run;
   monsters?: Monsters;
   player?: PlayerState;
@@ -695,7 +703,7 @@ export class Session {
     } catch (error) {
       // If someone else was quicker, the next look at the lobby shows the room has gone.
       const quicker = error instanceof Refused && error.code === PAWNISHED_ERROR__ALREADY_STARTED;
-      if (!quicker) this.note = error instanceof Error ? error.message : String(error);
+      if (!quicker) this.note = inWords(error);
     } finally {
       this.signing = false;
     }
@@ -779,14 +787,19 @@ export class Session {
   async resume(invited?: Address): Promise<void> {
     if (this.stage !== "idle") return;
     this.stage = "entering";
+    let free = false;
     await this.attempt(async () => {
       // The Exchange is a comfort too: the way in never waits on it.
-      await Promise.all([this.count(), this.browse().catch(() => {})]);
+      const looked = Promise.all([this.count(), this.browse().catch(() => {})]);
+      // A run that is on comes first. The wallet is counted beside it.
+      looked.catch((error) => console.warn(error));
       if (await this.pickUp()) return;
+      await looked;
       await this.collectTickets();
       this.stage = "idle";
-      if (invited) await this.join(invited);
-    });
+      free = true;
+    }, LOOKS);
+    if (free && invited) await this.join(invited);
   }
 
   /** Looks into the wallet, and into the Usurer's book on its debtors. */
@@ -893,7 +906,7 @@ export class Session {
       await this.pay(async (signers) => [await build(signers)]);
     } catch (error) {
       console.error(error);
-      this.note = error instanceof Error ? error.message : String(error);
+      this.note = inWords(error);
     }
     // Refused or not, the Exchange may look different by now.
     await Promise.all([this.count(), this.browse()]).catch(console.error);
@@ -918,6 +931,7 @@ export class Session {
    * there, and is tried again the next time the wallet is looked into.
    */
   private async collectTickets(): Promise<void> {
+    let written = false;
     for (const [hero, standing] of (this.standings ?? []).entries()) {
       if (!standing.ticket) continue;
       const due = standing.ticket;
@@ -930,10 +944,13 @@ export class Session {
         () => {
           if (mint && due.gear !== Gear.None) this.ticket = { mint, gear: due.gear };
           standing.ticket = undefined;
+          written = true;
         },
         (error) => console.warn(error),
       );
     }
+    // The wallet holds one more now, for the Pawn Book and the Exchange to show.
+    if (written) await this.count().catch((error) => console.warn(error));
   }
 
   /** Where the wallet's bag is kept. */
@@ -987,7 +1004,7 @@ export class Session {
       } catch (error) {
         for (const refused of goods) this.shelve(refused, -1);
         console.error(error);
-        this.note = error instanceof Error ? error.message : String(error);
+        this.note = inWords(error);
       }
     }
     this.stocking = false;
@@ -1025,7 +1042,7 @@ export class Session {
         // The count below puts the book and the wallet back to what Solana holds.
         this.dues.length = 0;
         console.error(error);
-        this.note = error instanceof Error ? error.message : String(error);
+        this.note = inWords(error);
       }
     }
     this.paying = false;
@@ -1097,6 +1114,16 @@ export class Session {
   /** Where the run is kept, for anyone who wants to look it up. */
   get address(): Address | undefined {
     return this.at?.run;
+  }
+
+  /** Whether the hero is on the way down to a run. */
+  goingDown(): boolean {
+    return this.note === WALKING_DOWN;
+  }
+
+  /** Whether a wallet's own window is open, waiting for a yes. */
+  confirming(): boolean {
+    return this.sponsor.asking;
   }
 
   /** Whether a run is on screen: one being played, or one just ended and on its way home. */
@@ -1678,12 +1705,6 @@ export class Session {
     return (drop(stake) * monsters.lootLeft) / budget;
   }
 
-  /** What the next kill leaves our hero, at par. */
-  killPays(): bigint {
-    const { run, player } = this;
-    return run && player ? this.dropFor(run.purse + player.borrowed) : 0n;
-  }
-
   /**
    * The hero's fragments by the potion their colour brews, what a potion
    * takes of them and how many of each the hero may still drink. Each kind
@@ -2149,7 +2170,8 @@ export class Session {
     const found = "Fetching the run you were in…";
     if (atHome) return this.wrapUp(found);
 
-    this.note = "Walking down…";
+    this.heading = left;
+    this.note = WALKING_DOWN;
     const rollup = this.rollup;
     const arrived = await this.eventually(async () => {
       const account = await rollup.fetch(run);
@@ -2540,21 +2562,21 @@ export class Session {
   }
 
   /** Runs one leg of the journey; if it fails, says so and lets the player try again. */
-  private async attempt(leg: () => Promise<void>): Promise<void> {
+  private async attempt(leg: () => Promise<void>, tries = 1): Promise<void> {
     try {
       await leg();
     } catch (error) {
       console.error(error);
+      // A look that the network dropped is taken again before the player hears of it.
+      if (tries > 1 && isSolanaError(error)) {
+        await sleep(LOOK_AGAIN_MS);
+        return this.attempt(leg, tries - 1);
+      }
       clearInterval(this.beat);
       this.rollup?.close();
       this.rollup = undefined;
       this.stage = "idle";
-      // What the network itself answers is not written for a player.
-      this.note = isSolanaError(error)
-        ? "Solana did not take that. Try once more."
-        : error instanceof Error
-          ? error.message
-          : String(error);
+      this.note = inWords(error);
     }
   }
 }

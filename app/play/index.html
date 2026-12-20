@@ -27,11 +27,14 @@
           </div>
           <span id="owed"></span>
         </div>
+        <p id="carrying" hidden>carrying ≈ <b></b></p>
       </div>
       <div class="panel clock">
+        <span id="gate-in">Gate opens in</span>
         <span id="time" class="figure"></span>
         <span id="way"></span>
-        <div id="patience" role="img" aria-label="The Usurer's patience"><div></div></div>
+        <div id="patience" role="img" aria-label="The wait for the gate"><div></div></div>
+        <span id="run-time"></span>
         <div id="roster"></div>
       </div>
       <p id="omen" class="panel" hidden></p>
@@ -59,11 +62,8 @@
         <div id="arm" class="slot" title="A found arm">
           <i id="arm-icon"></i><b id="arm-count" class="key"></b>
         </div>
-        <div id="pouch">
-          <div id="goods"></div>
-          <span id="drop"></span>
-        </div>
-        <div id="owing" class="slot"><i></i></div>
+        <div id="goods"></div>
+        <div id="owing" class="slot"><i></i><b class="key">Loan</b></div>
       </div>
     </div>
     <div id="pact" class="counter paper" hidden>
@@ -179,6 +179,7 @@
             </div>
           </div>
           <div id="ticket" class="panel" hidden>
+            <button id="ticket-shut" class="quiet" aria-label="Close">✕</button>
             <div class="sealed"><img id="ticket-picture" alt="A pawn ticket" /></div>
             <div>
               <p id="ticket-name"></p>
@@ -213,6 +214,7 @@
               <p class="caption">The Usurer's account</p>
               <p id="story-title"></p>
               <div id="story-lines"></div>
+              <p id="story-pending"></p>
               <ol id="story-room"></ol>
             </div>
           </div>
@@ -265,7 +267,10 @@
     </div>
     <div id="exchange" class="leaves" role="dialog" aria-label="The Pawn Exchange" hidden>
       <section>
-        <h2>The Pawn Exchange</h2>
+        <header>
+          <h2>The Pawn Exchange</h2>
+          <button id="exchange-shut" class="quiet">Esc · Close</button>
+        </header>
         <p id="exchange-purse"></p>
         <div class="tabs" role="tablist">
           <button id="exchange-buy" role="tab">Buy</button>
@@ -290,7 +295,6 @@
           </ul>
         </details>
       </section>
-      <button id="exchange-shut">Esc · Close the Exchange</button>
     </div>
     <div id="cast" role="dialog" aria-label="Choose your debtor" hidden>
       <header>
@@ -304,11 +308,26 @@
     <div id="account" role="dialog" aria-label="Your account" hidden>
       <div class="panel">
         <button id="account-shut" class="quiet" aria-label="Close">✕</button>
-        <h2>Your account</h2>
         <div id="account-body"></div>
       </div>
     </div>
-    <div id="return" hidden><p class="panel">Back to your run…</p></div>
+    <div id="loading">
+      <div class="stage">
+        <img id="loading-scene" src="/assets/ui/loading/loading_lobby_480x270.png" alt="" />
+        <p class="pitch">Borrow. Trade. Get liquidated.</p>
+        <div class="where">
+          <p class="turning"><i></i><span id="loading-status">Opening the square…</span></p>
+          <h2 id="loading-place"></h2>
+          <p id="loading-state"></p>
+        </div>
+      </div>
+      <p id="loading-tip"></p>
+      <div id="loading-slow" hidden>
+        <p id="loading-late">Taking longer than usual.</p>
+        <button id="loading-again" class="quiet">Try again</button>
+        <button id="loading-square" class="quiet">Back to the square</button>
+      </div>
+    </div>
     <div id="title" hidden>
       <div class="scene" aria-hidden="true">
         <img src="/assets/title/title_bg_320x180.png" alt="" />

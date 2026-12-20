@@ -257,6 +257,25 @@ fn the_merchant_pays_for_the_iron_of_a_spent_arm_and_the_ticket_is_gone() {
 }
 
 #[test]
+fn an_arm_from_before_the_count_was_kept_is_spent_and_scrapped() {
+    let mut w = World::new();
+    let seller = Keypair::new();
+    let mint = found(&mut w, &seller, Gear::Hammer);
+    // Its record was never written: nobody owns the address.
+    let mut record = w
+        .svm
+        .get_account_for(Base, &charges_address(&mint))
+        .unwrap();
+    (record.owner, record.data) = (Pubkey::default(), Vec::new());
+    w.svm.set_account(charges_address(&mint), record).unwrap();
+
+    fails_with(w.list(&seller, &mint, PRICE), "Spent");
+    let had = w.pocket(&seller.pubkey());
+    w.scrap(&seller, &mint).unwrap();
+    assert_eq!(w.pocket(&seller.pubkey()), had + SCRAP_PRICE);
+}
+
+#[test]
 fn an_arm_whose_last_charges_are_down_in_a_run_is_not_scrapped() {
     let mut w = World::new();
     let seller = Keypair::new();

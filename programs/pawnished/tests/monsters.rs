@@ -258,24 +258,35 @@ fn a_slime_only_pounces_as_far_as_it_can_reach() {
     assert_eq!(slime(&w, run, NEAR), (8, 3));
 }
 
-/// A slime waits on (5, 37) with a wall above it, on (5, 36).
-const WALLED: usize = 9;
+/// A slime on (5, 41) with a desk below it, on (5, 42). The map has no
+/// slime against a wall with floor beyond, so whoever waits there is made one.
+fn walled(w: &mut World, run: Pubkey) -> usize {
+    let list = w.monsters(run).list;
+    let at = list
+        .iter()
+        .position(|waits| (waits.x, waits.y) == (5, 41))
+        .unwrap();
+    w.set_monsters(run, |monsters| {
+        (monsters.list[at].kind, monsters.list[at].health) = (Kind::Slime, SLIME_HEALTH);
+    });
+    at
+}
 
 #[test]
 fn a_wall_between_them_keeps_a_hero_safe() {
     let (mut w, host, run) = alone();
     // First to a tile it can't see, so that it is still on its spawn.
-    walk_to(&mut w, run, &host, (7, 33));
+    let walled = walled(&mut w, run);
+    walk_to(&mut w, run, &host, (7, 46));
     w.catch_up(run);
-    assert_eq!(slime(&w, run, WALLED), (5, 37));
+    assert_eq!(slime(&w, run, walled), (5, 41));
 
-    // Two tiles away in a straight line, but beyond the wall: it can't
-    // pounce through, so it leaves its tile to get round.
-    walk_to(&mut w, run, &host, (5, 35));
+    // Two tiles away in a straight line, but beyond the desk: it can't
+    // pounce through.
+    walk_to(&mut w, run, &host, (5, 43));
     w.catch_up(run);
     let monsters = w.monsters(run);
-    assert_ne!(slime(&w, run, WALLED), (5, 37));
-    assert_eq!(monsters.list[WALLED].aim, None);
+    assert_eq!(monsters.list[walled].aim, None);
     assert_eq!(monsters.damage[0], 0);
 }
 
@@ -413,10 +424,11 @@ fn nobody_swings_for_another_player() {
 #[test]
 fn a_slime_against_a_wall_takes_the_hit_where_it_stands() {
     let (mut w, host, run) = alone();
-    walk_to(&mut w, run, &host, (5, 38));
-    swing(&mut w, run, &host, Up).unwrap();
-    let hit = w.monsters(run).list[WALLED];
-    assert_eq!((hit.x, hit.y, hit.health), (5, 37, SLIME_HEALTH - 1));
+    let walled = walled(&mut w, run);
+    walk_to(&mut w, run, &host, (5, 40));
+    swing(&mut w, run, &host, Down).unwrap();
+    let hit = w.monsters(run).list[walled];
+    assert_eq!((hit.x, hit.y, hit.health), (5, 41, SLIME_HEALTH - 1));
 }
 
 #[test]

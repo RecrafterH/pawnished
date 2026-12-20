@@ -25,7 +25,7 @@ const FLOOR_DEPTH = -1;
 const FLIPPED_X = 0x80000000;
 const FLIPPED_Y = 0x40000000;
 const TURNED = 0xe0000000;
-const LIGHT_DEPTH = 1_000_000;
+export const LIGHT_DEPTH = 1_000_000;
 
 /** The drawn map of the town above the dungeon. */
 export const TOWN: Drawn = { name: "town", gate: 0 };
@@ -79,6 +79,12 @@ const OVERGROWN = {
   path: "floor_path",
   step: 2,
   deep: 4,
+  /**
+   * Where a path ends it has an edge of its own, ragged and clear beyond:
+   * sixteen tiles in rows of four, tile n for a path that goes on to the
+   * sides in n (1 up, 2 right, 4 down, 8 left).
+   */
+  edges: { key: "blackwood_path_edges", file: "tiles/blackwood_path_edges_32.png", columns: 4 },
 };
 /**
  * Every room of the wood has ground of its own, and in a doorway the two
@@ -87,8 +93,6 @@ const OVERGROWN = {
  * the trees along the edge of a room.
  */
 const DOORWAY = 2;
-/** Fog is drawn as whole square tiles, which shows in a lit room. It is left out. */
-const LEFT_OUT = "fog";
 /** A tile that changes its picture: where it is and the pictures it runs through. */
 type Flicker = {
   tile: Phaser.Tilemaps.Tile;
@@ -157,6 +161,7 @@ export class Dungeon {
       markers.filter((m) => STANDING.has(m.type)).forEach((m) => image(pictureOf(m), pictureOf(m)));
       const [gate, apron] = [GATE.of(sets[0]), GATE.apronOf(sets[0])];
       image(apron.key, apron.file);
+      if (sets[0] === OVERGROWN.place) image(OVERGROWN.edges.key, OVERGROWN.edges.file);
       for (const { key, file } of [LIGHT, ...Object.values(LIGHTS)]) image(key, file);
       for (const { key, file } of [gate, SWIRL]) {
         if (scene.textures.exists(key)) continue;
@@ -260,19 +265,21 @@ export class Dungeon {
       if (type !== "tilelayer" || name === "collision" || !laid?.some(Boolean)) continue;
       const wood = place === OVERGROWN.place && name === OVERGROWN.layer;
       const data = wood ? this.trodden(drawn, laid, kinds) : laid;
+      const edges = wood ? this.edged(drawn, data, kinds) : undefined;
       const layer = map.createBlankLayer(name, sheets)!.setDepth(FLOOR_DEPTH);
       data.forEach((cell, at) => {
         if (cell === 0) return;
         // The top bits say which way the tile is turned.
         const gid = cell & ~TURNED;
-        if (kinds.get(gid) === LEFT_OUT) return;
+        // The edge of a path is drawn over the ground with the tufts, not as a tile.
+        if (edges?.has(at)) return;
         const tile = layer.putTileAt(gid, at % drawn.width, Math.floor(at / drawn.width))!;
         tile.flipX = (cell & FLIPPED_X) !== 0;
         tile.flipY = (cell & FLIPPED_Y) !== 0;
         const frames = animated.get(gid);
         if (frames) this.flickers.push({ tile, frames, length: frames[frames.length - 1].until });
       });
-      if (wood) this.things.push(this.overgrow(scene, drawn, tilesets, data, kinds));
+      if (edges) this.things.push(this.overgrow(scene, drawn, tilesets, data, kinds, edges));
     }
 
     for (const marker of markers) {
@@ -392,8 +399,35 @@ export class Dungeon {
   }
 
   /**
-   * Draws the tufts where two kinds of ground meet, over the layer they are
-   * on: a picture as large as the map, made once.
+   * The tiles of a path that it ends at, and for each the sides it goes on
+   * to. A wall counts as more path: a path ends on open ground only.
+   */
+  private edged(drawn: Tiled, ground: number[], kinds: Map<number, string>): Map<number, number> {
+    const path = (x: number, y: number) =>
+      x < 0 ||
+      y < 0 ||
+      x >= drawn.width ||
+      y >= drawn.height ||
+      this.walls[y * drawn.width + x] ||
+      kinds.get(ground[y * drawn.width + x] & ~TURNED) === OVERGROWN.path;
+    const edges = new Map<number, number>();
+    ground.forEach((cell, at) => {
+      const [x, y] = [at % drawn.width, Math.floor(at / drawn.width)];
+      if (this.walls[at] || kinds.get(cell & ~TURNED) !== OVERGROWN.path) return;
+      const sides =
+        Number(path(x, y - 1)) |
+        (Number(path(x + 1, y)) << 1) |
+        (Number(path(x, y + 1)) << 2) |
+        (Number(path(x - 1, y)) << 3);
+      if (sides !== 15) edges.set(at, sides);
+    });
+    return edges;
+  }
+
+  /**
+   * Draws the edges of the paths, and the tufts where two other kinds of
+   * ground meet, over the layer they are on: a picture as large as the map,
+   * made once.
    */
   private overgrow(
     scene: Phaser.Scene,
@@ -401,6 +435,7 @@ export class Dungeon {
     tilesets: Tileset[],
     ground: number[],
     kinds: Map<number, string>,
+    edges: Map<number, number>,
   ): Phaser.GameObjects.Image {
     const key = "overgrown";
     if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -417,7 +452,7 @@ export class Dungeon {
       return { sheet, x: (at % columns) * TILE, y: Math.floor(at / columns) * TILE };
     };
     const floor = (x: number, y: number) =>
-      x < drawn.width && y < drawn.height && !this.walls[y * drawn.width + x]
+      x >= 0 && y >= 0 && x < drawn.width && y < drawn.height && !this.walls[y * drawn.width + x]
         ? ground[y * drawn.width + x] & ~TURNED
         : 0;
     for (let y = 0; y < drawn.height; y++) {
@@ -432,6 +467,9 @@ export class Dungeon {
           if (!there || kinds.get(here) === kinds.get(there)) continue;
           // The path is grown over, whichever side of the edge it is on.
           const inward = kinds.get(here) === path;
+          // Unless it has an edge of its own there.
+          const pathAt = inward ? y * drawn.width + x : (y + dy) * drawn.width + x + dx;
+          if ((inward || kinds.get(there) === path) && edges.has(pathAt)) continue;
           const from = inward ? there : here;
           const [tx, ty] = inward ? [x, y] : [x + dx, y + dy];
           const { sheet, x: sx, y: sy } = cut(from);
@@ -450,6 +488,29 @@ export class Dungeon {
           }
         }
       }
+    }
+    const { key: sheet, columns } = OVERGROWN.edges;
+    const cuts = scene.textures.get(sheet).getSourceImage() as CanvasImageSource;
+    const around = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ];
+    for (const [at, sides] of edges) {
+      const [tx, ty] = [at % drawn.width, Math.floor(at / drawn.width)];
+      const [x, y] = [tx * TILE, ty * TILE];
+      // Beyond its edge lies the ground the path ends on: that of the first side it does not go on to.
+      const beyond = around
+        .filter((_, side) => !(sides & (1 << side)))
+        .map(([dx, dy]) => floor(tx + dx, ty + dy))
+        .find((gid) => gid && kinds.get(gid) !== path);
+      if (beyond) {
+        const { sheet: from, x: fx, y: fy } = cut(beyond);
+        pen.drawImage(from, fx, fy, TILE, TILE, x, y, TILE, TILE);
+      }
+      const [sx, sy] = [(sides % columns) * TILE, Math.floor(sides / columns) * TILE];
+      pen.drawImage(cuts, sx, sy, TILE, TILE, x, y, TILE, TILE);
     }
     canvas.refresh();
     return scene.add.image(0, 0, key).setOrigin(0).setDepth(FLOOR_DEPTH);

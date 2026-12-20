@@ -8,6 +8,11 @@ import { canSignIn, sendCode, signedInAs, signIn, signOut } from "./signin";
 import { connect, disconnect, wallets } from "./wallet";
 
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+/** An e-mail address with most of it left out: enough to know it by, and safe in a screenshot. */
+const masked = (email: string) => {
+  const [who, where = ""] = email.split("@");
+  return `${who.slice(0, 2)}…@…${where.slice(-8)}`;
+};
 
 /** How long the copy button says that it has copied. */
 const COPIED_MS = 1200;
@@ -217,7 +222,7 @@ export function showAccount(session: Session): void {
       const wanted = name.value.trim();
       const wrong = nameFault(wanted);
       if (wrong) return askName(wrong);
-      body.replaceChildren(tag("p", "One moment…", "waiting"));
+      body.replaceChildren(tag("p", "Writing your name on Solana…", "waiting"));
       try {
         await session.rename(wanted);
         draw();
@@ -254,12 +259,43 @@ export function showAccount(session: Session): void {
       .then(() => session.use())
       .then(draw);
 
+  /** A link in the running text: smaller than a button, for what is seldom wanted. */
+  const link = (label: string, act: () => void) => {
+    const made = tag("button", label, "link");
+    made.addEventListener("click", act);
+    return made;
+  };
+
+  /** What the wallet holds, in figures: its HELLER and its pawn tickets. */
+  const holdings = () => {
+    const made = tag("div", "", "holds");
+    const heller = tag("p", "", "heller");
+    const purse = session.pocket === undefined ? "…" : coins(session.pocket);
+    heller.append(tag("i"), tag("b", purse), tag("span", "HELLER"));
+    const tickets = tag("p");
+    const count = session.tickets.length;
+    tickets.append(
+      tag("b", String(count)),
+      tag("span", count === 1 ? "pawn ticket" : "pawn tickets"),
+    );
+    made.append(heller, tickets);
+    return made;
+  };
+
+  /** Shuts the panel and opens one of the bar's pages. */
+  const go = (label: string, key: string, page: string) => {
+    const made = button(label, () => {
+      shut();
+      element(page).click();
+    });
+    made.append(" ", tag("kbd", key));
+    return made;
+  };
+
   const draw = () => {
     const [connected, email] = [session.connected(), signedInAs()];
     onEnter = undefined;
     write();
-    const holds =
-      session.pocket === undefined ? "" : `${coins(session.pocket)} HELLER in this wallet.`;
     // Who plays is said at any time. It can only change between runs, and
     // not while the page is still finding out whether one is on.
     const fixed = !session.canChangeWallet();
@@ -275,44 +311,50 @@ export function showAccount(session: Session): void {
         ...(came?.heller ? [`${coins(came.heller)} HELLER`] : []),
         ...(came?.tickets ? [tickets] : []),
       ].join(" and ");
+      const named = tag("p", session.name(), "lead");
+      if (!fixed) named.append(link("rename", () => askName()));
       return body.replaceChildren(
-        tag("p", session.name(), "lead"),
-        tag("p", email ? `Signed in as ${email}` : "Playing for your own wallet", "small"),
+        named,
+        tag("p", email ? `Signed in with e-mail · ${masked(email)}` : "Your own wallet", "small"),
+        tag("hr"),
+        holdings(),
         wallet(connected),
-        tag("p", holds),
+        ...(email ? [tag("p", "The same on every browser you sign in on.", "small")] : []),
         ...(came ? [tag("p", `${what} came over from your guest account.`, "small")] : []),
-        fixed
-          ? later
-          : row(
-              button("Change name", () => askName()),
-              button(email ? "Sign out" : "Disconnect", leave(email ? signOut : disconnect)),
-            ),
+        row(go("Pawn Book", "B", "book-open"), go("Exchange", "X", "exchange-open")),
+        ...(fixed
+          ? [later]
+          : [
+              link(email ? "Sign out" : "Disconnect", leave(email ? signOut : disconnect)),
+              tag("p", "Your HELLER and tickets stay with the account.", "small"),
+            ]),
       );
     }
     const guest = [
       tag("p", session.name(), "lead"),
-      tag(
-        "p",
-        "A guest account. Its wallet was made in this browser and lives only here.",
-        "small",
-      ),
-      wallet(session.wallet()),
-      tag("p", holds),
+      tag("p", "this browser only", "chip"),
+      tag("hr"),
+      tag("p", "What this browser holds", "small"),
+      holdings(),
     ];
-    if (fixed) return body.replaceChildren(...guest, later);
+    if (fixed) return body.replaceChildren(...guest, wallet(session.wallet()), later);
+    const keep = button(
+      canSignIn ? "Sign in to keep them" : "Connect a wallet to keep them",
+      () => (canSignIn ? askEmail() : choose()),
+      false,
+    );
+    if (canSignIn) keep.append(tag("small", "with your e-mail · no password"));
+    keep.classList.add("keep");
     body.replaceChildren(
       ...guest,
       tag(
         "p",
-        canSignIn
-          ? "Sign in, and you play for a wallet that follows you to every browser. Your HELLER and pawn tickets come along, and you can take a name."
-          : "Connect a wallet to play for it. Your HELLER and pawn tickets come along, and you can take a name.",
-        "small",
+        "Clear this browser and they are gone. Sign in and they come with you, to every browser.",
       ),
-      row(
-        ...(canSignIn ? [button("Sign in with e-mail", askEmail, false)] : []),
-        button("Connect a wallet", choose),
-      ),
+      keep,
+      row(...(canSignIn ? [button("Connect a wallet", choose)] : []), button("Keep playing", shut)),
+      wallet(session.wallet()),
+      tag("p", "Your HELLER and tickets move with you when you sign in.", "small"),
     );
   };
 

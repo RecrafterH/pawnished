@@ -223,13 +223,15 @@ export const HOUND_HIT: number = 15;
 
 export const HOUND_REACH: number = 3;
 
-export const HOUND_REST_TICKS: number = 2;
+export const HOUND_REST_TICKS: number = 4;
 
 export const HOUND_STEP_TICKS: number = 2;
 
 export const HOUND_WAVES: number = 3;
 
 export const HOUND_WINDUP_TICKS: number = 2;
+
+export const IMP_AFTER_GATE_TICKS: number = 20;
 
 export const IMP_HEALTH: number = 1;
 
@@ -288,6 +290,8 @@ export const MALLET_PUSH: number = 2;
 export const MASTER_ARM_PERCENT: bigint = 50n;
 
 export const MASTER_DUST_PERCENT: bigint = 25n;
+
+export const MASTER_QUIET_TICKS: number = 40;
 
 export const MASTER_WARNING_TICKS: number = 20;
 
@@ -441,7 +445,7 @@ export const SNARE_TICKS: number = 6;
 
 export const SOLO_COLLECTION_FEE_PERCENT: bigint = 3n;
 
-export const SOLO_TOLL_PERCENT: bigint = 30n;
+export const SOLO_TOLL_PERCENT: bigint = 20n;
 
 export const SOLO_WINDUP_TICKS: number = 3;
 

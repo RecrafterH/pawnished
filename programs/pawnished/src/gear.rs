@@ -21,11 +21,14 @@ pub fn charges_of(mint: &Pubkey) -> Pubkey {
 }
 
 /// What is left in an arm, read from the record of its charges. Nothing
-/// for what is no arm: only an arm has anything to count, and a ticket
-/// written out before there were arms has no record at all.
+/// for what is no arm: only an arm has anything to count. An arm written
+/// out before the count was kept has no record, and nothing left in it.
 pub fn left_in(gear: Gear, record: &AccountInfo) -> Result<Option<u16>> {
     if gear.charges().0 == 0 {
         return Ok(None);
+    }
+    if record.owner != &crate::ID {
+        return Ok(Some(0));
     }
     let data = record.try_borrow_data()?;
     Ok(Some(Charges::try_deserialize(&mut &data[..])?.left))

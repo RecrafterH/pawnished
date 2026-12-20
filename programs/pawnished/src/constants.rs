@@ -152,8 +152,18 @@ pub const HOUND_REACH: u8 = 3;
 pub const HOUND_HIT: u16 = HEART * 3 / 2;
 #[constant]
 pub const HOUND_WINDUP_TICKS: u8 = 2;
+/// It rests a second after a leap, so one hound alone takes about six
+/// seconds over a hero in full health: time enough to turn on it or run.
 #[constant]
-pub const HOUND_REST_TICKS: u8 = 2;
+pub const HOUND_REST_TICKS: u8 = 4;
+/// A hound's step that brings it no nearer to its prey counts this much
+/// against it, and one that does takes one off again.
+pub const HOUND_ASTRAY: u8 = 3;
+/// At this count a hound has lost its prey behind a wall, and comes out of
+/// another lair that no hero can see.
+pub const HOUND_LOST: u8 = 12;
+/// How many of the nearest lairs it may come out of.
+pub const HOUND_LAIRS: usize = 3;
 
 /// The most places on a map where a chest may stand, and the most chests a
 /// run puts out.
@@ -426,10 +436,19 @@ pub const COLLECTION_FEE_BURN_PERCENT: u64 = 10;
 #[constant]
 pub const MASTER_WITHIN_PERCENT: u32 = 10;
 
-/// He is heard for five seconds before he gets up: the dice never pick a
-/// moment sooner than that after the gate has opened.
+/// He is heard for five seconds before he gets up.
 #[constant]
 pub const MASTER_WARNING_TICKS: u32 = 20;
+
+/// And he is not heard for the first ten seconds after the gate has
+/// opened: the dice never pick a moment sooner. The gate, the Usurer's imp
+/// and the master each get their own moment that way.
+#[constant]
+pub const MASTER_QUIET_TICKS: u32 = 40;
+
+/// The imp is sent this long after the gate has opened, five seconds.
+#[constant]
+pub const IMP_AFTER_GATE_TICKS: u32 = 20;
 
 /// He notices players this many steps away, and goes back to his press when
 /// nobody is.
@@ -846,9 +865,10 @@ pub const TOLL_END_PERCENT: u64 = 10;
 #[constant]
 pub const LATE_TOLL_PERCENT: u64 = 60;
 
-/// A hero alone down there pays this share of the toll.
+/// A hero alone down there pays this share of the toll: nobody is left
+/// behind for them to out-wait, and a fair run should come out ahead.
 #[constant]
-pub const SOLO_TOLL_PERCENT: u64 = 30;
+pub const SOLO_TOLL_PERCENT: u64 = 20;
 
 /// Of a toll, this share is burned. The rest goes to the vault.
 #[constant]

@@ -4,8 +4,9 @@ use {
     common::*,
     pawnished::{
         monsters::{Kind, Monster, IMPS},
-        COLLECTION_FEE_BURN_PERCENT, COLLECTION_FEE_PERCENT, IMP_HEALTH, IMP_REST_TICKS,
-        IMP_WINDUP_TICKS, RESPAWN_TICKS, SOLO_COLLECTION_FEE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
+        COLLECTION_FEE_BURN_PERCENT, COLLECTION_FEE_PERCENT, IMP_AFTER_GATE_TICKS, IMP_HEALTH,
+        IMP_REST_TICKS, IMP_WINDUP_TICKS, RESPAWN_TICKS, SOLO_COLLECTION_FEE_PERCENT, TICK_SLOTS,
+        WAKE_DISTANCE,
     },
     Direction::Up,
 };
@@ -26,8 +27,9 @@ fn after_the_gate(loan: u64, slots: u64) -> (World, Keypair, Pubkey) {
     }
     walk_to(&mut w, run, &host, gate(RoomSize::Squad));
     w.set_monsters(run, |monsters| monsters.health[0] = u16::MAX);
-    let opens = w.run(run).gate_opens_at_slot();
-    w.svm.warp_to_slot(opens + slots);
+    // The imps are sent a little after the gate has opened.
+    let sent = w.run(run).gate_opens_at_slot() + IMP_AFTER_GATE_TICKS as u64 * TICK_SLOTS;
+    w.svm.warp_to_slot(sent + slots);
     w.catch_up(run);
     w.ticks(run, 1);
     (w, host, run)
@@ -62,12 +64,12 @@ fn nobody_is_sent_after_a_hero_who_owes_nothing() {
 }
 
 #[test]
-fn an_imp_comes_for_a_debtor_as_the_gate_opens() {
+fn an_imp_comes_for_a_debtor_soon_after_the_gate_opens() {
     let (mut w, host, run) = alone();
     walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, LOAN).unwrap();
-    let opens = w.run(run).gate_opens_at_slot();
-    w.svm.warp_to_slot(opens - 2 * TICK_SLOTS);
+    let sent = w.run(run).gate_opens_at_slot() + IMP_AFTER_GATE_TICKS as u64 * TICK_SLOTS;
+    w.svm.warp_to_slot(sent - 2 * TICK_SLOTS);
     w.catch_up(run);
     assert!(imps(&w, run).is_empty());
 

@@ -5,8 +5,8 @@ use {
     pawnished::{
         monsters::{Kind, Monster, HOARDER, IMPS, MASTER},
         DEBT_STIR_PERCENT, HEART_HEAL, HEART_SLOTS, HOARDER_DISTANCE, HOARDER_HEALTH,
-        HOARDER_TICKS, LOAN_PURSES, MAX_TICKS_PER_CALL, RESPAWN_TICKS, SLIME_DROP_PERCENT,
-        SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
+        HOARDER_TICKS, IMP_AFTER_GATE_TICKS, LOAN_PURSES, MAX_TICKS_PER_CALL, RESPAWN_TICKS,
+        SLIME_DROP_PERCENT, SLIME_HEALTH, SURGE_PERCENT, TICK_SLOTS, WAKE_DISTANCE,
     },
 };
 
@@ -327,7 +327,7 @@ fn a_late_tick_after_the_surge_fits_the_budget() {
         monsters.master_at = 1;
     });
     let gate = w.run(run).gate_tick();
-    w.ticks(run, gate + 1);
+    w.ticks(run, gate + IMP_AFTER_GATE_TICKS + 1);
     // The surge fills the list up to the Mintmaster's place and the imps'.
     let pack = slimes_awake(&w, run);
     assert_eq!(pack, IMPS + everyone.len());

@@ -293,7 +293,9 @@ pub struct Monster {
     /// Set while it winds up: the direction it will pounce in.
     pub aim: Option<Direction>,
     /// The tile it rose on, which it wanders about while nobody is in sight.
-    /// None for one that stays where it is, as the Hoarder does.
+    /// None for one that stays where it is, as the Hoarder does. A hound
+    /// wanders nowhere: it keeps here how far it has strayed from its prey,
+    /// see `HOUND_LOST`.
     pub home: Option<[u8; 2]>,
     /// The way it looks. A Safeback's shell covers it from there.
     pub facing: Direction,
@@ -319,7 +321,7 @@ impl Monster {
             x,
             y,
             health: kind.health(room),
-            home: (kind != Kind::Hoarder && kind != Kind::Dragon).then_some([x, y]),
+            home: (!matches!(kind, Kind::Hoarder | Kind::Dragon | Kind::Hound)).then_some([x, y]),
             ..Default::default()
         }
     }
@@ -884,12 +886,15 @@ impl Monsters {
             } else {
                 // It turns to whoever it is after, but not while it rests:
                 // that is when a hero gets behind a Safeback.
-                if ready {
+                // A hound looks the way it runs: that is what it goes by at
+                // a wall.
+                if ready && kind != Kind::Hound {
                     monster.facing = toward((monster.x, monster.y), to);
                 }
                 match aim(map, monster, to) {
                     Some(direction) if ready => {
                         monster.aim = Some(direction);
+                        monster.facing = direction;
                         monster.wait = kind.windup_ticks(run.room, moon);
                     }
                     // A bot does not stand in reach while it rests: it takes
@@ -909,6 +914,33 @@ impl Monsters {
                     // A Safeback that rests does not crawl on either, nor
                     // the Mintmaster walk, and an imp stays where its grab
                     // left it: the moment to get away from one, or at it.
+                    None if steps && kind == Kind::Hound => {
+                        let gap = |(x, y): (u8, u8)| x.abs_diff(to.0) + y.abs_diff(to.1);
+                        let was = gap((monster.x, monster.y));
+                        ((monster.x, monster.y), monster.facing) =
+                            self.hunt(map, players, monster, to);
+                        // A step that brings it no nearer is a step along a
+                        // wall. After too many of those it has lost them,
+                        // and the Usurer sends it out of another lair.
+                        let lost = monster.home.map_or(0, |[steps, _]| steps);
+                        let lost = if gap((monster.x, monster.y)) < was {
+                            lost.saturating_sub(1)
+                        } else {
+                            // No further than lost: it may wait there for a lair to come free.
+                            (lost + HOUND_ASTRAY).min(HOUND_LOST)
+                        };
+                        monster.home = Some([lost, 0]);
+                        if lost >= HOUND_LOST {
+                            let mut lairs = self.free_lairs(map, players);
+                            lairs.sort_unstable_by_key(|&lair| gap(lair));
+                            // Not always the nearest: that may be the one it is lost behind.
+                            let near = lairs.len().min(HOUND_LAIRS);
+                            if near > 0 {
+                                let lair = lairs[self.ticks as usize % near];
+                                (monster.x, monster.y, monster.home) = (lair.0, lair.1, None);
+                            }
+                        }
+                    }
                     None if steps && (ready || kind.chases_while_it_rests()) => {
                         (monster.x, monster.y) = self.approach(map, players, monster, to)
                     }
@@ -925,7 +957,10 @@ impl Monsters {
     /// about. Each has its own tick for a step, so they do not all take
     /// one at once. A bot looks the way it walks.
     fn wander(&mut self, map: &Map, players: Players, monster: &mut Monster, i: usize) {
-        let Some(home) = monster.home else { return };
+        // A hound has no home: what it keeps there is no tile.
+        let Some(home) = monster.home.filter(|_| monster.kind != Kind::Hound) else {
+            return;
+        };
         if !(self.ticks + i as u32).is_multiple_of(monster.kind.wanders().0) {
             return;
         }
@@ -1248,21 +1283,36 @@ impl Monsters {
     /// when the way straight ahead is blocked. There is no path search, which
     /// keeps a tick cheap. Returns the tile the slime ends on.
     fn approach(&self, map: &Map, players: Players, slime: Monster, to: (u8, u8)) -> (u8, u8) {
-        use Direction::*;
-        let across = if to.0 > slime.x { Right } else { Left };
-        let along = if to.1 > slime.y { Down } else { Up };
-        let (dx, dy) = (slime.x.abs_diff(to.0), slime.y.abs_diff(to.1));
-        let tries: &[Direction] = match (dx >= dy, dx.min(dy) > 0) {
-            (true, true) => &[across, along],
-            (false, true) => &[along, across],
-            (true, false) => &[across, Up, Down],
-            (false, false) => &[along, Right, Left],
-        };
-        tries
+        ways((slime.x, slime.y), to)
             .iter()
             .map(|direction| direction.from(slime.x, slime.y))
             .find(|&(x, y)| self.is_free(map, players, x, y))
             .unwrap_or((slime.x, slime.y))
+    }
+
+    /// A hound's step toward its prey, and the way it went. Where the way
+    /// is open it goes as the others do. Where it is not it keeps on along
+    /// the wall, and turns back on its last step only when nothing else is
+    /// open: without that it would step to and fro at the first corner
+    /// between it and a hero until the run is over.
+    fn hunt(
+        &self,
+        map: &Map,
+        players: Players,
+        hound: Monster,
+        to: (u8, u8),
+    ) -> ((u8, u8), Direction) {
+        let from = (hound.x, hound.y);
+        let back = hound.facing.opposite();
+        ways(from, to)
+            .iter()
+            .chain(&[hound.facing])
+            .chain(&Direction::ALL)
+            .filter(|&&way| way != back)
+            .chain(&[back])
+            .map(|&way| (way.from(from.0, from.1), way))
+            .find(|&((x, y), _)| self.is_free(map, players, x, y))
+            .unwrap_or((from, hound.facing))
     }
 
     /// Coins thrown in the Usurer's way by the hero he is after. He stops
@@ -1492,7 +1542,7 @@ impl Monsters {
         if self.ticks == gate {
             let open_for = (run.room.run_slots() / TICK_SLOTS) as u32 - gate;
             let within = (open_for * MASTER_WITHIN_PERCENT / 100) as u64;
-            let wait = MASTER_WARNING_TICKS + self.dice.below(within) as u32;
+            let wait = MASTER_QUIET_TICKS + MASTER_WARNING_TICKS + self.dice.below(within) as u32;
             self.master_at = gate + wait;
         }
         if self.master_at != 0 && self.ticks >= self.master_at {
@@ -1501,13 +1551,15 @@ impl Monsters {
             self.master_at = 0;
         }
 
-        // Once the gate is open the Usurer has an imp after each hero who
-        // owes him. It comes out of the nearest lair they cannot see, and
-        // when it dies another is sent as soon as a slime would be back.
+        // A little after the gate has opened the Usurer has an imp after
+        // each hero who owes him. It comes out of the nearest lair they
+        // cannot see, and when it dies another is sent as soon as a slime
+        // would be back.
         // It is gone the moment its hero is out or the debt is settled.
+        let sent = self.ticks >= gate + IMP_AFTER_GATE_TICKS;
         for player in players {
             let i = IMPS + player.seat as usize;
-            if !open || !self.owes(player) || self.is_out(player) {
+            if !sent || !self.owes(player) || self.is_out(player) {
                 self.list[i].health = 0;
                 continue;
             }
@@ -1603,6 +1655,26 @@ impl Monsters {
 /// Whether two tiles touch, at a side or at a corner.
 fn beside(a: (u8, u8), b: (u8, u8)) -> bool {
     a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)) == 1
+}
+
+/// The ways to try for a step from one tile toward another, the best first.
+fn ways(from: (u8, u8), to: (u8, u8)) -> &'static [Direction] {
+    use Direction::*;
+    let (dx, dy) = (from.0.abs_diff(to.0), from.1.abs_diff(to.1));
+    match (dx >= dy, dx.min(dy) > 0, to.0 > from.0, to.1 > from.1) {
+        (true, true, true, true) => &[Right, Down],
+        (true, true, true, false) => &[Right, Up],
+        (true, true, false, true) => &[Left, Down],
+        (true, true, false, false) => &[Left, Up],
+        (false, true, true, true) => &[Down, Right],
+        (false, true, true, false) => &[Up, Right],
+        (false, true, false, true) => &[Down, Left],
+        (false, true, false, false) => &[Up, Left],
+        (true, false, true, _) => &[Right, Up, Down],
+        (true, false, false, _) => &[Left, Up, Down],
+        (false, false, _, true) => &[Down, Right, Left],
+        (false, false, _, false) => &[Up, Right, Left],
+    }
 }
 
 /// The way from one tile to another, along the longer side.

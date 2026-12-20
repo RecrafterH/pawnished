@@ -55,7 +55,9 @@ export type Monster = {
   aim: Option<Direction>;
   /**
    * The tile it rose on, which it wanders about while nobody is in sight.
-   * None for one that stays where it is, as the Hoarder does.
+   * None for one that stays where it is, as the Hoarder does. A hound
+   * wanders nowhere: it keeps here how far it has strayed from its prey,
+   * see `HOUND_LOST`.
    */
   home: Option<ReadonlyUint8Array>;
   /** The way it looks. A Safeback's shell covers it from there. */
@@ -85,7 +87,9 @@ export type MonsterArgs = {
   aim: OptionOrNullable<DirectionArgs>;
   /**
    * The tile it rose on, which it wanders about while nobody is in sight.
-   * None for one that stays where it is, as the Hoarder does.
+   * None for one that stays where it is, as the Hoarder does. A hound
+   * wanders nowhere: it keeps here how far it has strayed from its prey,
+   * see `HOUND_LOST`.
    */
   home: OptionOrNullable<ReadonlyUint8Array>;
   /** The way it looks. A Safeback's shell covers it from there. */

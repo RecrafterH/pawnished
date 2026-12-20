@@ -24,6 +24,8 @@ export class NotPaying extends Error {}
  */
 export class Sponsor {
   private readonly rpc = createSolanaRpc(SOLANA);
+  /** Set while a wallet has been handed something to sign and has not answered. */
+  asking = false;
 
   private constructor(
     private readonly url: string,
@@ -71,13 +73,20 @@ export class Sponsor {
     if (!reply.ok) {
       const message = told.error ?? `The payer service does not answer (${reply.status}).`;
       if (reply.status === 503) throw new NotPaying(message);
-      throw refusal({ message }) ?? new Error(message);
+      const refused = refusal({ message });
+      if (refused) throw refused;
+      // Why the service said no is for whoever runs it, not for the player.
+      console.warn(message);
+      throw new Error("The house would not pay for that. Try once more.");
     }
     // Sent already, unless it came back for the wallet to sign.
     if (!told.transaction) return;
     if (!wallet) throw new Error("A signature is missing.");
     const paid = getTransactionDecoder().decode(getBase64Encoder().encode(told.transaction));
-    const [whole] = await wallet.modifyAndSignTransactions([paid]);
+    this.asking = true;
+    const [whole] = await wallet
+      .modifyAndSignTransactions([paid])
+      .finally(() => (this.asking = false));
     await sendSigned(this.rpc, whole);
   }
 }

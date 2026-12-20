@@ -8,6 +8,7 @@ import { floorOf } from "./game/floors";
 import { Play } from "./game/play";
 import { Town } from "./game/town";
 import { showHud } from "./hud";
+import { showLoading } from "./loading";
 import { showExchange } from "./exchange";
 import { BEEN_KEY, showBook, showTitle } from "./pages";
 import { askToSignIn, showAccount } from "./account";
@@ -51,9 +52,9 @@ history.replaceState(null, "", link);
 if (chose || signsIn) localStorage.setItem(BEEN_KEY, "1");
 const known = localStorage.getItem(BEEN_KEY) !== null;
 const title = invited || memory.get() || known ? undefined : showTitle();
-// Nor are they shown the square before the page knows where their run has got to.
-const cover = memory.get() ? document.getElementById("return")! : undefined;
-if (cover) cover.hidden = false;
+// Nobody is shown an empty screen, nor the square before the page knows
+// where their run has got to.
+const loading = showLoading(memory.get() !== null);
 
 try {
   // Whoever signed in last time plays for that wallet again, and so does
@@ -89,17 +90,17 @@ try {
   showTouchKeys();
   showExchange(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);
-  if (cover) {
-    const lift = setInterval(() => {
-      if (session.stage === "entering" || (session.inRun() && !play.entered)) return;
-      cover.hidden = true;
-      clearInterval(lift);
-    }, 50);
-  }
+  setInterval(() => {
+    loading.tell(session);
+    // The way down is waited out on the same screen, until the hero stands on the map.
+    if (session.goingDown() || (session.inRun() && !play.entered)) return loading.descend();
+    const drawn = town.sys.settings.status >= Phaser.Scenes.RUNNING;
+    if (drawn && session.stage !== "entering") loading.lift();
+  }, 50);
 } catch (error) {
   console.error(error);
   if (title) title.hidden = true;
-  if (cover) cover.hidden = true;
+  loading.lift();
   const reason = error instanceof Error ? error.message : String(error);
   document.getElementById("note")!.textContent = `The game could not start. ${reason}`;
 }

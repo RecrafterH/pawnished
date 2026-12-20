@@ -8,7 +8,7 @@ import { WANTED_MS, wantedAt } from "../chain/session";
 import { DOWN, loadBoard, PriceBoard, UP, type Page } from "./board";
 import { Dungeon, fitCamera, GATE_LIT, MERCHANT_STALL, RUN_HEIGHT, TILE, TOWN } from "./dungeon";
 import { ahead } from "./floor";
-import { animateRun, loadRun } from "./play";
+import { animateRun, loadRun, loadRunSounds } from "./play";
 import { loadPointers, Pointer, POINTS } from "./pointer";
 import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 import { loadWalking, Walking } from "./walking";
@@ -38,7 +38,9 @@ const STATIONS: Record<string, { station: Station; below?: number }> = {
  * how far above it, in pixels of the map. The Usurer needs none: he stands
  * taller than his stall, and a plate would hang in his face.
  */
-const PLATES: Record<string, { plate: string; above: number }> = {
+const PLATES: Record<string, { plate: string; above: number; across?: number }> = {
+  // The Usurer stands taller than his stall: his hangs from a bracket beside it.
+  "landmark:usurer_stall": { plate: "usurer_hanging", above: -30, across: 70 },
   [MERCHANT_STALL]: { plate: "merchant", above: 24 },
   "npc:tollkeeper": { plate: "tollkeeper", above: 20 },
   "prop:stall_cosmetics": { plate: "pawn_exchange", above: 24 },
@@ -118,6 +120,9 @@ export class Town extends Phaser.Scene {
   private walking?: Walking;
   private music?: Phaser.Sound.BaseSound;
 
+  /** Whether the sounds of a run have been fetched. */
+  private heard = false;
+
   constructor(private readonly session: Session) {
     super("town");
   }
@@ -139,6 +144,9 @@ export class Town extends Phaser.Scene {
     animateActors(this.anims);
     animateUsurer(this.anims);
     animateRun(this.anims);
+    loadRunSounds(this.load);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => (this.heard = true));
+    this.load.start();
     this.walking = new Walking(this);
     this.music = this.sound.add(MUSIC.key, { loop: true });
     this.events.on(Phaser.Scenes.Events.WAKE, this.strikeUp, this);
@@ -183,9 +191,9 @@ export class Town extends Phaser.Scene {
     const wanted: Page = {
       caption: "WANTED BELOW",
       rows: [
-        { left: named(GOODS[wantedAt(now)].name), right: `+${TILT_PERCENT}% ▲`, colour: UP },
-        { left: "more from kills" },
-        { left: `next in ${minutes}:${String(seconds).padStart(2, "0")}` },
+        { left: named(GOODS[wantedAt(now)].name), colour: UP },
+        { left: `drops ${TILT_PERCENT}% more` },
+        { left: `changes in ${minutes}:${String(seconds).padStart(2, "0")}` },
       ],
     };
 
@@ -268,7 +276,8 @@ export class Town extends Phaser.Scene {
       }
       const hung = PLATES[name];
       if (hung) {
-        const plate = this.add.image(x + width / 2, y - hung.above, `plate_${hung.plate}`);
+        const beside = x + width / 2 + (hung.across ?? 0);
+        const plate = this.add.image(beside, y - hung.above, `plate_${hung.plate}`);
         plate.setOrigin(0.5, 1).setDepth(PLATE_DEPTH);
       }
       if (type === "player_spawn") this.tile = tile;
@@ -304,6 +313,10 @@ export class Town extends Phaser.Scene {
     if (!square) return;
     fitCamera(this, RUN_HEIGHT);
     const camera = this.cameras.main;
+    // The square is small enough to be seen whole. Where the dungeon's zoom
+    // would cut its sides off, the town steps back just far enough to fill
+    // the window from side to side, and no further.
+    camera.setZoom(Math.max(2, Math.min(camera.zoom, this.scale.width / square.width)));
     const view = { width: this.scale.width / camera.zoom, height: this.scale.height / camera.zoom };
     const width = Math.max(square.width, view.width);
     const foot = FOOT / camera.zoom;
@@ -317,7 +330,9 @@ export class Town extends Phaser.Scene {
     const { session, square } = this;
     if (session.inRun()) {
       this.station = undefined;
-      return void this.scene.switch("play");
+      // Nobody goes down before the dungeon can be heard.
+      if (this.heard) this.scene.switch("play");
+      return;
     }
     if (!square) return;
     square.update(time);
