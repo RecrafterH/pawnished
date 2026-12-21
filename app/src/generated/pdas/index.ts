@@ -25,6 +25,7 @@ export * from "./delegationRecordRun";
 export * from "./escrow";
 export * from "./exchange";
 export * from "./faucet";
+export * from "./guestBag";
 export * from "./listing";
 export * from "./monsters";
 export * from "./player";

@@ -1,6 +1,8 @@
 mod common;
 
 use {
+    anchor_lang::solana_program::system_program,
+    anchor_spl::{associated_token, token},
     common::*,
     pawnished::{
         accounts, instruction as ix, DEATH_BURN_PERCENT, FAUCET_FLOOR, FAUCET_HELLER, HELLER,
@@ -76,6 +78,33 @@ fn the_faucet_fills_up_a_wallet_that_is_too_poor_for_a_run() {
     let pocket = w.put_heller_account(&fine.pubkey());
     w.fund(&pocket, FAUCET_FLOOR);
     fails_with(w.claim(&fine), "NotInNeed");
+}
+
+#[test]
+fn only_the_house_pays_for_the_faucet() {
+    let mut w = World::new();
+    let [script] = humans();
+    // Someone paying their own fee for free coins is turned away: the
+    // allowance the house gives each visitor would mean nothing otherwise.
+    let claim = instruction(
+        accounts::ClaimHeller {
+            payer: script.pubkey(),
+            wallet: script.pubkey(),
+            bank: bank_address(),
+            mint: w.mint,
+            faucet: faucet_address(),
+            wallet_heller: w.heller_address(&script.pubkey()),
+            token_program: token::ID,
+            associated_token_program: associated_token::ID,
+            system_program: system_program::ID,
+        },
+        ix::ClaimHeller {},
+    );
+    w.svm.airdrop(&script.pubkey(), 1_000_000_000).unwrap();
+    fails_with(w.send_to(Base, claim, &[&script]), "NotTheHouse");
+    assert_eq!(w.pocket(&script.pubkey()), 0);
+    w.claim(&script).unwrap();
+    assert_eq!(w.pocket(&script.pubkey()), FAUCET_HELLER);
 }
 
 #[test]

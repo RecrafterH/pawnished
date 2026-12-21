@@ -14,6 +14,8 @@ export * from "./brewPotion";
 export * from "./buyTicket";
 export * from "./buyWare";
 export * from "./cancelListing";
+export * from "./carryBag";
+export * from "./carryDebtor";
 export * from "./carryHeller";
 export * from "./carryTicket";
 export * from "./claimHeller";

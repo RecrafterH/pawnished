@@ -26,6 +26,9 @@ const fit = () => {
 fit();
 addEventListener("resize", fit);
 
+/** The pages that cover the whole square when they are open. */
+const COVERING = ["exchange", "book", "rules", "cast"];
+
 const RUN_KEY = "pawnished.run";
 const memory: Memory = {
   get: () => {
@@ -98,7 +101,18 @@ try {
   showTouchKeys();
   showExchange(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);
+  const covering = COVERING.map((id) => document.getElementById(id)!);
   setInterval(() => {
+    // A page over the whole square leaves nothing of it to see, so the square
+    // is not drawn meanwhile and the page has the machine to itself. Never
+    // during a run: that goes on below whatever is open.
+    const covered = !session.inRun() && covering.some((page) => !page.hidden);
+    if (covered && game.loop.running) game.loop.sleep();
+    if (!covered && !game.loop.running) {
+      // The time asleep is not played out in one step.
+      game.loop.resetDelta();
+      game.loop.wake();
+    }
     loading.tell(session);
     // The way down is waited out on the same screen, until the hero stands on the map.
     if (session.goingDown() || (session.inRun() && !play.entered)) return loading.descend();

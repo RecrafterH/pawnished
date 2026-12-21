@@ -1,7 +1,7 @@
 import { owing } from "./chain/contracts";
-import { explorer } from "./chain/endpoints";
+import { explorer, explorerTx } from "./chain/endpoints";
 import { asks, deedsFor, JOB_NAMES, refundCap } from "./chain/errand";
-import { GEAR, type Slot } from "./chain/gear";
+import { GEAR, wearsDown, type Slot } from "./chain/gear";
 import { coins } from "./chain/heller";
 import { DUNGEONS, seatsOf } from "./chain/lobbies";
 import { GOODS, aPiece, pieces } from "./chain/market";
@@ -18,9 +18,12 @@ import {
   LIQUIDATION_PERCENT,
   Dungeon,
   H_E_A_R_T as HEART,
+  BLADE_PRICE,
   Gear,
   HASTE_SLOTS,
   KEPT_ON_DEATH_PERCENT,
+  LASH_PRICE,
+  LOAN_FEE_PERCENT,
   Hero,
   LOBBY_SECONDS,
   Phase,
@@ -36,6 +39,7 @@ import {
   Job,
   type PlayerState,
 } from "./generated";
+import { soundFile } from "./sound";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
 const ESCAPED_KEY = "pawnished.escaped";
@@ -54,6 +58,8 @@ const PAGES: Partial<Record<Station, { button: string; says: string }>> = {
 const SEAL_MS = 1500;
 /** Kept once the square's keys have been learned, so that they are not said again. */
 const KEYS_KEY = "pawnished.keys";
+/** Kept once a run has gone down with an arm, so that what it costs the arm is not said again. */
+const ARM_WARNED_KEY = "pawnished.armWarned";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
 /** How long before the gate opens a first run is told that the Usurer lends, in seconds. */
@@ -77,6 +83,12 @@ const HIGH_PRICE_PERCENT = 80n;
 const TURN_NEWS_PERCENT = 30n;
 /** After a turn of the market was news, no other is for this long. */
 const MARKET_QUIET_SECONDS = 25;
+/**
+ * How long a line of news is up before it fades, and how long the same
+ * kind of line keeps quiet after. The market's lines share one quiet.
+ */
+const LINE_MS = 4_500;
+const LINE_QUIET_MS = 20_000;
 const WORTH_THE_WALK = 5n * HELLER;
 
 /** A dungeon's master is heard this long before he wakes. */
@@ -209,47 +221,61 @@ function calledOff(session: Session): string {
 }
 
 /**
- * What the hero had made in the run when last seen alive below: the coin
- * their sales paid and what the Merchant would have given for the pouch.
- * Kept here because the prices go with the run.
+ * What the goods the hero carried would have fetched from the Merchant when
+ * they were last seen alive below. Kept here because the prices go with the
+ * run. Goods nobody sold are lost with a hero who falls.
  */
 let lostBelow = 0n;
 
-/** The last run's sums, line by line, as the chain settled them. */
+/**
+ * The last run's sums, line by line, as the program settled them: from the
+ * purse staked, every HELLER that came in or went out, down to what came
+ * home. The lines add up to it for every ending, and a line of nothing is
+ * left out. What the Usurer and the gate were owed is taken only as far as
+ * there was anything left to take it from, as the program does.
+ */
 function settlement(session: Session): [string, string][] {
-  const { broughtHome: home, paid, run, player, cut, standings } = session;
+  const { broughtHome: home, paid, owedBelow, run, player, cut, standings } = session;
   if (home === undefined || !run || !player) return [];
-  const less = (sum: bigint) => `−${coins(sum)}`;
-  const { name } = DEBTORS[player.hero];
   const lines: [string, string][] = [["Purse staked", coins(run.purse)]];
-  // What a hero made and spent below only counts for one who got out with it.
+  // Called off before it began: the purse came back whole.
+  if (run.endsAtSlot === 0n) return lines;
+  let left = run.purse;
+  const add = (name: string, sum: bigint) => {
+    if (sum === 0n) return;
+    left += sum;
+    lines.push([name, sum > 0n ? `+${coins(sum)}` : `−${coins(-sum)}`]);
+  };
+  const take = (name: string, sum: bigint) => {
+    const there = left > 0n ? left : 0n;
+    add(name, -(sum < there ? sum : there));
+  };
+  const { name } = DEBTORS[player.hero];
+  const fee = (player.borrowed * LOAN_FEE_PERCENT) / 100n;
+  add("Made below", player.heller - player.gateSale);
+  add("Sold at the gate", player.gateSale);
+  add(`Borrowed, less his ${LOAN_FEE_PERCENT}% fee`, player.borrowed - fee);
+  add("Wares bought", -player.spent);
+  add("Coins thrown at him", -player.thrown);
+  add("Bounties placed", -player.pledged);
+  add(`Taken by ${THIEVES[run.dungeon]}`, -session.stolen());
+  add("The Usurer collected", -session.collected());
+  add("His imps' fees", -session.fees());
   if (paid) {
-    const made = player.heller - player.gateSale;
-    if (made > 0n) lines.push(["Made below", `+${coins(made)}`]);
-    if (player.gateSale > 0n) lines.push(["Sold at the gate", `+${coins(player.gateSale)}`]);
-    if (player.spent > 0n) lines.push(["Wares bought", less(player.spent)]);
-    if (player.thrown > 0n) lines.push(["Coins thrown at him", less(player.thrown)]);
-    if (player.pledged > 0n) lines.push(["Bounties placed", less(player.pledged)]);
-    // What a Pinchbat still had when the hero left never came home.
-    if (session.stolen() > 0n) {
-      lines.push([`Taken by ${THIEVES[run.dungeon]}`, less(session.stolen())]);
-    }
-    lines.push(["Toll at the gate", less(paid.toll)]);
+    take("Loan repaid, with interest", paid.loan);
+    take("Owed for the arm's blows", paid.arms);
+    take("Toll at the gate", paid.toll);
     // An errand kept gives part of that toll back, before he takes his cut.
-    if (session.errandBack) lines.push(["Errand kept, toll back", `+${coins(session.errandBack)}`]);
+    add("Errand kept, toll back", session.errandBack ?? 0n);
+  } else {
+    take("Loan repaid, with interest", owedBelow ?? 0n);
+    // Whoever does not walk out keeps a share of the purse at most: the rest stays below.
+    const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
+    if (left > share) add("Left below when you fell", share - left);
+    take("Bounty on whoever struck you down", player.revenge);
   }
-  if (paid && paid.loan > 0n) lines.push(["Loan repaid", less(paid.loan)]);
-  if (paid && paid.arms > 0n) lines.push(["Owed for the arm's blows", less(paid.arms)]);
-  if (session.collected() > 0n) lines.push(["The Usurer collected", less(session.collected())]);
-  if (session.fees() > 0n) lines.push(["His imps' fees", less(session.fees())]);
-  if (cut) lines.push([`His cut, toward ${name}'s debt`, less(cut)]);
-  // Whoever does not walk out leaves a share of the purse below.
-  const taken = session.collected() + session.fees();
-  if (!paid && taken === 0n) lines.push(["Kept by the Usurer", less(run.purse - home)]);
-  // What was made below never came up: said, and left out of the sum.
-  if (!paid && lostBelow > 0n) {
-    lines.push(["Made below, lost with you", `≈ ${coins(lostBelow)} gone`]);
-  }
+  if (cut) add(`His cut, toward ${name}'s debt`, -cut);
+  if (left !== home) console.warn("The settlement does not add up", { left, home });
   const standing = standings?.[player.hero];
   if (cut && standing && owing(standing) === 0n) lines.push([`${name}'s contract`, "Redeemed"]);
   return lines;
@@ -299,7 +325,11 @@ function roomRanking(session: Session): HTMLElement[] {
   // The bots are named under the players: they take nothing home either way.
   for (const { seat, fell } of session.bots()) {
     const row = tag("li", "", "bot");
-    row.append(tag("b", botName(seat)), tag("span", fell ? "FELL" : "STAYED BELOW"), tag("i", ""));
+    row.append(
+      tag("b", botName(seat)),
+      tag("span", fell ? "FELL" : "STAYED BELOW"),
+      tag("i", "BOT"),
+    );
     rows.push(row);
   }
   const deepest = everyone.reduce((most, player) =>
@@ -358,7 +388,7 @@ function slip(session: Session): void {
     stamp.classList.remove("waiting");
     stamp.classList.add("landing");
     setTimeout(() => {
-      const thud = new Audio("/assets/sound/award_stamp.ogg");
+      const thud = new Audio(soundFile("award_stamp"));
       thud.volume = 0.6;
       void thud.play().catch(() => {});
     }, 120);
@@ -419,7 +449,9 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
   };
   /** The sum that reaches the wallet, and how it stands against the purse. */
   const figure = (sum: bigint, purse: bigint) => {
-    write(home, coins(sum));
+    // Until the payout is on Solana the sum is the page's own reckoning, and says so.
+    const known = session.stage === "over" && !session.paysLater;
+    write(home, `${known ? "" : "≈ "}${coins(sum)}`);
     const won = sum - purse;
     write(net, won < 0n ? `▼ ${coins(-won)}` : `▲ ${coins(won)}`);
     net.className = won < 0n ? "falling" : "rising";
@@ -445,8 +477,8 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
   // A key still being hammered from the run must not put the story away unread.
   let shownAt = 0;
   takeKeys(page, (key) => {
-    // Nor is it put away before its sums have come.
-    const settled = told && performance.now() - shownAt > STORY_HOLD_MS;
+    // Nor is it put away before Solana has the run.
+    const settled = told && session.stage === "over" && performance.now() - shownAt > STORY_HOLD_MS;
     if (settled && (key === "Escape" || key === "Enter")) shut();
   });
   element("story-post").addEventListener("click", () => {
@@ -465,24 +497,46 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
     }
   });
   return () => {
-    const bill = session.stage === "over" ? receiptOf(session) : undefined;
+    const writing = session.stage === "leaving";
+    const bill = writing || session.stage === "over" ? receiptOf(session) : undefined;
     if (!bill) {
       told = undefined;
       read = false;
       if (early()) return true;
-      page.classList.remove("pending", "unsummed");
+      page.classList.remove("pending", "unsummed", "writing");
       page.hidden = true;
       return false;
     }
     if (read) return true;
+    if (writing) {
+      // The banner over the dungeon has its moment first.
+      endedAt ||= performance.now();
+      if (performance.now() - endedAt < ENDING_MS) return false;
+    }
     if (page.hidden || page.classList.contains("pending")) {
       page.classList.remove("pending", "unsummed");
       page.hidden = false;
       shownAt = performance.now();
     }
-    // The sums of a run that is over do not change. Its pawn ticket is
-    // written out a moment after them, and the story is told again with it.
-    const of = `${session.address} ${bill.trophy}`;
+    // The card is whole at once. Only the way on waits until Solana has the run.
+    page.classList.toggle("writing", writing);
+    for (const button of [done, rerun, element("story-shut")] as HTMLButtonElement[]) {
+      button.disabled = writing;
+    }
+    // Told at the end with the sums the run ended with, and again with the
+    // payout's, which have the last word. Its pawn ticket is written out a
+    // moment after them, and the story is told again with that too.
+    const of = [
+      session.address,
+      bill.trophy,
+      bill.home,
+      bill.collected,
+      session.cut,
+      session.errandBack,
+      session.stage,
+      session.paysLater,
+      session.payout,
+    ].join(" ");
     if (toldOf !== of || !told) {
       [told, toldOf] = [tell(bill), of];
       write(headline, told.headline);
@@ -499,18 +553,11 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
         }),
       );
       element("story-room").replaceChildren(...roomRanking(session));
-      if (session.address) link.href = explorer(session.address);
       rerun.hidden = !again();
       // With a way straight down again, the way back is the quieter of the two.
       done.classList.toggle("quiet", !rerun.hidden);
       guest.hidden = !canSignIn || session.connected() !== undefined;
       slip(session);
-      // One line for the chain: how much of the run it holds, and where to look.
-      const moves = session.player?.lastAction ?? 0;
-      write(
-        element("story-moves"),
-        moves > 0 ? `${moves} moves on Solana · none asked you to sign · ` : "On Solana · ",
-      );
       receipt.replaceChildren(
         ...settlement(session).flatMap(([about, sum]) => [
           Object.assign(document.createElement("dt"), { textContent: about }),
@@ -519,10 +566,15 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
       );
       // Up or down against the purse the run began with.
       figure(bill.home, bill.purse);
+      // The goods nobody sold never came up, so they are told under the
+      // total and not among the lines that add up to it.
+      const lost = !session.paid && lostBelow > 0n;
+      write(element("story-lost"), lost ? `Goods left below, worth ≈ ${coins(lostBelow)}` : "");
       const won = bill.home - bill.purse;
       const signed = (sum: bigint) => (sum < 0n ? `▼ ${coins(-sum)}` : `▲ ${coins(sum)}`);
-      // Held against the best once: the story is told again when the ticket comes.
-      if (weighed !== session.address) {
+      // Held against the best once, by the payout's sums: the story is told
+      // again when they and the ticket come.
+      if (weighed !== session.address && session.stage === "over") {
         weighed = session.address ?? "";
         const kept = localStorage.getItem(BEST_KEY);
         const before = kept !== null && /^-?\d+$/.test(kept) ? BigInt(kept) : undefined;
@@ -536,6 +588,25 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
       }
       write(element("story-best"), best);
     }
+    // One line for the chain: what is being written, or how much of the
+    // run it holds and where to look.
+    const moves = session.player?.lastAction ?? 0;
+    // The run's own accounts are closed once it is paid out: the transaction
+    // that paid it out is where it shows, and the link waits for it.
+    const { payout } = session;
+    link.hidden = writing || !payout;
+    if (payout && !link.href.includes(payout)) link.href = explorerTx(payout);
+    const then = link.hidden ? "" : " · ";
+    write(
+      element("story-moves"),
+      writing
+        ? session.note || "Writing the run to Solana…"
+        : session.paysLater
+          ? "Paid out to your wallet once his errand is back, within 20 minutes"
+          : moves > 0
+            ? `${moves} moves played on MagicBlock, settled on Solana · none asked you to sign${then}`
+            : `Settled on Solana${then}`,
+    );
     return true;
   };
 }
@@ -602,20 +673,22 @@ function wardrobe(session: Session): (open: boolean) => void {
       button,
       picture: button.querySelector("img")!,
       label: button.querySelector("span")!,
+      asks: button.title,
     };
   });
   return (open) => {
     let any = false;
-    for (const { slot, button, picture, label } of slots) {
+    for (const { slot, button, picture, label, asks } of slots) {
       const { fits, wears } = session.wardrobe(slot);
       button.hidden = fits.length === 0;
       any ||= fits.length > 0;
       picture.hidden = !wears;
       if (!wears) {
         write(label, empty[slot]);
+        button.title = asks;
         continue;
       }
-      const { name, file, does } = GEAR[wears.gear];
+      const { name, file, does, brief } = GEAR[wears.gear];
       const path = `/assets/tickets/${file}.png`;
       if (!picture.src.endsWith(path)) picture.src = path;
       // A run takes its share out of an arm at the door, drawn or not.
@@ -625,8 +698,15 @@ function wardrobe(session: Session): (open: boolean) => void {
         ? ""
         : runs === 0
           ? " Spent: a keepsake now."
-          : ` Good for ${runs} more ${runs === 1 ? "run" : "runs"}, drawn or not.`;
-      write(label, `${name}. ${does}${left}`);
+          : ` ${wearsDown(wears.gear)} Good for ${runs} more ${runs === 1 ? "run" : "runs"}.`;
+      // The slot says it in a line; the whole of it is there to hover over.
+      const lasts = !wears.charges
+        ? ""
+        : runs === 0
+          ? " · Spent"
+          : ` · ${runs} ${runs === 1 ? "run" : "runs"} left`;
+      write(label, `${name} · ${brief}${lasts}`);
+      button.title = `${name}. ${does}${left} Click to change.`;
     }
     more.hidden = !open || !any;
     row.hidden = more.hidden || !card.classList.contains("open");
@@ -676,14 +756,15 @@ function bountyHint(session: Session): string {
   return `B · Put ${coins(session.bounty())} on ${session.nameOf(rival)}'s head`;
 }
 
-/** What is said under the screen to a hero who is out while the others play on. */
+/** What is said under the screen to a hero who is out, and whether the others play on. */
 function watching(session: Session): string {
   const how = session.player?.leftAtSlot
     ? "You are out"
     : session.slain()
       ? "A rival struck you down"
       : "You fell";
-  return `${how}. The others play on.`;
+  const others = session.rivals().some((rival) => session.isInside(rival));
+  return others ? `${how}. The others play on.` : `${how}.`;
 }
 
 /** What the Usurer says to a hero at his stall who is not offered a loan. */
@@ -1173,6 +1254,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   let [read, shutAt] = [undefined as Job | undefined, 0];
   /** Whether the errand's deed was done when last looked, to say so once. */
   let [deedDone, doneSince] = [false, -Infinity];
+  /** Whether the errand is half done, and since when: said once, halfway, so it is not forgotten. */
+  let [halfway, halfwaySince, halfwayLine] = [false, -Infinity, ""];
   let lastHealth = 0;
   // The styles run the letter's bar down and shrink it away in the same times as are kept here.
   errandCard.style.setProperty("--lies", `${LETTER_MS}ms`);
@@ -1243,10 +1326,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     /** The word, the line under it, and the sum that line opens with, if it has one. */
     says: () => [string, string, string?];
     colour: string;
-    drawn?: "liquidated" | "escaped" | "fell" | "locked" | "minor";
+    drawn?: "liquidated" | "escaped" | "fell" | "locked" | "called" | "opened" | "minor";
   };
   /** Whether the hero is still in the dungeon: the warnings are for nobody else. */
   const below = () => !!session.player && session.isInside(session.player);
+  const walkedOut: Turn = {
+    has: () => !!session.player?.leftAtSlot,
+    says: () => {
+      const out = session.leftWith();
+      return ["Escaped", `to your wallet · ${against(out, session.run!.purse)}`, coins(out)];
+    },
+    colour: "var(--amber)",
+    drawn: "escaped",
+  };
   /** The first of them are how a run ends for the hero. */
   const ENDINGS = 3;
   const turns: Turn[] = [
@@ -1260,15 +1352,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       colour: "var(--violet)",
       drawn: "liquidated",
     },
-    {
-      has: () => !!session.player?.leftAtSlot,
-      says: () => {
-        const out = session.leftWith();
-        return ["Escaped", `to your wallet · ${against(out, session.run!.purse)}`, coins(out)];
-      },
-      colour: "var(--amber)",
-      drawn: "escaped",
-    },
+    walkedOut,
     {
       has: () => session.health() === 0 && !session.player?.leftAtSlot,
       says: () => {
@@ -1316,14 +1400,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
           : "The toll falls while you wait. Fall and you lose all you made.",
       ],
       colour: "var(--verdigris)",
-      drawn: "minor",
+      drawn: "opened",
     },
     {
       // Only a loan is called in. What an arm has cost is owed at the gate.
       has: () => session.gateOpensIn() === 0 && session.debt() > 0n && !!session.player?.borrowed,
       says: () => ["Loans called in", "His imps are coming for your purse"],
       colour: "var(--violet)",
-      drawn: "minor",
+      drawn: "called",
     },
     {
       has: () => session.master() !== undefined,
@@ -1335,6 +1419,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       drawn: "minor",
     },
   ];
+  /**
+   * A hero the Usurer liquidated who still walked out: the word stays his,
+   * and the line under it says they got out, with what is left.
+   */
+  const gotOut: Turn = {
+    has: () => true,
+    says: () => {
+      const out = session.leftWith();
+      return ["Liquidated", "but you got out with it", coins(out)];
+    },
+    colour: "var(--violet)",
+    drawn: "liquidated",
+  };
   /** Time ran out on a hero who was still below: the one turn that ends the run it is shouted in. */
   const locked: Turn = {
     has: below,
@@ -1343,7 +1440,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     drawn: "locked",
   };
   let came: boolean[] | undefined;
-  let owedBefore = 0n;
+  /** The loan owed when the panel was last drawn: when it doubles, its bar cracks. */
+  let loanBefore = 0n;
   let lowered = 0;
   /** Turns that came to pass while another banner was up, and when the one that is up comes down. */
   const queued: Turn[] = [];
@@ -1363,8 +1461,10 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     const end = queued.find((turn) => turn === locked || turns.indexOf(turn) < ENDINGS);
     if (end) queued.length = 0;
     else if (performance.now() < upUntil) return;
-    const news = end ?? queued.shift();
-    if (!news) return;
+    const next = end ?? queued.shift();
+    if (!next) return;
+    // Walking out does not undo a liquidation: it is said under its word, not over it.
+    const news = next === walkedOut && session.collected() > 0n ? gotOut : next;
     // The word for an ending stands until the results come up over it.
     const stays = end ? ENDING_MS : BANNER_MS;
     upUntil = performance.now() + stays;
@@ -1376,6 +1476,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     under.replaceChildren(...(sum ? [amount, ` ${line}`] : [line]));
     banner.style.color = news.colour;
     banner.className = news.drawn ?? "";
+    banner.classList.toggle("kept", news === gotOut);
     // Hidden and shown again, so that one banner after another starts its fading anew.
     banner.hidden = true;
     void banner.offsetWidth;
@@ -1466,10 +1567,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     const way = ROOMS[Number(key) - 1];
     if (way && !repeat && !descend.hidden) enter(way[0]);
   });
-  write(
-    element("stake"),
-    `Every run stakes a purse of ${coins(PURSE)} HELLER. With others, you meet whoever else is waiting, and bots take the empty seats.`,
-  );
+  const stake = `Every run stakes a purse of ${coins(PURSE)} HELLER. With others, you meet whoever else is waiting, and bots take the empty seats.`;
+  /** Said once, before the first run with an arm: what the run takes out of it. */
+  const armWarned = () => localStorage.getItem(ARM_WARNED_KEY) !== null;
+  const stakeLine = () => {
+    const arm = session.wardrobe(2).wears;
+    const { name, arm: kind } = arm ? GEAR[arm.gear] : { name: "", arm: undefined };
+    const warning =
+      kind && arm?.charges?.left && !armWarned()
+        ? ` ${name} goes down with you, and loses ${Math.min(kind.aRun, arm.charges.left)} of its ${kind.use}s this run, used or not.`
+        : "";
+    write(element("stake"), stake + warning);
+  };
+  stakeLine();
   start.addEventListener("click", () => {
     onEnter();
     void session.start();
@@ -1590,6 +1700,39 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     tone = about;
     return line;
   };
+  /** Set while the line is about the market, which has one quiet for all its news. */
+  let market = false;
+  const traded = (line: string) => {
+    market = true;
+    return line;
+  };
+  /** The kind of line on screen, since when, and until when each kind keeps quiet. */
+  let [shownKind, shownSince] = ["", 0];
+  const quietUntil = new Map<string, number>();
+  /**
+   * Lets a line be read, and then fades it: the same kind of line, figures
+   * aside, does not come back for a while however long it stays true.
+   */
+  const briefly = (line: string): string => {
+    if (line === "") return "";
+    const now = performance.now();
+    const kind = market ? "market" : line.replace(/[\d.,▲▼]+/g, "#");
+    if (now >= (quietUntil.get(kind) ?? 0)) {
+      [shownKind, shownSince] = [kind, now];
+      quietUntil.set(kind, now + LINE_MS + LINE_QUIET_MS);
+      omen.getAnimations().forEach((animation) => animation.cancel());
+      omen.animate(
+        [
+          { opacity: 0 },
+          { opacity: 1, offset: 0.06 },
+          { opacity: 1, offset: 0.84 },
+          { opacity: 0 },
+        ],
+        { duration: LINE_MS, fill: "forwards" },
+      );
+    }
+    return kind === shownKind && now - shownSince < LINE_MS ? line : "";
+  };
   /** A turn of the market is news for a while, and then the market is left alone for a while. */
   let [turned, turnedAt] = ["", -Infinity];
   /** What the Merchant paid for each good a second ago, to say what a rival's sale cost the hero. */
@@ -1603,9 +1746,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
    */
   const news = (): string => {
     tone = "plain";
+    market = false;
     if (deedDone && performance.now() - doneSince < DEED_NEWS_MS) {
       return told("good", "Errand done. Walk out to keep it.");
     }
+    if (halfway && performance.now() - halfwaySince < DEED_NEWS_MS) return halfwayLine;
     const find = session.player?.find ?? Gear.None;
     if (find !== found) [dropped, found, foundSince] = [found, find, performance.now()];
     if (find !== Gear.None && performance.now() - foundSince < NEWS_SECONDS * 1000) {
@@ -1682,7 +1827,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       [sale, soldSince] = [`${session.nameOf(rival)} dumped ${lot} ▼${cost}`, performance.now()];
     }
     pouches = new Map(rivals.map((rival) => [rival.seat, [...rival.loot]]));
-    if (sale && performance.now() - soldSince < SALE_SECONDS * 1000) return sale;
+    if (sale && performance.now() - soldSince < SALE_SECONDS * 1000) return traded(sale);
     // Where a tide turns to next, a few seconds before it does.
     const turns = GOODS.map((entry) => {
       const by = session.turn(entry.good) ?? 0n;
@@ -1698,7 +1843,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       turned = turns.by > 0n ? `${turns.up}: ${turns.name} ▲` : `${turns.down}: ${turns.name} ▼`;
       turnedAt = performance.now();
     }
-    if (performance.now() - turnedAt < NEWS_SECONDS * 1000) return turned;
+    if (performance.now() - turnedAt < NEWS_SECONDS * 1000) return traded(turned);
     // Said to whoever has not got out yet: what the first fragment is for.
     const held = session.fragments()?.held.some((count) => count > 0) ?? false;
     if (held) fragmentSince ??= performance.now();
@@ -1718,8 +1863,15 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     const { gear, left } = session.arm() ?? { gear: Gear.None, left: 0 };
     if (gear !== armed) [armed, armedSince] = [gear, performance.now()];
     if (gear !== Gear.None && performance.now() - armedSince < NEWS_SECONDS * 1000) {
-      const how = gear === Gear.Blade ? "It rides on your own blows" : "T uses it";
-      return `${GEAR[gear].name}. ${how}: ${left} left in it.`;
+      // The two that are paid for say what each use costs.
+      const { name } = GEAR[gear];
+      if (gear === Gear.Blade) {
+        return `${name}: ${left} blows left. Each adds ${coins(BLADE_PRICE)} HELLER to what you owe.`;
+      }
+      if (gear === Gear.Lash) {
+        return `${name}: T cracks it, ${left} left. Each crack adds ${coins(LASH_PRICE)} HELLER to what you owe.`;
+      }
+      return `${name}. T uses it: ${left} left in it.`;
     }
     // Once the gate is open the Tollkeeper buys what is left on the way out.
     const high = GOODS.find(({ good, band: [low, top] }) => {
@@ -1730,7 +1882,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const paid = running(session.bid(high.good));
       const name = `${high.name[0].toUpperCase()}${high.name.slice(1)}`;
       const stands = high.name.endsWith("s") ? "are" : "is";
-      return `${name} ${stands} high: the Merchant pays ${paid} for yours now.`;
+      return traded(`${name} ${stands} high: the Merchant pays ${paid} for yours now.`);
     }
     // Said to whoever has not got out yet, once the run is under way: where coin can be had.
     const toGate = session.gateOpensIn();
@@ -1750,16 +1902,20 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const others = () => {
     const rivals = session.rivals().map((rival) => ({
       colour: SEAT_COLOURS[rival.seat],
+      name: session.nameOf(rival),
       state: rival.leftAtSlot ? "gone" : session.healthOf(rival) === 0 ? "fallen" : "",
     }));
     const now = JSON.stringify(rivals);
     if (now === listed) return;
     listed = now;
+    const told: Record<string, string> = { gone: " · out", fallen: " · fell", "": " · below" };
     roster.replaceChildren(
-      ...rivals.map(({ colour, state }) => {
+      ...rivals.map(({ colour, name, state }) => {
         const square = document.createElement("i");
         square.className = state;
         square.style.setProperty("--seat", `#${colour.toString(16)}`);
+        square.title = name + told[state];
+        square.setAttribute("aria-label", square.title);
         return square;
       }),
     );
@@ -1797,7 +1953,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         !!master &&
         Math.abs(master.monster.x - session.hero.x) <= IN_SIGHT.across &&
         Math.abs(master.monster.y - session.hero.y) <= IN_SIGHT.down;
-      boss.hidden = !master || (!out && !inSight);
+      // A banner has the screen to itself: the nameplate steps aside for it.
+      boss.hidden = !master || (!out && !inSight) || !banner.hidden;
       if (master) {
         write(bossName, DUNGEONS[session.run!.dungeon].master);
         bossBar.style.width = `${Math.ceil(master.left * 100)}%`;
@@ -1824,7 +1981,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         time.parentElement!.classList.toggle("before", opensIn > 0);
       }
       const load = playing ? session.bidForAll() : 0n;
-      if (playing && session.health() > 0) lostBelow = load + (session.player?.heller ?? 0n);
+      if (playing && session.health() > 0) lostBelow = load;
       carrying.hidden = load === 0n;
       if (load > 0n) write(worth, glance(load));
       // Through the gate, the purse is what comes home: the toll, the debt and his cut are off it.
@@ -1915,6 +2072,15 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       letterSlot.classList.toggle("lost", lost);
       write(letterTally, deed?.need && !done && !lost ? `${deed.have}/${deed.need}` : "");
       if (done !== deedDone) [deedDone, doneSince] = [done, performance.now()];
+      const need = deed?.need ?? 0;
+      const half = need >= 2 && !done && !lost && deed!.have! >= Math.ceil(need / 2);
+      if (half && !halfway) {
+        [halfwaySince, halfwayLine] = [
+          performance.now(),
+          `${JOB_NAMES[job!]}: ${deed!.have} of ${need}. Halfway there.`,
+        ];
+      }
+      halfway = known && !done && (half || halfway);
       if (known) {
         const asked = asks(job!, session.run!);
         write(cardName, JOB_NAMES[job!]);
@@ -1960,19 +2126,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       shoutTurns();
       // A banner has the screen to itself, and so has the letter: the news waits.
       const quiet = banner.hidden && errandCard.hidden;
-      const word = session.stage === "playing" && quiet ? news() : "";
+      const word = session.stage === "playing" && quiet ? briefly(news()) : "";
       omen.hidden = word === "";
       write(omen, word);
       if (omen.dataset.tone !== tone) omen.dataset.tone = tone;
-      const owes = session.debt();
-      // A debt that has just doubled cracks its bar.
-      if (owedBefore > 0n && owes >= 2n * owedBefore) {
+      const [owes, loan] = [session.debt(), session.loanOwed()];
+      // A loan that has just doubled cracks the bar.
+      if (loanBefore > 0n && loan >= 2n * loanBefore) {
         debt.classList.remove("cracked");
         void debt.offsetWidth;
         debt.classList.add("cracked");
         setTimeout(() => debt.classList.remove("cracked"), CRACK_MS);
       }
-      owedBefore = owes;
+      loanBefore = loan;
       const hunted = session.hunted();
       debt.hidden = owes === 0n && !hunted;
       debt.classList.toggle("hunted", hunted);
@@ -1981,17 +2147,28 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         const throws = session.throwsLeft();
         const coinsLeft = throws > 0 ? ` · Q throws coins (${throws})` : "";
         const left = clock(session.chaseLeft());
-        write(owed, `he took ${running(session.collected())} · after you ${left}${coinsLeft}`);
+        write(
+          owed,
+          `he took ${running(session.collected())} · he hunts you for ${left}${coinsLeft}`,
+        );
         debt.classList.remove("calling", "doomed");
         bar.style.width = afterCall.style.width = "100%";
       } else if (owes > 0n) {
         const call = session.nextCallIn();
+        // Only the loan doubles at a call: what an arm cost stays as it is.
+        const atCall = call === undefined ? owes : owes + loan;
         // When it doubles is said for as long as it is owed, and louder when that is near.
         // A debt the next call puts over his line is not doubled: it is collected.
         const doomed =
-          call !== undefined && 2n * owes * 100n >= session.carried() * BigInt(LIQUIDATION_PERCENT);
+          call !== undefined && atCall * 100n >= session.carried() * BigInt(LIQUIDATION_PERCENT);
         const fate = doomed ? "liquidated" : "doubles";
-        const next = call === undefined ? "" : ` · ${fate} in ${clock(call)}`;
+        const arm = session.arm()?.gear;
+        const next =
+          call !== undefined
+            ? ` · ${fate} in ${clock(call)}`
+            : loan === 0n && (arm === Gear.Blade || arm === Gear.Lash)
+              ? ` · for the ${arm === Gear.Blade ? "Blade" : "Lash"}`
+              : "";
         write(owed, `owes ${running(owes)}${next}`);
         debt.classList.toggle("doomed", doomed);
         debt.classList.toggle("calling", call !== undefined && call <= CALL_WARNING_SECONDS);
@@ -2000,7 +2177,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         const share = (amount: bigint) =>
           `${Math.round(Math.min(1, Number(amount) / Number(session.carried())) * 100)}%`;
         bar.style.width = share(owes);
-        afterCall.style.width = share(call === undefined ? owes : 2n * owes);
+        afterCall.style.width = share(atCall);
       }
       // Nobody deals with a hero who is out.
       if (out) pact.hidden = trade.hidden = exit.hidden = true;
@@ -2025,6 +2202,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     stall.hidden = at !== "merchant";
     if (!stall.hidden) showShelf();
     showWardrobe(!inRun && session.canChoose());
+    if (!inRun) stakeLine();
+    // Once a run has gone down with an arm, the rule is known.
+    else if (session.arm() && !armWarned()) localStorage.setItem(ARM_WARNED_KEY, "1");
     if (!inRun) {
       pact.hidden = trade.hidden = exit.hidden = true;
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];

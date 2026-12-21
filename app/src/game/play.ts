@@ -46,8 +46,11 @@ import {
 } from "./dungeon";
 import { Collector, Usurer } from "./usurer";
 import { Pointer, POINTS } from "./pointer";
-import { Walking } from "./walking";
+import { KEPT_MS, Walking } from "./walking";
+import { soundFiles } from "../sound";
 
+/** How long the moon's light lies at the edges of the screen as it rises. */
+const MOONRISE_MS = 1_400;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const TICK_MS = (Number(TICK_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 /** How quickly a hero is back on their tile after walking into a monster. */
@@ -280,8 +283,6 @@ const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
 const EMBER = { key: "mark_ember", file: "fx/mark_ember_32.png", dim: 0.8 };
 /** What a key asks the hero to do. */
 type Deed = "strike" | "open" | "ability" | "flask" | "draught" | "arm";
-/** How long a key pressed while the hero is busy still counts, in milliseconds. */
-const KEPT_MS = 250;
 
 /**
  * What flies down a monster's line when it strikes, as far as the first
@@ -304,7 +305,8 @@ const SCORCH: Partial<Record<Kind, EffectKey>> = {
 /**
  * A pet at our hero's heels. It never fights and nothing can hurt it. The
  * hound growls and looks to another hero who comes within `HOUND_TILES`;
- * the ferret runs to the side of the hero the nearest shut chest lies on.
+ * the ferret runs to a shut chest it can reach in `FERRET_TILES` steps and
+ * waits by it.
  */
 const PETS: Partial<Record<Gear, { key: string; file: string }>> = {
   [Gear.Hound]: { key: "pet_hound", file: "pets/pet_hound_48.png" },
@@ -323,6 +325,16 @@ const PET = {
   feet: 44 / 48,
 };
 const HOUND_TILES = 10;
+const FERRET_TILES = 8;
+/** The four tiles beside one, as steps. */
+const SIDES = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+] as const;
+/** A tile of the floor. */
+type Tile = { x: number; y: number };
 /** The column of light at the gate: where the hero's feet are in its frame, and when they are gone. */
 const STEP_OUT = { feet: [24 / 48, 86 / 96] as const, goneAfterMs: 180 };
 /** How many seconds before the gate opens are counted down aloud. */
@@ -404,7 +416,7 @@ export function loadRun(loader: Phaser.Loader.LoaderPlugin): void {
  * square does not wait for them: they are fetched once it is up.
  */
 export function loadRunSounds(loader: Phaser.Loader.LoaderPlugin): void {
-  for (const key of SOUNDS) loader.audio(key, `assets/sound/${key}.ogg`);
+  for (const key of SOUNDS) loader.audio(key, soundFiles(key));
 }
 
 export function animateRun(anims: Phaser.Animations.AnimationManager): void {
@@ -470,6 +482,8 @@ export class Play extends Phaser.Scene {
   /** Our hero's pet, if they wear one, and whether the hound has growled at who is near. */
   private pet?: Phaser.GameObjects.Sprite;
   private growled = false;
+  /** Where the ferret last looked for a chest from, and what it found there. */
+  private sniffed?: { from: string; found?: { spot: Tile; chest: Tile } };
   /** The Mintmaster asleep at his press, until he wakes. */
   private sleeper?: Phaser.GameObjects.Sprite;
   /** Mags's false purse, for as long as it lies there. */
@@ -500,7 +514,8 @@ export class Play extends Phaser.Scene {
   private counted = 0;
   /** What the hero has found so far: a new find is heard. */
   private found = Gear.None;
-  private debt = 0n;
+  /** The loan owed last frame: when it doubles, the Usurer has called. */
+  private loan = 0n;
   private left = false;
   private walking?: Walking;
   private strike: Phaser.Input.Keyboard.Key[] = [];
@@ -517,6 +532,8 @@ export class Play extends Phaser.Scene {
   /** Where our last blow landed: what a kill leaves comes out of there. */
   private struck = { x: 0, y: 0 };
   private queued?: { deed: Deed; until: number };
+  /** When the newest press of a key in `command` was made. */
+  private pressedAt = 0;
 
   constructor(private readonly session: Session) {
     super("play");
@@ -565,14 +582,18 @@ export class Play extends Phaser.Scene {
 
     const stepMs = (Number(session.stepSlots()) * 1000) / Number(SLOTS_PER_SECOND);
     // A monster that got to the tile first shoves the hero back off it.
-    const { bumped } = session;
-    session.bumped = undefined;
-    if (bumped) {
+    const { bumped, leaned } = session;
+    session.bumped = session.leaned = undefined;
+    // What stands on a tile the hero was kept off shows it was in the way.
+    const blocker = (tile?: { x: number; y: number }) => {
+      if (!tile) return;
       const index = session.monsters?.list.findIndex(
-        (monster) => monster.health > 0 && covers(monster, bumped.x, bumped.y),
+        (monster) => monster.health > 0 && covers(monster, tile.x, tile.y),
       );
       this.monsters[index ?? -1]?.shrug();
-    }
+    };
+    blocker(bumped ?? leaned);
+    if (leaned && !bumped) this.hero?.bump();
     this.hero!.update(session.hero.x, session.hero.y, session.facing, bumped ? SHOVE_MS : stepMs);
     const { x: heroX, y: heroY, visible } = this.hero!.sprite;
     this.lantern?.setPosition(heroX, heroY);
@@ -723,7 +744,7 @@ export class Play extends Phaser.Scene {
     }, HIT_STOP.ms);
   }
 
-  /** Keeps the hero's pet at their side, on the side of what it has scented. */
+  /** Keeps the hero's pet behind them, or by what it has scented. */
   private heel(): void {
     const { session, hero } = this;
     const worn = session.player?.worn[1] ?? Gear.None;
@@ -733,31 +754,39 @@ export class Play extends Phaser.Scene {
       return void (this.pet = undefined);
     }
     const { x, y } = session.hero;
-    const far = (at: { x: number; y: number }) => Math.abs(at.x - x) + Math.abs(at.y - y);
-    const nearest = <T extends { x: number; y: number }>(all: T[]) =>
-      all.reduce<T | undefined>(
-        (best, at) => (!best || far(at) < far(best) ? at : best),
-        undefined,
-      );
-    const chests = session.monsters?.chests.filter((chest) => chest.x !== 0 && !chest.open) ?? [];
-    const near = session
-      .rivals()
-      .filter((rival) => session.isInside(rival) && far(rival) <= HOUND_TILES);
-    const scent = worn === Gear.Ferret ? nearest(chests) : nearest(near);
+    const far = (at: Tile) => Math.abs(at.x - x) + Math.abs(at.y - y);
+    const nearest = <T extends Tile>(all: T[], within: number) =>
+      all
+        .filter((at) => far(at) <= within)
+        .reduce<T | undefined>((best, at) => (!best || far(at) < far(best) ? at : best), undefined);
+    // A step from a tile toward another, along the longer way between them.
+    const toward = (from: Tile, to: Tile): Tile => {
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      return Math.abs(dx) >= Math.abs(dy)
+        ? { x: from.x + Math.sign(dx), y: from.y }
+        : { x: from.x, y: from.y + Math.sign(dy) };
+    };
+
+    // A tile behind the hero, unless the pet has scented something.
+    let spot: Tile = {
+      x: x + (session.facing === Direction.Left ? 1 : session.facing === Direction.Right ? -1 : 0),
+      y: y + (session.facing === Direction.Up ? 1 : session.facing === Direction.Down ? -1 : 0),
+    };
+    let watches: Tile | undefined;
     if (worn === Gear.Hound) {
-      if (scent && !this.growled) this.sound.play("hound_growl");
-      this.growled = scent !== undefined;
+      // The hound stands on the side of the hero a rival is on.
+      const rivals = session.rivals().filter((rival) => session.isInside(rival));
+      const rival = nearest(rivals, HOUND_TILES);
+      if (rival && !this.growled) this.sound.play("hound_growl");
+      this.growled = rival !== undefined;
+      const side = rival && toward(session.hero, rival);
+      if (side && !session.isSolid(side.x, side.y)) spot = side;
+    } else {
+      const found = this.sniff();
+      if (found) [spot, watches] = [found.spot, found.chest];
     }
 
-    // A tile to the side of the scent, or else behind the hero.
-    const [dx, dy] = scent ? [scent.x - x, scent.y - y] : [0, 0];
-    const wide = Math.abs(dx) >= Math.abs(dy);
-    const [sx, sy] = scent
-      ? [wide ? Math.sign(dx) : 0, wide ? 0 : Math.sign(dy)]
-      : [
-          session.facing === Direction.Left ? 1 : session.facing === Direction.Right ? -1 : 0,
-          session.facing === Direction.Up ? 1 : session.facing === Direction.Down ? -1 : 0,
-        ];
+    const [sx, sy] = [spot.x - x, spot.y - y];
     const [tx, ty] = [hero.sprite.x + sx * TILE, hero.sprite.y + sy * TILE];
     const pet = (this.pet ??= this.add.sprite(tx, ty, sheet.key).setOrigin(0.5, PET.feet));
     const [gx, gy] = [tx - pet.x, ty - pet.y];
@@ -769,9 +798,53 @@ export class Play extends Phaser.Scene {
       const [ax, ay] = [Math.abs(gx), Math.abs(gy)];
       if (ax > ay + PET.restPx) this.petFaces = gx > 0 ? Direction.Right : Direction.Left;
       else if (ay > ax + PET.restPx) this.petFaces = gy > 0 ? Direction.Down : Direction.Up;
+    } else if (watches) {
+      const [wx, wy] = [watches.x - spot.x, watches.y - spot.y];
+      this.petFaces =
+        wx > 0 ? Direction.Right : wx < 0 ? Direction.Left : wy > 0 ? Direction.Down : Direction.Up;
     }
     pet.play(`${sheet.key}.${moving ? "walk" : "idle"}.${this.petFaces}`, true);
     pet.setDepth(pet.y);
+  }
+
+  /**
+   * The shut chest the ferret can get to in the fewest steps, round walls,
+   * and the tile on the near side of it where it waits. One the hero stands
+   * next to needs no showing. Looked for again only once the hero has moved
+   * or a chest has been opened.
+   */
+  private sniff(): { spot: Tile; chest: Tile } | undefined {
+    const { session } = this;
+    const key = ({ x, y }: Tile) => `${x},${y}`;
+    const shut = new Map(
+      (session.monsters?.chests ?? [])
+        .filter((chest) => chest.x !== 0 && !chest.open)
+        .map((chest) => [key(chest), chest]),
+    );
+    const from = `${key(session.hero)} ${shut.size}`;
+    if (this.sniffed?.from === from) return this.sniffed.found;
+    let found: { spot: Tile; chest: Tile } | undefined;
+    const seen = new Set([key(session.hero)]);
+    let ring: Tile[] = [session.hero];
+    search: for (let steps = 0; steps < FERRET_TILES; steps++) {
+      const next: Tile[] = [];
+      for (const at of ring) {
+        for (const [dx, dy] of SIDES) {
+          const to = { x: at.x + dx, y: at.y + dy };
+          const chest = shut.get(key(to));
+          if (chest) {
+            if (steps > 0) found = { spot: at, chest };
+            break search;
+          }
+          if (seen.has(key(to)) || session.isSolid(to.x, to.y)) continue;
+          seen.add(key(to));
+          next.push(to);
+        }
+      }
+      ring = next;
+    }
+    this.sniffed = { from, found };
+    return found;
   }
 
   /** Lays a false purse where the chain has one, whoever threw it. */
@@ -797,14 +870,21 @@ export class Play extends Phaser.Scene {
     this.sleeper = asleep && press ? sleepingMaster(this, master, press.x, press.y) : undefined;
   }
 
-  /** The moon rises over Blackwood and sets again: heard, and seen as a pale flash. */
+  /**
+   * The moon rises over Blackwood and sets again: heard, and seen as a pale
+   * light at the edges of the screen that leaves the fight in the middle be.
+   */
   private moonlight(): void {
     const moon = this.session.moonIsUp();
     if (moon === this.moon) return;
     this.moon = moon;
     if (!moon) return;
     this.sound.play("alpha_howl");
-    this.cameras.main.flash(600, 190, 200, 255);
+    const frame = document.getElementById("game");
+    frame?.classList.remove("moonrise");
+    void frame?.offsetWidth;
+    frame?.classList.add("moonrise");
+    setTimeout(() => frame?.classList.remove("moonrise"), MOONRISE_MS);
   }
 
   /** A thorn or a hook flies down its monster's line: as far as it reaches, to the first wall or into a hero. */
@@ -943,7 +1023,9 @@ export class Play extends Phaser.Scene {
     this.heartAt = this.session.player?.nextHeartSlot ?? 0n;
     this.thrown = this.session.player?.thrown ?? 0n;
     this.fees = this.session.fees();
-    this.debt = this.session.debt();
+    this.loan = this.session.loanOwed();
+    // Another run is another map: the ferret looks afresh.
+    this.sniffed = undefined;
     this.left = !!this.session.player?.leftAtSlot;
     if (this.left) this.hero.hide();
     else if (this.health === 0) this.hero.fall(true);
@@ -1152,12 +1234,12 @@ export class Play extends Phaser.Scene {
       const rarity = find === Gear.None ? "common" : GEAR[find].rarity;
       if (rarity !== "common") this.sound.play(`rare_find_${rarity}`, { delay: 0.3 });
     }
-    const debt = session.debt();
-    if (this.debt > 0n && debt >= 2n * this.debt) {
+    const loan = session.loanOwed();
+    if (this.loan > 0n && loan >= 2n * this.loan) {
       this.sound.play("call_in_alarm");
       this.cameras.main.flash(250, 154, 107, 255);
     }
-    this.debt = debt;
+    this.loan = loan;
     if (!this.left && session.player?.leftAtSlot) {
       this.left = true;
       // A column of light takes the hero where they stand, and they are gone inside it.
@@ -1269,9 +1351,11 @@ export class Play extends Phaser.Scene {
    * moment, so that it takes the hero's next free one.
    */
   private command(time: number): void {
-    const { session } = this;
-    // Every key is asked, so that none of them is found pressed a frame late.
-    const down = (key?: Phaser.Input.Keyboard.Key) => !!key && Phaser.Input.Keyboard.JustDown(key);
+    const { session, pressedAt } = this;
+    // A press counts once, even one let go of before this frame, and only while it is fresh.
+    const now = performance.now();
+    const down = (key?: Phaser.Input.Keyboard.Key) =>
+      !!key && key.timeDown > pressedAt && now - key.timeDown < KEPT_MS;
     const keys: [Deed, (Phaser.Input.Keyboard.Key | undefined)[]][] = [
       ["strike", this.strike],
       ["open", [this.open]],
@@ -1280,7 +1364,10 @@ export class Play extends Phaser.Scene {
       ["draught", [this.draught]],
       ["arm", [this.arm]],
     ];
-    const [pressed] = keys.filter(([, held]) => held.filter(down).length > 0).map(([deed]) => deed);
+    const [pressed] = keys.filter(([, held]) => held.some(down)).map(([deed]) => deed);
+    for (const [, held] of keys) {
+      for (const key of held) this.pressedAt = Math.max(this.pressedAt, key?.timeDown ?? 0);
+    }
     if (pressed) this.queued = { deed: pressed, until: time + KEPT_MS };
     if (this.queued && time > this.queued.until) this.queued = undefined;
     if (this.queued && session.canAct()) {
@@ -1288,7 +1375,7 @@ export class Play extends Phaser.Scene {
       this.queued = undefined;
     }
     const direction = this.walking!.held();
-    if (direction !== undefined && session.step(direction)) this.walking!.footstep();
+    if (direction !== undefined && session.step(direction)) this.walking!.stepped();
   }
 
   /** Does what a key asked for. */

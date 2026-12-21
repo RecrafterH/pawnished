@@ -39,6 +39,8 @@ const FEET = new Map<string, { x: number; y: number }>();
 
 /** How far a shield bash carries a hero's figure, in pixels, and how long each way. */
 const BASH_MS = 70;
+/** How far a hero leans into a tile they are kept off, as a share of a bash. */
+const BUMP_LEAN = 0.5;
 const BASH = {
   [Direction.Up]: { x: 0, y: -6 },
   [Direction.Right]: { x: 6, y: 0 },
@@ -48,7 +50,11 @@ const BASH = {
 
 /** How long a hero who is hit stays white: two frames. */
 const HURT_MS = 66;
-/** A word over a figure's head: small, outlined, and drawn finer than the tiles under it. */
+/**
+ * A word over a figure's head: small, outlined, and drawn finer than the
+ * tiles under it. A name is smaller still than what is said: it is there to
+ * be found, not to be read across the fight.
+ */
 const TAG = {
   fontFamily: '"JetBrains Mono", monospace',
   fontSize: "6px",
@@ -56,7 +62,8 @@ const TAG = {
   stroke: "#0b1418",
   strokeThickness: 2,
 };
-const TAG_SHARPNESS = 4;
+const NAME_TAG = { ...TAG, fontSize: "4.5px", strokeThickness: 1.5 };
+const TAG_SHARPNESS = 5;
 const TAG_HEIGHT = 40;
 const TAG_LINE = 10;
 const SAY_MS = 1800;
@@ -469,7 +476,10 @@ class Actor {
   /** Writes a word over the figure's head, or with no word takes it away. */
   label(word: string, colour = "#e8e0cf"): void {
     if (word === (this.tag?.text ?? "")) return;
-    this.tag ??= this.scene.add.text(0, 0, "", TAG).setOrigin(0.5, 1).setResolution(TAG_SHARPNESS);
+    this.tag ??= this.scene.add
+      .text(0, 0, "", NAME_TAG)
+      .setOrigin(0.5, 1)
+      .setResolution(TAG_SHARPNESS);
     this.tag.setText(word).setColor(colour);
     this.settle();
   }
@@ -589,8 +599,20 @@ export class HeroActor extends Actor {
    * tile, so a step taken meanwhile is not disturbed.
    */
   bash(): void {
+    this.lean(1);
+  }
+
+  /**
+   * Leans a little toward a tile that something stands on, and back: the
+   * hero tried to step and was in the way of it. Only the picture moves.
+   */
+  bump(): void {
+    this.lean(BUMP_LEAN);
+  }
+
+  private lean(share: number): void {
     const { sprite } = this;
-    const to = BASH[this.facing];
+    const to = { x: BASH[this.facing].x * share, y: BASH[this.facing].y * share };
     const { displayOriginX: x, displayOriginY: y } = sprite;
     this.scene.tweens.addCounter({
       from: 0,

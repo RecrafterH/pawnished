@@ -80,7 +80,8 @@ pub fn handle_list_ticket(ctx: Context<ListTicket>, price: u64) -> Result<()> {
 }
 
 /// Takes a ticket off the Pawn Exchange. The say over the ticket goes back
-/// to the seller if the listing still has it.
+/// to the seller if the listing still has it. A seller who has closed the
+/// ticket's account since names none, and still gets the listing down.
 #[derive(Accounts)]
 pub struct CancelListing<'info> {
     pub seller: Signer<'info>,
@@ -95,17 +96,20 @@ pub struct CancelListing<'info> {
         token::authority = seller,
         token::token_program = token_program
     )]
-    pub ticket: InterfaceAccount<'info, TicketAccount>,
+    pub ticket: Option<InterfaceAccount<'info, TicketAccount>>,
     pub token_program: Program<'info, Token2022>,
 }
 
 pub fn handle_cancel_listing(ctx: Context<CancelListing>) -> Result<()> {
+    let Some(ticket) = &ctx.accounts.ticket else {
+        return Ok(());
+    };
     // The seller may have given the say to someone else since: that stays.
-    if Option::from(ctx.accounts.ticket.delegate) != Some(ctx.accounts.listing.key()) {
+    if Option::from(ticket.delegate) != Some(ctx.accounts.listing.key()) {
         return Ok(());
     }
     let taken_back = Revoke {
-        source: ctx.accounts.ticket.to_account_info(),
+        source: ticket.to_account_info(),
         authority: ctx.accounts.seller.to_account_info(),
     };
     token_2022::revoke(CpiContext::new(

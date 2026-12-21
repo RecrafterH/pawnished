@@ -44,6 +44,11 @@ pub fn handle_use_arm<'info>(
     require!(player.arm_left > 0, PawnError::NoArm);
     // The Brimstone Blade is not swung by itself: it rides on the hero's own blows.
     require!(arm != Gear::Blade, PawnError::RidesAlong);
+    // A crack costs coin. Once the Usurer has collected, it is paid at once or not cracked.
+    require!(
+        arm != Gear::Lash || run.can_pay(player, monsters, LASH_PRICE),
+        PawnError::Broke
+    );
     let takes = player.hero.swing_slots();
     player.spend(monsters, number, slot, takes)?;
     require!(!monsters.is_reeling(player.seat), PawnError::Reeling);
@@ -65,7 +70,7 @@ pub fn handle_use_arm<'info>(
     };
     let push = if arm == Gear::Pike { PIKE_PUSH } else { 0 };
     if arm == Gear::Lash {
-        player.charged += LASH_PRICE;
+        run.charge(player, monsters, LASH_PRICE);
     }
     // It stops at a wall and at the first thing in its way.
     let mut at = (player.x, player.y);

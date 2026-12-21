@@ -117,3 +117,101 @@ fn nothing_is_carried_to_the_wallet_it_is_in() {
         "ConstraintDuplicateMutableAccount",
     );
 }
+
+#[test]
+fn what_a_guest_paid_on_a_debtor_counts_for_the_wallet_they_sign_in_with() {
+    let mut w = World::new();
+    let [guest, own] = humans();
+    w.play(RoomSize::Solo, &[guest.insecure_clone()]);
+    w.play(RoomSize::Solo, &[own.insecure_clone()]);
+    w.repay(&guest, Hero::Garrick, 8 * HELLER).unwrap();
+    w.repay(&own, Hero::Garrick, 3 * HELLER).unwrap();
+    w.carry_debtor(&guest, &own.pubkey(), Hero::Garrick)
+        .unwrap();
+    assert_eq!(w.contract(&own.pubkey(), Hero::Garrick).repaid, 11 * HELLER);
+    // It moved: carrying it again counts nothing twice.
+    assert_eq!(w.contract(&guest.pubkey(), Hero::Garrick).repaid, 0);
+    w.carry_debtor(&guest, &own.pubkey(), Hero::Garrick)
+        .unwrap();
+    assert_eq!(w.contract(&own.pubkey(), Hero::Garrick).repaid, 11 * HELLER);
+}
+
+#[test]
+fn a_debtor_never_counts_as_more_than_paid_off() {
+    let mut w = World::new();
+    let [guest, own] = humans();
+    w.play(RoomSize::Solo, &[guest.insecure_clone()]);
+    w.play(RoomSize::Solo, &[own.insecure_clone()]);
+    let debt = Hero::Garrick.debt();
+    w.set_repaid(&guest.pubkey(), Hero::Garrick, debt - HELLER);
+    w.set_repaid(&own.pubkey(), Hero::Garrick, 2 * HELLER);
+    w.carry_debtor(&guest, &own.pubkey(), Hero::Garrick)
+        .unwrap();
+    let contract = w.contract(&own.pubkey(), Hero::Garrick);
+    assert_eq!((contract.repaid, contract.owed()), (debt, 0));
+}
+
+#[test]
+fn a_debtor_the_wallet_never_went_down_with_is_opened_for_it() {
+    let mut w = World::new();
+    let [guest, own] = humans();
+    w.play(RoomSize::Solo, &[guest.insecure_clone()]);
+    w.repay(&guest, Hero::Garrick, 5 * HELLER).unwrap();
+    w.carry_debtor(&guest, &own.pubkey(), Hero::Garrick)
+        .unwrap();
+    let contract = w.contract(&own.pubkey(), Hero::Garrick);
+    assert_eq!(
+        (contract.wallet, contract.hero, contract.repaid),
+        (own.pubkey(), Hero::Garrick, 5 * HELLER)
+    );
+}
+
+#[test]
+fn nobody_carries_a_debtor_that_is_not_theirs_or_to_the_same_wallet() {
+    let mut w = World::new();
+    let [guest, thief] = humans();
+    w.play(RoomSize::Solo, &[guest.insecure_clone()]);
+    w.repay(&guest, Hero::Garrick, 5 * HELLER).unwrap();
+    // A thief who signs as themselves has no payments under their name.
+    assert!(w
+        .carry_debtor(&thief, &thief.pubkey(), Hero::Garrick)
+        .is_err());
+    fails_with(
+        w.carry_debtor(&guest, &guest.pubkey(), Hero::Garrick),
+        "ConstraintDuplicateMutableAccount",
+    );
+    assert_eq!(
+        w.contract(&guest.pubkey(), Hero::Garrick).repaid,
+        5 * HELLER
+    );
+}
+
+#[test]
+fn a_guests_bag_goes_with_them_as_far_as_there_is_room() {
+    let mut w = World::new();
+    let [guest, own] = humans();
+    w.stock_up(&guest, [2, 0, 9], [1, 0, 0, 0]).unwrap();
+    w.stock_up(&own, [0, 0, 4], [0; 4]).unwrap();
+    w.carry_bag(&guest, &own.pubkey()).unwrap();
+    let (theirs, mine) = (w.bag(&guest.pubkey()), w.bag(&own.pubkey()));
+    assert_eq!((mine.potions, mine.wares), ([2, 0, 9], [1, 0, 0, 0]));
+    // What did not fit stays in the guest's bag.
+    assert_eq!((theirs.potions, theirs.wares), ([0, 0, 4], [0; 4]));
+}
+
+#[test]
+fn a_bag_is_opened_for_a_wallet_that_never_bought_anything() {
+    let mut w = World::new();
+    let [guest, own] = humans();
+    w.stock_up(&guest, [1, 1, 0], [0, 2, 0, 0]).unwrap();
+    w.carry_bag(&guest, &own.pubkey()).unwrap();
+    let bag = w.bag(&own.pubkey());
+    assert_eq!(
+        (bag.wallet, bag.potions, bag.wares),
+        (own.pubkey(), [1, 1, 0], [0, 2, 0, 0])
+    );
+    fails_with(
+        w.carry_bag(&guest, &guest.pubkey()),
+        "ConstraintDuplicateMutableAccount",
+    );
+}

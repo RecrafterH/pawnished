@@ -35,6 +35,8 @@ import {
   findPlayerPda,
   findRunPda,
   getAttackInstruction,
+  getCarryBagInstructionAsync,
+  getCarryDebtorInstruction,
   getCarryHellerInstructionAsync,
   getCarryTicketInstructionAsync,
   getAskTideInstruction,
@@ -98,6 +100,7 @@ import {
   LOBBY_SECONDS,
   PAWNISHED_ERROR__ALREADY_STARTED,
   PAWNISHED_ERROR__BLOCKED,
+  PAWNISHED_ERROR__ERRAND_OUT,
   PAWNISHED_ERROR__NOT_OVER,
   PAWNISHED_ERROR__OLD_ACTION,
   PAWNISHED_ERROR__TICKS_BEHIND,
@@ -125,6 +128,8 @@ import {
   getUseWareInstruction,
   TOKEN_PERCENT,
   TOWN_POTION_PRICE,
+  BLADE_PRICE,
+  LASH_PRICE,
   Ware,
 } from "../generated";
 import { ahead, type Floor } from "../game/floor";
@@ -173,6 +178,8 @@ const [LOOKS, LOOK_AGAIN_MS] = [3, 800];
 
 /** Said while the hero goes down to a run. */
 const WALKING_DOWN = "Walking down…";
+/** How long a line that needs no answer stays up. */
+const SAID_MS = 5_000;
 
 export type Stage = "idle" | "entering" | "waiting" | "playing" | "leaving" | "over";
 
@@ -270,6 +277,19 @@ function callInSlots(room: RoomSize): number {
   return (runSlots(room) * Number(CALL_IN_PERCENT)) / 100;
 }
 
+/** How often a hero held off a tile by a monster leans into it again, in milliseconds. */
+const LEAN_AGAIN_MS = 350;
+
+/** What the end of a run took from the hero's purse before the rest came home. */
+type Owed = {
+  /** The loan with its interest. */
+  loan: bigint;
+  /** What the lash and the blade cost, owed like the loan. */
+  arms: bigint;
+  /** The toll at the gate. None for whoever did not walk out. */
+  toll: bigint;
+};
+
 /** A loan and the interest it has gathered after this many slots. */
 function grown(loan: bigint, slots: number): bigint {
   const interest =
@@ -329,6 +349,18 @@ export class Session {
   stage: Stage = "idle";
   /** One line for the player about what is going on. */
   note = "";
+  /**
+   * Settles once the Exchange has last been read, well or not. A ticket on
+   * offer stays in its wallet, so what is worn into a run waits for it.
+   */
+  private browsed?: Promise<void>;
+
+  /** Tells the player something that needs no answer, for a few seconds. */
+  say(line: string): void {
+    this.note = line;
+    // Unless something else has been said since.
+    setTimeout(() => this.note === line && (this.note = ""), SAID_MS);
+  }
   /** The run being gone down to, as Solana had it when its lobby closed. */
   heading?: Run;
   run?: Run;
@@ -349,10 +381,17 @@ export class Session {
   bag: Bag = EMPTY_BAG;
   /** What the last run paid back into the wallet, once it is closed. */
   broughtHome?: bigint;
-  /** What the gate and the Usurer took from a hero who walked out. */
-  paid?: { toll: bigint; loan: bigint; arms: bigint };
+  /**
+   * What the Usurer and the gate took as the hero walked out: the loan with
+   * its interest, the arm's blows and the toll. Nothing for one who fell.
+   */
+  paid?: Owed;
+  /** What the Usurer took first from a hero who fell or was shut in: the loan, its interest and the arm's blows. */
+  owedBelow?: bigint;
   /** How the wallet's debtors stand with the Usurer, in the order of `Hero`. */
   standings?: Standing[];
+  /** The signature of the transaction that paid the last run out on Solana, once it is in. */
+  payout?: string;
   /** His cut of the last run, which went toward the debtor's contract. */
   cut?: bigint;
   /** The pawn ticket the last run left in the wallet: its mint and what it is for. */
@@ -379,7 +418,7 @@ export class Session {
   /** What each good stood at when the player's last run ended, a piece. */
   closes?: bigint[];
   /** What came over from the guest's wallet when the player last signed in. */
-  broughtOver?: { heller: bigint; tickets: number };
+  broughtOver?: { heller: bigint; tickets: number; debtors: number; wares: boolean };
   private rollup?: Rollup;
   /** Where the run's accounts are. `players` is everyone's, in seat order. */
   private at?: { run: Address; monsters: Address; player: Address; players: Address[] };
@@ -390,6 +429,11 @@ export class Session {
    * if it was left undone, and no answer if it was never counted.
    */
   errandBack?: bigint;
+  /**
+   * Set when the payout has to wait for the errand, which is still out on
+   * the private rollup. The crank pays it out once it may.
+   */
+  paysLater = false;
   private beat?: ReturnType<typeof setInterval>;
   /** Set while a bounty is on its way, so that one press is one bounty. */
   private pledging = false;
@@ -401,6 +445,9 @@ export class Session {
   private astray = false;
   /** The tile a monster had taken before the hero's step got there. The scene shows it once. */
   bumped?: { x: number; y: number };
+  /** A tile the hero tried to step onto and a monster stood on, for the scene to show, and when. */
+  leaned?: { x: number; y: number };
+  private leanedAt = 0;
   /** Whether a payment at the Usurer's stall is on its way. */
   private paying = false;
   /** Repayments shown as made that are still to go out. */
@@ -470,8 +517,11 @@ export class Session {
     this.owner = (wallet ?? this.key).address;
     this.pocket = this.standings = this.broughtOver = undefined;
     if (wallet) {
-      await this.bringOver(wallet.address).catch(console.warn);
-      await this.names.learn([wallet.address]).catch(console.warn);
+      // The name is looked up while the guest's coins come over: neither waits on the other.
+      await Promise.all([
+        this.bringOver(wallet.address).catch(console.warn),
+        this.names.learn([wallet.address]).catch(console.warn),
+      ]);
     }
     const held = await this.count().catch(() => undefined);
     if (wallet && held === 0n) {
@@ -492,12 +542,27 @@ export class Session {
    */
   private async bringOver(to: Address): Promise<void> {
     const { key: guest, sponsor } = this;
-    const [held, tickets] = await Promise.all([
+    const payer = sponsor.signer;
+    // A pawn ticket still waiting on a debtor is written out first, so that it comes along.
+    const book = await standings(this.solana, guest.address);
+    await Promise.allSettled(
+      book.map(async ({ ticket }, hero) => {
+        if (!ticket) return;
+        const written = await writeTicket(payer, guest.address, hero, ticket);
+        await sponsor.send([written.instruction]);
+      }),
+    );
+    const [held, tickets, bag] = await Promise.all([
       this.heller.held(guest.address),
       ticketsOf(this.solana, guest.address),
+      findBagPda({ wallet: guest.address }).then(([address]) =>
+        fetchMaybeBag(this.solana, address, { commitment: "confirmed" }),
+      ),
     ]);
-    if (held === 0n && tickets.held.length === 0) return;
-    const payer = sponsor.signer;
+    // What was paid on a debtor went to the vault, and counts for the same debtor there.
+    const paidOn = book.flatMap(({ repaid }, hero) => (repaid > 0n ? [hero as Hero] : []));
+    const packed = bag.exists && [...bag.data.potions, ...bag.data.wares].some((n) => n > 0);
+    if (held === 0n && tickets.held.length === 0 && paidOn.length === 0 && !packed) return;
     const coins = async () =>
       sponsor.send([
         await getCarryHellerInstructionAsync({
@@ -508,27 +573,51 @@ export class Session {
           guestHeller: await this.heller.accountOf(guest.address),
         }),
       ]);
-    // One ticket to a transaction: one that cannot go must not hold back the rest.
-    const moved = await Promise.allSettled([
-      ...(held > 0n ? [coins()] : []),
-      ...tickets.held.map(async (ticket) =>
-        sponsor.send([
-          await getCarryTicketInstructionAsync({
-            payer,
-            guest,
-            wallet: to,
-            mint: ticket.mint,
-            wearer: ticket.wearer,
-            ticket: ticket.held,
-            ticketProgram: TOKEN_2022,
-          }),
-        ]),
-      ),
+    const debtor = async (hero: Hero) =>
+      sponsor.send([
+        getCarryDebtorInstruction({
+          payer,
+          guest,
+          wallet: to,
+          guestContract: await contractOf(guest.address, hero),
+          contract: await contractOf(to, hero),
+          hero,
+        }),
+      ]);
+    const bagged = async () =>
+      sponsor.send([
+        await getCarryBagInstructionAsync({
+          payer,
+          guest,
+          wallet: to,
+          guestBag: bag.address,
+        }),
+      ]);
+    const ticket = async ({ mint, wearer, held }: (typeof tickets.held)[number]) =>
+      sponsor.send([
+        await getCarryTicketInstructionAsync({
+          payer,
+          guest,
+          wallet: to,
+          mint,
+          wearer,
+          ticket: held,
+          ticketProgram: TOKEN_2022,
+        }),
+      ]);
+    // One to a transaction: one that cannot go must not hold back the rest.
+    const went = async (moves: Promise<unknown>[]) =>
+      (await Promise.allSettled(moves)).filter(({ status }) => status === "fulfilled").length;
+    const [coinsWent, debtors, bagWent, carried] = await Promise.all([
+      went(held > 0n ? [coins()] : []),
+      went(paidOn.map(debtor)),
+      went(packed ? [bagged()] : []),
+      went(tickets.held.map(ticket)),
     ]);
-    const went = moved.map(({ status }) => status === "fulfilled");
-    const heller = held > 0n && went[0] ? held : 0n;
-    const carried = went.filter(Boolean).length - (heller > 0n ? 1 : 0);
-    if (heller > 0n || carried > 0) this.broughtOver = { heller, tickets: carried };
+    const heller = coinsWent > 0 ? held : 0n;
+    if (heller > 0n || debtors > 0 || bagWent > 0 || carried > 0) {
+      this.broughtOver = { heller, tickets: carried, debtors, wares: bagWent > 0 };
+    }
   }
 
   /** What the player is called: the name their wallet took, or the one it was given. */
@@ -593,7 +682,9 @@ export class Session {
       if (await this.pickUp()) return;
       if ((await this.count()) < PURSE) {
         this.note = "The Usurer fronts you a purse…";
-        await this.pay(async ({ payer }) => [await this.heller.claim(payer, this.owner)]);
+        // Only the house pays for the faucet, so this never falls to the wallet.
+        const { sponsor } = this;
+        await sponsor.send([await this.heller.claim(sponsor.signer, this.owner)]);
         await this.count();
       }
       await onward();
@@ -610,6 +701,7 @@ export class Session {
       findRunPda({ wallet: this.owner, runId }),
       this.heller.accountOf(this.owner),
       contractOf(this.owner, this.chosen),
+      this.browsed,
     ]);
     // Remembered first: the page may be closed while the transaction is on its way.
     this.memory.set({ run, owner: this.owner });
@@ -672,6 +764,7 @@ export class Session {
     this.memory.set({ run, owner: this.owner });
     const walletHeller = await this.heller.accountOf(this.owner);
     const contract = await contractOf(this.owner, this.chosen);
+    await this.browsed;
     const worn = this.worn();
     try {
       await this.pay(async ({ payer, wallet }) => [
@@ -868,9 +961,10 @@ export class Session {
     this.stage = "entering";
     let free = false;
     await this.attempt(async () => {
-      // The Exchange is a comfort too: the way in never waits on it.
-      const looked = Promise.all([this.count(), this.browse().catch(() => {})]);
-      // A run that is on comes first. The wallet is counted beside it.
+      // A run that is on comes first. The wallet is counted beside it. The
+      // Exchange is looked at by the square once it is drawn: the way in
+      // never waits on it.
+      const looked = this.count();
       looked.catch((error) => console.warn(error));
       if (await this.pickUp()) return;
       await looked;
@@ -947,11 +1041,12 @@ export class Session {
   /** Looks at the Pawn Exchange: what is offered and what was sold last. */
   async browse(): Promise<void> {
     // The wallet is counted too: a sale pays a seller who was not there for it.
-    [this.lots, this.trade] = await Promise.all([
-      lots(this.solana),
-      trade(this.solana),
-      this.count(),
-    ]);
+    const read = Promise.all([lots(this.solana), trade(this.solana), this.count()]);
+    this.browsed = read.then(
+      () => {},
+      () => {},
+    );
+    [this.lots, this.trade] = await read;
     // Who offers what is said by name. A name that cannot be read is no reason to show nothing.
     await this.names.learn(this.lots.map(({ seller }) => seller)).catch(console.warn);
   }
@@ -1429,10 +1524,19 @@ export class Session {
     return this.run ? callInSlots(this.run.room) / Number(SLOTS_PER_SECOND) : 0;
   }
 
-  /** Seconds until a debt next doubles, if the Usurer calls again before time is up. */
+  /**
+   * The part of the debt that doubles: the loan and its interest. What the
+   * lash and the blade cost comes on top of it, and stays as it is.
+   */
+  loanOwed(): bigint {
+    const debt = this.debt();
+    return debt === 0n ? 0n : debt - this.player!.charged;
+  }
+
+  /** Seconds until the loan next doubles, if the Usurer calls again before time is up. */
   nextCallIn(): number | undefined {
     const { run, rollup } = this;
-    if (!run || !rollup || this.debt() === 0n) return undefined;
+    if (!run || !rollup || this.loanOwed() === 0n) return undefined;
     const every = callInSlots(run.room);
     const since = rollup.slot() - this.gateOpensAt(run);
     const next = this.gateOpensAt(run) + (Math.floor(Math.max(0, since) / every) + 1) * every;
@@ -1460,6 +1564,9 @@ export class Session {
    */
   throwCoins(): void {
     if (this.throwing >= this.throwsLeft() || this.health() === 0) return;
+    // At the gate the way out is a key away, and what the Tollkeeper has
+    // just said a hero leaves with is what they leave with.
+    if (this.atGate()) return;
     this.throwing += 1;
     const { run, monsters, player } = this.at!;
     this.rollup!.send(getThrowCoinsInstruction({ session: this.key, run, monsters, player }))
@@ -1604,6 +1711,66 @@ export class Session {
     const kept = toll - (toll * TOLL_BURN_PERCENT) / 100n;
     const most = refundCap(run);
     return kept < most ? kept : most;
+  }
+
+  /**
+   * What the Usurer and the gate are owed as the run ends for the hero, as
+   * the program has it: through the gate, at the moment they left; fallen or
+   * shut in, at the tick they fell or the run's end, with no toll.
+   */
+  private owedAtTheEnd(run: Run, player: PlayerState, monsters: Monsters): Owed {
+    const out = player.leftAtSlot > 0n;
+    const fell = monsters.fellAt[player.seat];
+    const at = out
+      ? Number(player.leftAtSlot)
+      : fell
+        ? beganAtSlot(run) + fell * Number(TICK_SLOTS)
+        : Number(run.endsAtSlot);
+    const owed = this.debtAt(run, player, at);
+    // What the lash and the blade cost is owed like the loan, and told apart from it.
+    const arms = owed > 0n ? player.charged : 0n;
+    const toll = out ? this.tollOf(run, player, at, this.carried()) : 0n;
+    return { loan: owed - arms, arms, toll };
+  }
+
+  /** Sets what the end of the run took, for the story told of it. */
+  private noteOwed(run: Run, player: PlayerState, monsters: Monsters): Owed {
+    const owed = this.owedAtTheEnd(run, player, monsters);
+    const out = player.leftAtSlot > 0n;
+    this.paid = out ? owed : undefined;
+    this.owedBelow = out ? undefined : owed.loan + owed.arms;
+    return owed;
+  }
+
+  /**
+   * The run's sums the moment it ends, by the rules the payout goes by, so
+   * that its story need not wait for Solana. The payout has the last word,
+   * and puts its own sums in their place.
+   */
+  private reckon(): void {
+    const { run, player, monsters } = this;
+    if (!run || !player || !monsters || run.endsAtSlot === 0n) return;
+    // What was asked is known only to whoever read the errand.
+    const job = this.errand?.job;
+    const { loan, arms, toll } = this.noteOwed(run, player, monsters);
+    const carried = this.carried();
+    const owed = loan + arms;
+    let home: bigint;
+    if (player.leftAtSlot > 0n) {
+      const paid = carried > owed + toll ? carried - owed - toll : 0n;
+      const back = this.tollBack(run, player, paid, toll);
+      this.errandBack = job === undefined ? undefined : back;
+      home = paid + back;
+    } else {
+      const left = carried > owed ? carried - owed : 0n;
+      const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
+      const kept = left < share ? left : share;
+      this.errandBack = job === undefined ? undefined : 0n;
+      home = kept > player.revenge ? kept - player.revenge : 0n;
+    }
+    const standing = this.standings?.[player.hero];
+    this.cut = standing ? cutOf(standing, home, run.purse) : 0n;
+    this.broughtHome = home - this.cut;
   }
 
   /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
@@ -1806,6 +1973,10 @@ export class Session {
     const arm = this.arm();
     if (!arm || arm.left === 0 || arm.gear === Gear.Blade) return undefined;
     if (!this.canAct() || this.reeling()) return undefined;
+    if (arm.gear === Gear.Lash && !this.canPay(LASH_PRICE)) {
+      this.say("Nothing left to pay for a crack of the lash");
+      return undefined;
+    }
     const direction = this.facing;
     let at: Tile = this.hero;
     for (let flown = 0; flown < (ARM_FAR[arm.gear] ?? 0); flown++) {
@@ -1909,10 +2080,21 @@ export class Session {
     return heavy ? (slots * (100n + HAMMER_SLOW_PERCENT)) / 100n : slots;
   }
 
-  /** Whether the Brimstone Blade is in hand with a blow left in it. */
+  /**
+   * Whether the Brimstone Blade is in hand with a blow left in it, and a
+   * way to pay for one: a hero with nothing left swings bare.
+   */
   hasBlade(): boolean {
     const arm = this.arm();
-    return arm?.gear === Gear.Blade && arm.left > 0;
+    return arm?.gear === Gear.Blade && arm.left > 0 && this.canPay(BLADE_PRICE);
+  }
+
+  /**
+   * Whether a blow that costs this much can be paid for. Before the Usurer
+   * has collected it goes on the debt; after, it is paid at once.
+   */
+  canPay(price: bigint): boolean {
+    return this.collected() === 0n || this.carried() >= price;
   }
 
   /** Whether the hero stands at one of the Usurer's stalls, as the chain has them. */
@@ -2109,7 +2291,7 @@ export class Session {
   }
 
   /** Whether nothing can stand on a tile: wall, a chest, or the dungeon's master asleep. */
-  private isSolid(x: number, y: number): boolean {
+  isSolid(x: number, y: number): boolean {
     const asleep = this.floor!.underMaster(x, y) && this.masterSleeps();
     return this.floor!.isWall(x, y) || !!this.chestAt(x, y) || asleep;
   }
@@ -2128,7 +2310,13 @@ export class Session {
     const turned = this.facing !== direction;
     this.facing = direction;
     const to = ahead(this.hero.x, this.hero.y, direction);
-    if (this.isSolid(to.x, to.y) || this.monsterAt(to.x, to.y)) return false;
+    if (this.isSolid(to.x, to.y)) return false;
+    if (this.monsterAt(to.x, to.y)) {
+      // A monster in the way is shown leaning into, once for every while the key is held.
+      const now = performance.now();
+      if (now >= this.leanedAt + LEAN_AGAIN_MS) [this.leaned, this.leanedAt] = [to, now];
+      return false;
+    }
     if (turned && this.rivalAt(to.x, to.y)) {
       // Heroes can walk past each other, so a turn toward a rival is only a
       // turn at first: time to strike before the key carries the hero on.
@@ -2285,13 +2473,20 @@ export class Session {
     this.run = this.monsters = this.player = undefined;
     this.map = this.floor = undefined;
     this.party = [];
-    this.broughtHome = this.paid = this.cut = this.ticket = undefined;
+    this.broughtHome =
+      this.paid =
+      this.owedBelow =
+      this.cut =
+      this.ticket =
+      this.payout =
+        undefined;
     this.errand?.close();
     this.errand = this.errandBack = undefined;
+    this.paysLater = false;
     this.signing = false;
     this.ticksSent = this.waveAsked = this.readyAt = this.underway = 0;
     this.astray = false;
-    this.bumped = undefined;
+    this.bumped = this.leaned = undefined;
 
     // Solana's nodes do not all show a new account at the same moment.
     const home = await this.eventually(async () => {
@@ -2544,6 +2739,7 @@ export class Session {
             ? "You fell…"
             : "The gate closes…");
     clearInterval(this.beat);
+    this.reckon();
     const { run, monsters, player } = this.at!;
     const rollup = this.rollup!;
     // Opened now, so that it is on Solana by the time the coins are counted.
@@ -2588,39 +2784,30 @@ export class Session {
       this.player = decodePlayerState(home).data;
       this.monsters = decodeMonsters(ledger).data;
       const { rentPayer: runRent } = this.run;
-      const { rentPayer: playerRent, borrowed, charged, leftAtSlot } = this.player;
-      if (leftAtSlot > 0n) {
-        const left = Number(leftAtSlot);
-        const fee = (borrowed * LOAN_FEE_PERCENT) / 100n;
-        // What the lash and the blade cost is owed like the loan, and told apart from it.
-        const owed = this.debtAt(this.run, this.player, left);
-        const arms = owed > 0n ? charged : 0n;
-        this.paid = {
-          toll: this.tollOf(this.run, this.player, left, this.carried()),
-          loan: owed - arms + this.collected() - borrowed + fee,
-          arms,
-        };
-      }
+      const { rentPayer: playerRent } = this.player;
+      if (this.run.endsAtSlot > 0n) this.noteOwed(this.run, this.player, this.monsters);
       const { hero } = this.player;
-      this.note = "Counting your coins…";
-      const [before, walletHeller, contract, errand] = await Promise.all([
+      this.note = "Paying out to your wallet…";
+      const [before, walletHeller, contract, errandHome, errand] = await Promise.all([
         this.count(),
         this.heller.accountOf(this.owner),
         contractOf(this.owner, hero),
-        opened.then((home) => (home ? this.errand!.address : undefined)),
+        opened,
+        this.errand?.address ?? errandOf(run, this.owner),
       ]);
       const [record] = await findRecordPda({ wallet: this.owner });
       const repaid = this.standings![hero].repaid;
-      // An errand that is back on Solana is named after the rest with the note
-      // of what the wallet was last asked, and closed with the player.
-      const named = (errand ? await paidWith(errand, this.owner) : []).map((address) => ({
+      // The errand's address is named after the rest whether there is one or
+      // not. One that is back on Solana comes with the note of what the
+      // wallet was last asked, and is closed with the player.
+      const named = (errandHome ? await paidWith(errand, this.owner) : [errand]).map((address) => ({
         address,
         role: AccountRole.WRITABLE,
       }));
       // After a run that never began, what the hero's arm gave for it goes back in.
       const unused = this.run.endsAtSlot === 0n && this.player.armLeft > 0;
       const arm = unused ? await armWornBy(this.solana, this.owner, player) : [];
-      await this.pay(async () => {
+      this.payout = await this.pay(async () => {
         const close = await getClosePlayerInstructionAsync({
           run,
           monsters,
@@ -2636,14 +2823,24 @@ export class Session {
         return [{ ...close, accounts: [...close.accounts, ...named, ...arm] }];
       }).catch(async (error) => {
         // The crank closes for whoever takes too long. Then it is done all the same.
-        if ((await this.atHome(player)).exists) throw error;
+        if (!(await this.atHome(player)).exists) return undefined;
+        // An errand still out holds the payout up for a while, and the crank pays it then.
+        if (error instanceof Refused && error.code === PAWNISHED_ERROR__ERRAND_OUT) {
+          this.paysLater = true;
+          return undefined;
+        }
+        throw error;
       });
-      this.broughtHome = (await this.count()) - before;
+      // Until it is paid, the sums the run ended with stand. What the wallet
+      // gained is only the payout's if nothing else was paid in meanwhile.
+      if (this.payout !== undefined) {
+        this.broughtHome = (await this.count()) - before;
+        this.cut = this.standings![hero].repaid - repaid;
+      }
       // The stamp on the errand is read from Solana, where the payout wrote it.
-      if (this.errand) {
+      if (this.errand && !this.paysLater) {
         this.errandBack = await paidBack(this.solana, run, this.owner).catch(() => undefined);
       }
-      this.cut = this.standings![hero].repaid - repaid;
       await this.collectTickets();
     }
     this.forget();
@@ -2680,7 +2877,7 @@ export class Session {
    * player who brought a wallet pays for themselves. `build` is told who
    * pays and who signs as the hero's wallet.
    */
-  private async pay(build: (signers: Signers) => Promise<Instruction[]>): Promise<void> {
+  private async pay(build: (signers: Signers) => Promise<Instruction[]>): Promise<string> {
     const { own, sponsor } = this;
     const payer = sponsor.signer;
     if (!own) return sponsor.send(await build({ payer, wallet: this.key }));
@@ -2695,7 +2892,7 @@ export class Session {
       }
     }
     this.note = "The house is out of coin. Your wallet pays for this one…";
-    await sendPaidBy(this.solana, own, await build({ payer: own, wallet: own }));
+    return sendPaidBy(this.solana, own, await build({ payer: own, wallet: own }));
   }
 
   private forget(): void {

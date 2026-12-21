@@ -144,6 +144,8 @@ export const ERRAND_SEALED_SECONDS: bigint = 600n;
 
 export const ERRAND_SEED: ReadonlyUint8Array = new Uint8Array([101, 114, 114, 97, 110, 100]);
 
+export const ERRAND_WAIT_SECONDS: bigint = 1200n;
+
 export const ESCAPE_SECONDS: bigint = 6n;
 
 export const ESCROW_SEED: ReadonlyUint8Array = new Uint8Array([101, 115, 99, 114, 111, 119]);
@@ -298,6 +300,8 @@ export const LOAN_FEE_BURN_PERCENT: bigint = 50n;
 export const LOAN_FEE_PERCENT: bigint = 5n;
 
 export const LOAN_PURSES: bigint = 2n;
+
+export const LOBBY_ABANDONED_SECONDS: bigint = 600n;
 
 export const LOBBY_SECONDS: bigint = 30n;
 

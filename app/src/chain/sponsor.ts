@@ -55,9 +55,9 @@ export class Sponsor {
    * is a player's own wallet, if the transaction needs its word: it signs
    * after the team, so that it sees exactly what is sent and adds nothing.
    * Rejects with `NotPaying` if the team never took it, and with `Refused`
-   * if the program said no.
+   * if the program said no. Resolves to its signature.
    */
-  async send(instructions: Instruction[], wallet?: TransactionModifyingSigner): Promise<void> {
+  async send(instructions: Instruction[], wallet?: TransactionModifyingSigner): Promise<string> {
     const { value: blockhash } = await this.rpc.getLatestBlockhash().send();
     const signed = await partiallySignTransactionMessageWithSigners(
       compose(this.signer, blockhash, instructions),
@@ -69,7 +69,11 @@ export class Sponsor {
     }).catch(() => {
       throw new NotPaying("The payer service does not answer.");
     });
-    const told = (await reply.json().catch(() => ({}))) as { error?: string; transaction?: string };
+    const told = (await reply.json().catch(() => ({}))) as {
+      error?: string;
+      transaction?: string;
+      signature?: string;
+    };
     if (!reply.ok) {
       const message = told.error ?? `The payer service does not answer (${reply.status}).`;
       if (reply.status === 503) throw new NotPaying(message);
@@ -82,7 +86,8 @@ export class Sponsor {
       throw new Error("The house would not pay for that. Try once more.");
     }
     // Sent already, unless it came back for the wallet to sign.
-    if (!told.transaction) return;
+    if (told.signature) return told.signature;
+    if (!told.transaction) throw new Error("The payer service gave no answer it could use.");
     if (!wallet) throw new Error("A signature is missing.");
     const paid = getTransactionDecoder().decode(getBase64Encoder().encode(told.transaction));
     // The wallet is shown what we made, with the team's signature and nothing else.
@@ -95,6 +100,6 @@ export class Sponsor {
     const [whole] = await wallet
       .modifyAndSignTransactions([paid])
       .finally(() => (this.asking = false));
-    await sendSigned(this.rpc, whole);
+    return sendSigned(this.rpc, whole);
   }
 }

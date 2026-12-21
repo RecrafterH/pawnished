@@ -185,6 +185,8 @@ fn an_errand_done_gives_the_toll_back() {
     // The errand is closed with the player, and nothing that was burned comes back.
     assert_eq!(w.balance(&errand_address(&run, &wallet)), 0);
     assert!(supply - w.supply() >= burned);
+    // Toll, refund and cut: not a HELLER made or lost on the way.
+    assert_eq!(all_heller(&w, run, &[wallet]), w.supply());
 }
 
 #[test]
@@ -245,7 +247,7 @@ fn nobody_is_paid_for_someone_elses_errand() {
 }
 
 #[test]
-fn an_errand_left_behind_is_thrown_away_once_its_player_is_paid() {
+fn an_errand_goes_with_its_players_payout_and_is_never_thrown_away_early() {
     let (mut w, host, run) = on_an_errand();
     let wallet = host.pubkey();
     out_and_home(&mut w, &host, run);
@@ -260,9 +262,10 @@ fn an_errand_left_behind_is_thrown_away_once_its_player_is_paid() {
     let early = accounts::DropErrand { ..drop.clone() };
     fails_with(w.send(early, ix::DropErrand {}, &team), "NotOver");
 
-    w.close(run, &wallet, team.pubkey()).unwrap();
-    w.send(drop, ix::DropErrand {}, &team).unwrap();
+    // The payout reads it and closes it: nothing is left to throw away.
+    w.close_on_an_errand(run, &wallet).unwrap();
     assert_eq!(w.balance(&errand), 0);
+    assert!(w.send(drop, ix::DropErrand {}, &team).is_err());
 }
 
 #[test]
@@ -320,4 +323,25 @@ fn the_note_of_the_last_errand_is_the_wallets_own() {
         .accounts
         .push(AccountMeta::new(asked_address(&other.pubkey()), false));
     assert!(w.send_to(Base, close, &[&team]).is_err());
+}
+
+#[test]
+fn nobody_pays_a_player_out_past_an_errand_that_is_still_out() {
+    let (mut w, host, run) = on_an_errand();
+    let wallet = host.pubkey();
+    hunt(&mut w, run, &host, NEAR);
+    wait_at_the_gate(&mut w, run, &host, 60);
+    w.leave_run(run, &host, 0).unwrap();
+    // The errand is not opened, and stays on the private rollup.
+    w.settle(run).unwrap();
+    w.settle_player(run, &wallet).unwrap();
+    let team = w.team.insecure_clone();
+    fails_with(w.close(run, &wallet, team.pubkey()), "ErrandOut");
+    // Leaving its address out is turned away as well.
+    let bare = instruction(w.closing(run, &wallet, team.pubkey()), ix::ClosePlayer {});
+    fails_with(w.send_to(Base, bare, &[&team]), "WrongPlayers");
+    // Long after the run the player is paid without it.
+    w.wait_seconds(pawnished::ERRAND_WAIT_SECONDS);
+    w.close(run, &wallet, team.pubkey()).unwrap();
+    assert!(w.pocket(&wallet) > 0);
 }

@@ -365,3 +365,39 @@ fn closing_never_touches_another_run() {
     w.close_with(honest()).unwrap();
     assert!(is_ours(&w, &theirs));
 }
+
+/// One hero alone, who has borrowed a purse at the Usurer's stall.
+fn in_debt() -> (World, Keypair, Pubkey) {
+    let (mut w, host, run) = alone();
+    walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
+    w.borrow(run, &host, PURSE).unwrap();
+    (w, host, run)
+}
+
+#[test]
+fn a_run_with_a_loan_ends_with_its_escrow_empty_and_no_heller_made_or_lost() {
+    let (mut w, host, run) = in_debt();
+    let wallet = host.pubkey();
+    // Whatever is burned leaves the supply: nothing else may appear or vanish.
+    assert_eq!(all_heller(&w, run, &[wallet]), w.supply());
+    wait_at_the_gate(&mut w, run, &host, 10);
+    w.leave_run(run, &host, 0).unwrap();
+    w.run_out(run);
+    w.settle(run).unwrap();
+    w.settle_player(run, &wallet).unwrap();
+    w.close(run, &wallet, w.team.pubkey()).unwrap();
+    assert!(is_gone(&w, &escrow_address(&run)));
+    assert_eq!(all_heller(&w, run, &[wallet]), w.supply());
+}
+
+#[test]
+fn a_run_its_hero_never_leaves_ends_with_its_escrow_empty_and_no_heller_made_or_lost() {
+    let (mut w, host, run) = in_debt();
+    let wallet = host.pubkey();
+    w.run_out(run);
+    w.settle(run).unwrap();
+    w.settle_player(run, &wallet).unwrap();
+    w.close(run, &wallet, w.team.pubkey()).unwrap();
+    assert!(is_gone(&w, &escrow_address(&run)));
+    assert_eq!(all_heller(&w, run, &[wallet]), w.supply());
+}

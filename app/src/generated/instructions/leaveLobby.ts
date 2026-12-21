@@ -125,7 +125,8 @@ export type LeaveLobbyAsyncInput<
 > = {
   /**
    * The key that plays the hero, or the wallet that owns it: a wallet
-   * whose key is lost can still take its purse back.
+   * whose key is lost can still take its purse back. Anyone, once the
+   * lobby has been abandoned.
    */
   leaver: TAccountLeaver;
   run: TAccountRun;
@@ -302,7 +303,8 @@ export type LeaveLobbyInput<
 > = {
   /**
    * The key that plays the hero, or the wallet that owns it: a wallet
-   * whose key is lost can still take its purse back.
+   * whose key is lost can still take its purse back. Anyone, once the
+   * lobby has been abandoned.
    */
   leaver: TAccountLeaver;
   run: TAccountRun;
@@ -456,7 +458,8 @@ export type ParsedLeaveLobbyInstruction<
   accounts: {
     /**
      * The key that plays the hero, or the wallet that owns it: a wallet
-     * whose key is lost can still take its purse back.
+     * whose key is lost can still take its purse back. Anyone, once the
+     * lobby has been abandoned.
      */
     leaver: TAccountMetas[0];
     run: TAccountMetas[1];

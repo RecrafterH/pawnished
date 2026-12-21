@@ -957,6 +957,26 @@ impl Run {
         (player.debt_at(slot.min(gate)) << calls) + player.charged
     }
 
+    /// Whether a hero can still pay for a blow of an arm that costs `price`.
+    /// Before the Usurer has collected it goes on the debt, which always
+    /// takes it. After, he takes it at once, from what they carry.
+    pub fn can_pay(&self, player: &PlayerState, monsters: &Monsters, price: u64) -> bool {
+        monsters.collected[player.seat as usize] == 0 || self.carried(player, monsters) >= price
+    }
+
+    /// Puts the price of an arm on a player's account. Before the Usurer
+    /// has collected it is owed like the loan. After, there is no debt left
+    /// for it to join, so he takes it at once out of what the hero carries.
+    pub fn charge(&self, player: &mut PlayerState, monsters: &mut Monsters, price: u64) {
+        let seat = player.seat as usize;
+        if monsters.collected[seat] > 0 {
+            let taken = price.min(self.carried(player, monsters));
+            monsters.collected[seat] += taken;
+        } else {
+            player.charged += price;
+        }
+    }
+
     /// Whether a player's debt has reached the red line at `slot`.
     pub fn is_over_the_line(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> bool {
         let debt = self.debt(player, monsters, slot);

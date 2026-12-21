@@ -49,16 +49,16 @@ export async function sendPaidBy(
   rpc: Rpc,
   payer: TransactionSigner,
   instructions: Instruction[],
-): Promise<void> {
+): Promise<string> {
   const { value: blockhash } = await rpc.getLatestBlockhash().send();
-  await sendSigned(
+  return sendSigned(
     rpc,
     await signTransactionMessageWithSigners(compose(payer, blockhash, instructions)),
   );
 }
 
-/** Sends a transaction that has all its signatures and waits until it is in. */
-export async function sendSigned(rpc: Rpc, signed: Transaction): Promise<void> {
+/** Sends a transaction that has all its signatures, waits until it is in, and returns its signature. */
+export async function sendSigned(rpc: Rpc, signed: Transaction): Promise<string> {
   const signature = getSignatureFromTransaction(signed);
   try {
     await rpc
@@ -76,7 +76,7 @@ export async function sendSigned(rpc: Rpc, signed: Transaction): Promise<void> {
     const status = value[0];
     if (status?.err) throw new Error("The transaction failed on Solana.");
     const seen = status?.confirmationStatus;
-    if (seen === "confirmed" || seen === "finalized") return;
+    if (seen === "confirmed" || seen === "finalized") return signature;
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
   throw new Error("Solana did not confirm the transaction in time.");

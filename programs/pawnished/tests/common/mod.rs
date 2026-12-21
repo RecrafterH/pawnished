@@ -92,7 +92,8 @@ impl World {
         let mut svm = MagicSVM::new();
         svm.add_program_from_file(pawnished::id(), "../../target/localnet/pawnished.so")
             .expect("build first, see Anchor.toml");
-        let team = Keypair::new();
+        // The house the local build lets pay for the faucet: the same key every time.
+        let team = Keypair::new_from_array([7; 32]);
         svm.airdrop(&team.pubkey(), 10_000_000_000).unwrap();
         svm.warp_to_slot(1_000);
         let mut world = World {
@@ -373,6 +374,15 @@ impl World {
             },
             who,
         )
+    }
+
+    /// Someone else sends a wallet's hero out of the lobby.
+    pub fn leave_for(&mut self, run: Pubkey, wallet: &Pubkey, by: &Keypair) -> Result<(), String> {
+        let leaving = accounts::LeaveLobby {
+            leaver: by.pubkey(),
+            ..self.leaving(run, wallet, self.team.pubkey())
+        };
+        self.send(leaving, ix::LeaveLobby {}, by)
     }
 
     pub fn leave(&mut self, run: Pubkey, who: &Keypair, rent_to: Pubkey) -> Result<(), String> {
@@ -1185,9 +1195,24 @@ impl World {
             .unwrap();
     }
 
+    /// Pays a player out with these accounts, naming the address of their
+    /// errand after them as every payout must, whether they took one or not.
     pub fn close_with(&mut self, accounts: accounts::ClosePlayer) -> Result<(), String> {
         let team = self.team.insecure_clone();
-        self.send(accounts, ix::ClosePlayer {}, &team)
+        let errand = self.errand_of(&accounts.player);
+        let mut close = instruction(accounts, ix::ClosePlayer {});
+        close.accounts.push(AccountMeta::new(errand, false));
+        self.send_to(Base, close, &[&team])
+    }
+
+    /// Where the errand of the player at this address is, or would be.
+    pub fn errand_of(&self, player: &Pubkey) -> Pubkey {
+        self.svm
+            .get_account_for(Base, player)
+            .and_then(|seat| PlayerState::try_deserialize(&mut seat.data.as_slice()).ok())
+            .map_or(Pubkey::default(), |seat| {
+                errand_address(&seat.run, &seat.wallet)
+            })
     }
 
     /// What a wallet has done over all its runs.
@@ -1301,6 +1326,7 @@ impl World {
         let team = self.team.insecure_clone();
         let mut close = instruction(self.closing(run, wallet, team.pubkey()), ix::ClosePlayer {});
         close.accounts.extend([
+            AccountMeta::new(errand_address(&run, wallet), false),
             AccountMeta::new_readonly(stub_address(mint), false),
             AccountMeta::new(charges_address(mint), false),
         ]);
@@ -1354,7 +1380,7 @@ impl World {
                 seller: seller.pubkey(),
                 payer: self.team.pubkey(),
                 listing: listing_address(mint, &seller.pubkey()),
-                ticket: ticket_address(&seller.pubkey(), mint),
+                ticket: Some(ticket_address(&seller.pubkey(), mint)),
                 token_program: token_2022::ID,
             },
             ix::CancelListing {},
@@ -1489,6 +1515,58 @@ impl World {
             },
             ix::CarryTicket {},
             guest,
+        )
+    }
+
+    /// And what they paid down on one debtor's contract.
+    pub fn carry_debtor(
+        &mut self,
+        guest: &Keypair,
+        wallet: &Pubkey,
+        hero: Hero,
+    ) -> Result<(), String> {
+        self.send(
+            accounts::CarryDebtor {
+                payer: self.team.pubkey(),
+                guest: guest.pubkey(),
+                wallet: *wallet,
+                guest_contract: contract_address(&guest.pubkey(), hero),
+                contract: contract_address(wallet, hero),
+                system_program: system_program::ID,
+            },
+            ix::CarryDebtor { hero },
+            guest,
+        )
+    }
+
+    /// And what they bought in town and have not used.
+    pub fn carry_bag(&mut self, guest: &Keypair, wallet: &Pubkey) -> Result<(), String> {
+        self.send(
+            accounts::CarryBag {
+                payer: self.team.pubkey(),
+                guest: guest.pubkey(),
+                wallet: *wallet,
+                guest_bag: bag_address(&guest.pubkey()),
+                bag: bag_address(wallet),
+                system_program: system_program::ID,
+            },
+            ix::CarryBag {},
+            guest,
+        )
+    }
+
+    /// Takes a listing down without naming the ticket's account.
+    pub fn cancel_without_ticket(&mut self, seller: &Keypair, mint: &Pubkey) -> Result<(), String> {
+        self.send(
+            accounts::CancelListing {
+                seller: seller.pubkey(),
+                payer: self.team.pubkey(),
+                listing: listing_address(mint, &seller.pubkey()),
+                ticket: None,
+                token_program: token_2022::ID,
+            },
+            ix::CancelListing {},
+            seller,
         )
     }
 
@@ -1916,6 +1994,21 @@ pub fn vault_address() -> Pubkey {
 
 pub fn faucet_address() -> Pubkey {
     address(&[pawnished::FAUCET_SEED])
+}
+
+/// Every HELLER that a run and its players can have moved: in the players'
+/// wallets, the vault, the faucet and the run's escrow while it is open.
+/// What was burned has left the supply, so this is the whole of it.
+pub fn all_heller(w: &World, run: Pubkey, wallets: &[Pubkey]) -> u64 {
+    let escrow = escrow_address(&run);
+    let open = w
+        .svm
+        .get_account_for(Base, &escrow)
+        .is_some_and(|account| account.lamports > 0);
+    let held: u64 = wallets.iter().map(|wallet| w.pocket(wallet)).sum();
+    held + w.heller(&vault_address())
+        + w.heller(&faucet_address())
+        + if open { w.heller(&escrow) } else { 0 }
 }
 
 pub fn escrow_address(run: &Pubkey) -> Pubkey {

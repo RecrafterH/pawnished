@@ -306,6 +306,16 @@ pub mod pawnished {
         instructions::carry_over::handle_carry_ticket(ctx)
     }
 
+    /// Moves what a guest paid down on one debtor's contract there too.
+    pub fn carry_debtor(ctx: Context<CarryDebtor>, hero: Hero) -> Result<()> {
+        instructions::carry_over::handle_carry_debtor(ctx, hero)
+    }
+
+    /// Moves what a guest bought in town and has not used there too.
+    pub fn carry_bag(ctx: Context<CarryBag>) -> Result<()> {
+        instructions::carry_over::handle_carry_bag(ctx)
+    }
+
     /// In the lobby: takes an errand from the Usurer, still unwritten.
     pub fn take_errand(ctx: Context<TakeErrand>) -> Result<()> {
         instructions::errand::handle_take_errand(ctx)

@@ -93,6 +93,8 @@ const OVERGROWN = {
  * the trees along the edge of a room.
  */
 const DOORWAY = 2;
+/** The trees' crowns that hang over the ground beside them: kept off the path through a doorway. */
+const HANGING = /^(edge|over_[NESW])$/;
 /** A tile that changes its picture: where it is and the pictures it runs through. */
 type Flicker = {
   tile: Phaser.Tilemaps.Tile;
@@ -260,11 +262,13 @@ export class Dungeon {
       }
     });
 
+    // Only the wood has paths trodden through its doorways.
+    const doorways = place === OVERGROWN.place ? this.doorways(drawn) : new Set<number>();
     for (const { name, type, data: laid } of drawn.layers) {
       // The collision layer is for the program, not for the eye.
       if (type !== "tilelayer" || name === "collision" || !laid?.some(Boolean)) continue;
       const wood = place === OVERGROWN.place && name === OVERGROWN.layer;
-      const data = wood ? this.trodden(drawn, laid, kinds) : laid;
+      const data = wood ? this.trodden(drawn, laid, kinds, doorways) : laid;
       const edges = wood ? this.edged(drawn, data, kinds) : undefined;
       const layer = map.createBlankLayer(name, sheets)!.setDepth(FLOOR_DEPTH);
       data.forEach((cell, at) => {
@@ -273,6 +277,8 @@ export class Dungeon {
         const gid = cell & ~TURNED;
         // The edge of a path is drawn over the ground with the tufts, not as a tile.
         if (edges?.has(at)) return;
+        // Nor does a tree beside a doorway hang over the path through it.
+        if (doorways.has(at) && name === "frames" && HANGING.test(kinds.get(gid) ?? "")) return;
         const tile = layer.putTileAt(gid, at % drawn.width, Math.floor(at / drawn.width))!;
         tile.flipX = (cell & FLIPPED_X) !== 0;
         tile.flipY = (cell & FLIPPED_Y) !== 0;
@@ -374,9 +380,20 @@ export class Dungeon {
   }
 
   /** The ground of a map with a path laid through every doorway between two rooms. */
-  private trodden(drawn: Tiled, ground: number[], kinds: Map<number, string>): number[] {
+  private trodden(
+    drawn: Tiled,
+    ground: number[],
+    kinds: Map<number, string>,
+    doorways: Set<number>,
+  ): number[] {
     const paths = [...kinds].filter(([, kind]) => kind === OVERGROWN.path).map(([gid]) => gid);
     if (paths.length === 0) return ground;
+    const across = (at: number) => (at % drawn.width) + Math.floor(at / drawn.width);
+    return ground.map((cell, at) => (doorways.has(at) ? paths[across(at) % paths.length] : cell));
+  }
+
+  /** The tiles of the gaps in the trees along the edges of the rooms, through which a path is trodden. */
+  private doorways(drawn: Tiled): Set<number> {
     const wide = DOORWAY;
     const wall = (x: number, y: number) =>
       x < 0 || y < 0 || x >= drawn.width || y >= drawn.height || this.walls[y * drawn.width + x];
@@ -389,13 +406,16 @@ export class Dungeon {
       while (on <= wide && !wall(x + on * dx, y + on * dy)) on++;
       return back + on - 1;
     };
-    return ground.map((cell, at) => {
-      const [x, y] = [at % drawn.width, Math.floor(at / drawn.width)];
-      const doorway =
-        !wall(x, y) &&
-        ((edge(x) && gap(x, y, 0, 1) <= wide) || (edge(y) && gap(x, y, 1, 0) <= wide));
-      return doorway ? paths[(x + y) % paths.length] : cell;
-    });
+    const doorways = new Set<number>();
+    for (let y = 0; y < drawn.height; y++) {
+      for (let x = 0; x < drawn.width; x++) {
+        const doorway =
+          !wall(x, y) &&
+          ((edge(x) && gap(x, y, 0, 1) <= wide) || (edge(y) && gap(x, y, 1, 0) <= wide));
+        if (doorway) doorways.add(y * drawn.width + x);
+      }
+    }
+    return doorways;
   }
 
   /**

@@ -127,8 +127,8 @@ export const GEAR: Record<
   [Gear.Ferret]: {
     name: "Ferret",
     file: "ticket_ferret",
-    does: "Points to the nearest shut chest.",
-    brief: "Points to a chest",
+    does: "Runs to a shut chest close by and waits beside it.",
+    brief: "Finds chests",
     from: CHEST,
     rarity: "rare",
     slot: 1,
@@ -184,6 +184,15 @@ export function wear(gear: Ticket["gear"], left?: number) {
   if (!arm || left === undefined) return undefined;
   const says = left === 0 ? "Spent" : `${left} of ${arm.holds} ${arm.use}s left`;
   return { says, runs: Math.ceil(left / arm.aRun), whole: Math.ceil(arm.holds / arm.aRun) };
+}
+
+/**
+ * The rule every arm wears down by: each run takes its share out of it at
+ * the door, whether it is used down there or not. Nothing for what is no arm.
+ */
+export function wearsDown(gear: Ticket["gear"]): string | undefined {
+  const { arm } = GEAR[gear];
+  return arm && `Loses ${arm.aRun} of its ${arm.use}s each run it goes down, used or not.`;
 }
 
 /** How far an arm reaches ahead, in tiles. The hammer and the blade are not aimed. */

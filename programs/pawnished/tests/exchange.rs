@@ -291,3 +291,16 @@ fn an_arm_whose_last_charges_are_down_in_a_run_is_not_scrapped() {
     w.bring_home(run, &[seller.pubkey()]);
     w.scrap(&seller, &mint).unwrap();
 }
+
+#[test]
+fn a_listing_comes_down_even_without_the_tickets_account() {
+    let (mut w, seller, buyer, mint) = listed();
+    let team = w.team.pubkey();
+    let rent = w.balance(&team);
+    w.cancel_without_ticket(&seller, &mint).unwrap();
+    assert!(!is_listed(&w, &mint, &seller.pubkey()));
+    assert!(w.balance(&team) > rent);
+    assert!(w
+        .buy_ticket(&buyer, &seller.pubkey(), &mint, PRICE)
+        .is_err());
+}

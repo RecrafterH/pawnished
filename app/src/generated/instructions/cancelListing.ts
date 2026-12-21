@@ -110,7 +110,7 @@ export type CancelListingInput<
   seller: TAccountSeller;
   payer: TAccountPayer;
   listing: TAccountListing;
-  ticket: TAccountTicket;
+  ticket?: TAccountTicket;
   tokenProgram?: TAccountTokenProgram;
 };
 
@@ -203,7 +203,7 @@ export type ParsedCancelListingInstruction<
     seller: TAccountMetas[0];
     payer: TAccountMetas[1];
     listing: TAccountMetas[2];
-    ticket: TAccountMetas[3];
+    ticket?: TAccountMetas[3] | undefined;
     tokenProgram: TAccountMetas[4];
   };
   data: CancelListingInstructionData;
@@ -229,13 +229,17 @@ export function parseCancelListingInstruction<
     accountIndex += 1;
     return accountMeta;
   };
+  const getNextOptionalAccount = () => {
+    const accountMeta = getNextAccount();
+    return accountMeta.address === PAWNISHED_PROGRAM_ADDRESS ? undefined : accountMeta;
+  };
   return {
     programAddress: instruction.programAddress,
     accounts: {
       seller: getNextAccount(),
       payer: getNextAccount(),
       listing: getNextAccount(),
-      ticket: getNextAccount(),
+      ticket: getNextOptionalAccount(),
       tokenProgram: getNextAccount(),
     },
     data: getCancelListingInstructionDataDecoder().decode(instruction.data),

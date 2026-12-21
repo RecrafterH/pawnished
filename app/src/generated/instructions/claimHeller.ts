@@ -55,7 +55,8 @@ export function getClaimHellerDiscriminatorBytes(): ReadonlyUint8Array {
 
 export type ClaimHellerInstruction<
   TProgram extends string = typeof PAWNISHED_PROGRAM_ADDRESS,
-  TAccountPayer extends string | AccountMeta<string> = string,
+  TAccountPayer extends string | AccountMeta<string> =
+    "Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV",
   TAccountWallet extends string | AccountMeta<string> = string,
   TAccountBank extends string | AccountMeta<string> = string,
   TAccountMint extends string | AccountMeta<string> = string,
@@ -130,8 +131,8 @@ export type ClaimHellerAsyncInput<
   TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
-  payer: TAccountPayer;
+  /** Pays rent and fees: the team's fee payer, so a player needs no SOL. */
+  payer?: TAccountPayer;
   /** need not sign. */
   wallet: TAccountWallet;
   bank?: TAccountBank;
@@ -203,7 +204,7 @@ export async function getClaimHellerInstructionAsync<
 
   // Original accounts.
   const originalAccounts = {
-    payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
+    payer: { value: input.payer ?? null, isSigner: "either", isWritable: true },
     wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
@@ -223,6 +224,10 @@ export async function getClaimHellerInstructionAsync<
   >;
 
   // Resolve default values.
+  if (!accounts.payer.value) {
+    accounts.payer.value =
+      "Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV" as Address<"Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV">;
+  }
   if (!accounts.bank.value) {
     accounts.bank.value = await findBankPda({ programAddress });
   }
@@ -313,8 +318,8 @@ export type ClaimHellerInput<
   TAccountAssociatedTokenProgram extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput = InstructionAccountInput,
 > = {
-  /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
-  payer: TAccountPayer;
+  /** Pays rent and fees: the team's fee payer, so a player needs no SOL. */
+  payer?: TAccountPayer;
   /** need not sign. */
   wallet: TAccountWallet;
   bank: TAccountBank;
@@ -384,7 +389,7 @@ export function getClaimHellerInstruction<
 
   // Original accounts.
   const originalAccounts = {
-    payer: { value: input.payer ?? null, isSigner: true, isWritable: true },
+    payer: { value: input.payer ?? null, isSigner: "either", isWritable: true },
     wallet: { value: input.wallet ?? null, isSigner: false, isWritable: false },
     bank: { value: input.bank ?? null, isSigner: false, isWritable: false },
     mint: { value: input.mint ?? null, isSigner: false, isWritable: false },
@@ -404,6 +409,10 @@ export function getClaimHellerInstruction<
   >;
 
   // Resolve default values.
+  if (!accounts.payer.value) {
+    accounts.payer.value =
+      "Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV" as Address<"Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV">;
+  }
   if (!accounts.tokenProgram.value) {
     accounts.tokenProgram.value =
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address<"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA">;
@@ -463,7 +472,7 @@ export type ParsedClaimHellerInstruction<
 > = {
   programAddress: Address<TProgram>;
   accounts: {
-    /** Pays rent and fees. Can be the team's fee payer, so a player needs no SOL. */
+    /** Pays rent and fees: the team's fee payer, so a player needs no SOL. */
     payer: TAccountMetas[0];
     /** need not sign. */
     wallet: TAccountMetas[1];

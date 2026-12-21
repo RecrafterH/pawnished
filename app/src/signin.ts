@@ -34,6 +34,8 @@ type Kit = typeof import("@privy-io/js-sdk-core");
 type User = Parameters<Kit["getUserEmbeddedSolanaWallet"]>[0];
 /** How long Privy gets to bring a player back when the page opens. */
 const RESUME_MS = 5_000;
+/** How long the frame Privy's wallets live in gets to load before signing in gives up. */
+const LOAD_MS = 20_000;
 let ready: Promise<{ kit: Kit; privy: Privy }> | undefined;
 
 /**
@@ -49,14 +51,28 @@ function privy(): Promise<{ kit: Kit; privy: Privy }> {
       storage: new kit.LocalStorage(),
     });
     const frame = document.createElement("iframe");
-    frame.hidden = true;
+    // Out of sight, but not `hidden`: a frame that is not displayed is never
+    // loaded, and signing in would wait for it for ever.
+    frame.style.cssText =
+      "position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+    frame.tabIndex = -1;
+    frame.setAttribute("aria-hidden", "true");
     frame.src = privy.embeddedWallet.getURL();
     const origin = new URL(frame.src).origin;
     const loaded = new Promise((resolve) =>
       frame.addEventListener("load", resolve, { once: true }),
     );
     document.body.append(frame);
-    await loaded;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => (timer = setTimeout(resolve, LOAD_MS, false)));
+    const came = await Promise.race([loaded.then(() => true), late]);
+    clearTimeout(timer);
+    if (!came) {
+      // Gone, so that the next try starts afresh instead of waiting on this one.
+      frame.remove();
+      ready = undefined;
+      throw new Error("The sign-in frame did not load.");
+    }
     privy.setMessagePoster({
       postMessage: (message, target, transfer) =>
         frame.contentWindow!.postMessage(message, target, transfer ? [transfer] : undefined),

@@ -150,4 +150,10 @@ pub enum PawnError {
     ErrandUnsealed,
     #[msg("Only its reader opens an errand this early")]
     ErrandNotYours,
+    #[msg("The errand is still out on the private rollup")]
+    ErrandOut,
+    #[msg("Only the house pays for the faucet")]
+    NotTheHouse,
+    #[msg("Nothing left to pay for that blow with")]
+    Broke,
 }

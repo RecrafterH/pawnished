@@ -133,6 +133,13 @@ export function showExchange(session: Session): void {
   /** The kind whose every offer is laid out on the Buy tab, if one was looked into. */
   let opened: Ticket["gear"] | undefined;
   let spentShown = false;
+  /** What the page shows, in one line: a fresh look draws it again only when that changed. */
+  const shown = () =>
+    JSON.stringify(
+      [session.lots, session.trade, session.pocket, session.tickets],
+      (_, value: unknown) => (typeof value === "bigint" ? String(value) : value),
+    );
+  let drawn = "";
 
   /** Does one thing on the Exchange and shows what came of it. */
   const deal = async (doing: Promise<void>) => {
@@ -140,6 +147,7 @@ export function showExchange(session: Session): void {
     fill();
     await doing;
     note.textContent = session.note;
+    note.classList.remove("done");
     session.note = "";
     fill();
   };
@@ -150,6 +158,7 @@ export function showExchange(session: Session): void {
     const gone = !session.lots.some(({ listing }) => listing === lot.listing);
     if (gone && !note.textContent) {
       note.textContent = `Bought. ${named(lot.gear)} is in your Pawn Book.`;
+      note.classList.add("done");
     }
   };
 
@@ -314,12 +323,9 @@ export function showExchange(session: Session): void {
   const unlisted = (ticket: Ticket, count: number) => {
     const last = session.trade.lastPrice[ticket.gear] ?? 0n;
     const price = tag("input");
-    // What its kind last went for is the hint, and not a price put in for the seller.
-    Object.assign(price, {
-      inputMode: "decimal",
-      maxLength: 7,
-      placeholder: last ? coins(last) : "price",
-    });
+    // Empty until the seller names a price: what its kind last went for is
+    // offered on the chip beside it, never put in as if it were one.
+    Object.assign(price, { inputMode: "decimal", maxLength: 7, placeholder: "price" });
     price.setAttribute("aria-label", `Price for ${GEAR[ticket.gear].name} in HELLER`);
     const [sell, get, against] = [
       button(count > 1 ? "Pawn one" : "Pawn it"),
@@ -494,29 +500,44 @@ export function showExchange(session: Session): void {
     });
     element("exchange-sales").replaceChildren(...sales);
     element("exchange-quiet").hidden = sales.length > 0;
+    drawn = shown();
   }
 
-  /** A fresh look, unless a price has been named by the time it is back. */
+  /**
+   * A fresh look while the page is open, as others buy and offer meanwhile.
+   * The next is only asked for once this one is back, however long it took.
+   * The page is drawn again only if something changed, and not while a
+   * price is being named.
+   */
+  let looking: ReturnType<typeof setTimeout> | undefined;
   const look = () =>
-    void session.browse().then(
-      () => [...lots.querySelectorAll("input")].some((price) => price.value) || fill(),
-      () => {},
-    );
-  let looking: ReturnType<typeof setInterval> | undefined;
+    void session
+      .browse()
+      .then(
+        () => {
+          const naming = [...lots.querySelectorAll("input")].some((price) => price.value);
+          if (!page.hidden && !naming && shown() !== drawn) fill();
+        },
+        () => {},
+      )
+      .finally(() => {
+        if (!page.hidden) looking = setTimeout(look, FRESH_MS);
+      });
   const show = () => {
     // Only for who is free on the square: nothing is traded from a seat or from down below.
     if (!session.canChoose()) return;
     note.textContent = "";
     fill();
+    const opening = page.hidden;
     page.hidden = false;
-    look();
-    // Others buy and offer while the page is open.
-    clearInterval(looking);
-    looking = setInterval(look, FRESH_MS);
+    if (opening) {
+      clearTimeout(looking);
+      look();
+    }
   };
   const shut = () => {
     page.hidden = true;
-    clearInterval(looking);
+    clearTimeout(looking);
   };
   for (const name of ["buy", "sell"] as const) {
     tabs[name].addEventListener("click", () => {

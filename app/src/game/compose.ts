@@ -112,17 +112,19 @@ const MOODS: Record<
     torch: [4.6, WARM, 1.05],
     glowing: { 17: LAVA, 290: MOLTEN, 292: MOLTEN },
   },
+  // A wood at night, but one the hero can still find their way through.
   blackwood: {
-    ambient: 0.6,
-    colour: [1, 1, 1],
-    torch: [3.6, WARM, 0.9],
+    ambient: 0.7,
+    colour: [0.96, 1, 0.97],
+    torch: [4, WARM, 0.95],
     glowing: {},
     moon: [7, [0.8, 0.9, 0.76], 0.62],
   },
+  // Its stone and gold are dark in themselves: it takes more light to read.
   dragons_hoard: {
-    ambient: 0.64,
-    colour: [1, 1, 1],
-    torch: [3.6, WARM, 0.9],
+    ambient: 0.74,
+    colour: [1, 0.97, 0.92],
+    torch: [4.2, WARM, 1],
     glowing: { 15: LAVA, 17: LAVA, 296: MOLTEN },
   },
 };

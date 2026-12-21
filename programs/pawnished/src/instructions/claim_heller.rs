@@ -6,13 +6,14 @@ use anchor_spl::{
 
 use crate::{constants::*, error::PawnError, heller, state::*};
 
-/// The faucet: fills up a wallet that is too poor for a run. There is no
-/// limit on how often, so that nobody testing the game is ever locked out;
-/// that only works while HELLER is worth nothing.
+/// The faucet: fills up a wallet that is too poor for a run. A wallet may
+/// come back to it as often as it runs dry, so that nobody testing the game
+/// is ever locked out. How often anyone is served is the payer service's to
+/// limit: only the house pays for a claim.
 #[derive(Accounts)]
 pub struct ClaimHeller<'info> {
-    /// Pays rent and fees. Can be the team's fee payer, so a player needs no SOL.
-    #[account(mut)]
+    /// Pays rent and fees: the team's fee payer, so a player needs no SOL.
+    #[account(mut, address = HOUSE @ PawnError::NotTheHouse)]
     pub payer: Signer<'info>,
     /// CHECK: whoever the coins are for. Nothing is taken from them, so they
     /// need not sign.

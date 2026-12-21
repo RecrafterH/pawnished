@@ -7,10 +7,15 @@ use crate::{constants::*, error::PawnError, gear, heller, monsters::Monsters, st
 /// one out closes the room. Whoever brought an arm names its stub and the
 /// record of its charges after the accounts, and what they took of it for
 /// this run goes back in.
+///
+/// A lobby that has been walked away from may be emptied by anyone: the
+/// purse still only goes back to the player's own wallet, and the rent to
+/// whoever paid it.
 #[derive(Accounts)]
 pub struct LeaveLobby<'info> {
     /// The key that plays the hero, or the wallet that owns it: a wallet
-    /// whose key is lost can still take its purse back.
+    /// whose key is lost can still take its purse back. Anyone, once the
+    /// lobby has been abandoned.
     pub leaver: Signer<'info>,
     #[account(
         mut,
@@ -25,12 +30,7 @@ pub struct LeaveLobby<'info> {
     )]
     // On the heap: with it, the accounts would not fit this instruction's stack.
     pub monsters: Box<Account<'info, Monsters>>,
-    #[account(
-        mut,
-        close = player_rent,
-        has_one = run,
-        constraint = [player.session, player.wallet].contains(leaver.key) @ PawnError::NotYourSeat
-    )]
+    #[account(mut, close = player_rent, has_one = run)]
     // On the heap as well, for the same reason.
     pub player: Box<Account<'info, PlayerState>>,
     /// CHECK: only receives the rent it paid for the player account.
@@ -51,7 +51,13 @@ pub struct LeaveLobby<'info> {
 }
 
 pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Result<()> {
-    let seat = ctx.accounts.player.seat;
+    let player = &ctx.accounts.player;
+    let own = [player.session, player.wallet].contains(ctx.accounts.leaver.key);
+    let since = ctx.accounts.run.opened_at;
+    let abandoned = Clock::get()?.unix_timestamp >= since.saturating_add(LOBBY_ABANDONED_SECONDS);
+    require!(own || abandoned, PawnError::NotYourSeat);
+
+    let seat = player.seat;
     ctx.accounts.run.stand(seat)?;
 
     // Nothing was used in a lobby: all they packed goes back.

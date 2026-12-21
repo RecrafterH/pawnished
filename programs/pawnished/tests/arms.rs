@@ -5,9 +5,9 @@ use {
     pawnished::{
         monsters::{Kind, Monster, Spell, MASTER},
         BLADE_A_RUN, BLADE_HIT, BLADE_POWER, BLADE_PRICE, BOLT_HIT, CROSSBOW_A_RUN,
-        CROSSBOW_CHARGES, HAMMER_A_RUN, HAMMER_SLOW_PERCENT, HEAVY_BLOW, LASH_A_RUN, LASH_DUST,
-        LASH_HIT, LASH_PRICE, PIKE_A_RUN, PIKE_CHARGES, PIKE_PUSH, SLAM_HIT, SLIME_HEALTH,
-        SLIME_SIGHT, START_SECONDS, STEP_SLOTS,
+        CROSSBOW_CHARGES, HAMMER_A_RUN, HAMMER_SLOW_PERCENT, HEAVY_BLOW, HELLER, LASH_A_RUN,
+        LASH_DUST, LASH_HIT, LASH_PRICE, PIKE_A_RUN, PIKE_CHARGES, PIKE_PUSH, SLAM_HIT,
+        SLIME_HEALTH, SLIME_SIGHT, START_SECONDS, STEP_SLOTS,
     },
     Direction::{Left, Right},
 };
@@ -205,15 +205,11 @@ fn a_run_that_never_began_gives_the_charges_back() {
     let (mut w, host, guest, run, mint) = called_off(Gear::Crossbow);
     assert_eq!(w.charges(&mint), CROSSBOW_CHARGES - CROSSBOW_A_RUN as u16);
 
-    // Not for someone who came without it.
-    fails_with(
-        w.close_armed(run, &guest.pubkey(), &mint),
-        "AccountDiscriminatorMismatch",
-    );
+    // Not for someone who came without it: their payout leaves it alone.
+    w.close_armed(run, &guest.pubkey(), &mint).unwrap();
+    assert_eq!(w.charges(&mint), CROSSBOW_CHARGES - CROSSBOW_A_RUN as u16);
     w.close_armed(run, &host.pubkey(), &mint).unwrap();
     assert_eq!(w.charges(&mint), CROSSBOW_CHARGES);
-    let team = w.team.pubkey();
-    w.close(run, &guest.pubkey(), team).unwrap();
 }
 
 #[test]
@@ -464,4 +460,51 @@ fn a_master_leaves_what_the_draw_gave_him_and_an_arm_goes_into_a_free_hand() {
         assert_eq!(player.find, leaves);
         assert_eq!((player.worn[2], player.arm_left), (in_hand, left));
     }
+}
+
+#[test]
+fn once_the_usurer_has_collected_a_crack_is_paid_at_once() {
+    let (mut w, host, run, _) = armed(Gear::Lash);
+    // He has been and taken what was owed: there is no debt left to add to.
+    let taken = 3 * HELLER;
+    w.set_monsters(run, |monsters| monsters.collected[0] = taken);
+    let carried = w.run(run).carried(&w.player(run, &host), &w.monsters(run));
+    loose(&mut w, run, &host, Right).unwrap();
+    let player = w.player(run, &host);
+    assert_eq!(player.charged, 0);
+    assert_eq!(w.monsters(run).collected[0], taken + LASH_PRICE);
+    assert_eq!(
+        w.run(run).carried(&player, &w.monsters(run)),
+        carried - LASH_PRICE
+    );
+}
+
+#[test]
+fn a_hero_with_nothing_left_cannot_crack_the_lash() {
+    let (mut w, host, run, _) = armed(Gear::Lash);
+    w.set_monsters(run, |monsters| monsters.collected[0] = HELLER);
+    let carried = w.run(run).carried(&w.player(run, &host), &w.monsters(run));
+    w.set_monsters(run, |monsters| monsters.collected[0] += carried);
+    let left = w.player(run, &host).arm_left;
+    // A crack is paid at once once he has collected: with nothing to pay, nothing is shaken loose.
+    fails_with(loose(&mut w, run, &host, Right), "Broke");
+    assert_eq!(w.player(run, &host).arm_left, left);
+    assert_eq!(w.monsters(run).collected[0], HELLER + carried);
+}
+
+#[test]
+fn a_hero_with_nothing_left_swings_the_blade_bare() {
+    let (mut w, host, run, _) = armed(Gear::Blade);
+    w.set_monsters(run, |monsters| monsters.collected[0] = HELLER);
+    let carried = w.run(run).carried(&w.player(run, &host), &w.monsters(run));
+    w.set_monsters(run, |monsters| monsters.collected[0] += carried);
+    slime_at(&mut w, run, 1);
+    swing(&mut w, run, &host, Left).unwrap();
+    // The blow lands as the hero's own: no blade in it, and none of its blows used.
+    assert_eq!(
+        w.monsters(run).list[NEAR].health,
+        SLIME_HEALTH + HEAVY_BLOW - 1
+    );
+    assert_eq!(w.player(run, &host).arm_left, BLADE_A_RUN);
+    assert_eq!(w.monsters(run).collected[0], HELLER + carried);
 }

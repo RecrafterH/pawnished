@@ -1,6 +1,6 @@
 import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
-import { GEAR, wear } from "./chain/gear";
+import { GEAR, wear, wearsDown } from "./chain/gear";
 import { coins } from "./chain/heller";
 import { PURSE } from "./chain/session";
 import { profitOf, ranked, type WalletRecord } from "./chain/records";
@@ -25,7 +25,7 @@ import {
 } from "./generated";
 import { element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
-import { askToSignIn, short } from "./account";
+import { askToSignIn } from "./account";
 import { canSignIn } from "./signin";
 
 /** Where it is kept that this browser has been through the title: it is shown once. */
@@ -78,7 +78,7 @@ function fillBook(session: Session): void {
   const kinds = Object.keys(GEAR).map(Number) as Exclude<Gear, Gear.None>[];
   let held = 0;
   const tickets = kinds.map((gear) => {
-    const { name, file, does, from, rarity } = GEAR[gear];
+    const { name, file, does, brief, from, rarity, arm } = GEAR[gear];
     const mine = session.tickets.filter((ticket) => ticket.gear === gear);
     // Of several arms the one with the most left in it is shown.
     const [first] = mine.sort((a, b) => (b.charges?.left ?? 0) - (a.charges?.left ?? 0));
@@ -86,11 +86,16 @@ function fillBook(session: Session): void {
     const count = mine.length > 1 ? ` · ${mine.length} of them` : "";
     const left = wear(gear, first?.charges?.left);
     const once = !first && session.once.includes(gear);
+    // A ticket held says in a few words what it does, and an arm how much is
+    // left in it. The whole of it is there to hover over.
+    const inIt = first?.charges?.left;
+    const charges =
+      !arm || inIt === undefined ? "" : inIt === 0 ? " · Spent" : ` · ${inIt}/${arm.holds}`;
     const ticket = place(
       `/assets/tickets/${file}.png`,
       name,
       first
-        ? `${does}${left ? ` ${left.says}.` : ""}${count}`
+        ? `${brief}${charges}${count}`
         : once
           ? "Carried out once, and sold or scrapped since."
           : from,
@@ -98,8 +103,15 @@ function fillBook(session: Session): void {
       first && explorer(first.mint),
     );
     // One the wallet holds sits in the frame of its rarity.
-    if (first) ticket.dataset.rarity = rarity;
-    ticket.classList.toggle("spent", first?.charges?.left === 0);
+    if (first) {
+      ticket.dataset.rarity = rarity;
+      ticket.title = !left
+        ? does
+        : inIt === 0
+          ? `${does} This one is spent.`
+          : `${does} ${left.says}. ${wearsDown(gear)}`;
+    }
+    ticket.classList.toggle("spent", inIt === 0);
     ticket.classList.toggle("once", once);
     return ticket;
   });
@@ -134,7 +146,7 @@ function rank(session: Session, list: HTMLElement, score: (record: WalletRecord)
     const mine = session.isMe(wallet);
     line.classList.toggle("mine", mine);
     const who = document.createElement("span");
-    who.textContent = mine ? "You" : short(wallet);
+    who.textContent = mine ? "You" : session.names.of(wallet);
     const sum = document.createElement("b");
     sum.textContent = `${coins(stands)} HELLER`;
     line.append(who, sum);
@@ -165,7 +177,10 @@ function fillStandings(session: Session): void {
         tile("Runs", record.runs),
         tile("Walked out", record.escapes),
         tile("Collected", record.collected),
-        tile("HELLER", `${profit < 0n ? "▼" : "▲"} ${coins(profit < 0n ? -profit : profit)}`),
+        tile(
+          "Net over all runs",
+          `${profit < 0n ? "▼" : "▲"} ${coins(profit < 0n ? -profit : profit)}`,
+        ),
       ]
     : ["No run behind you yet."];
   element("book-record").replaceChildren(...tiles);
@@ -187,7 +202,14 @@ export function showBook(session: Session): void {
     fillStandings(session);
     book.hidden = false;
     // The rankings are read as the book opens, and written in when they are there.
-    session.readRecords().then(() => fillStandings(session), console.error);
+    // So are the names of the wallets in them.
+    session
+      .readRecords()
+      .then(() => {
+        fillStandings(session);
+        return session.names.learn(session.records.map((record) => record.wallet));
+      })
+      .then(() => fillStandings(session), console.error);
   };
   const shut = () => {
     book.hidden = true;
@@ -216,7 +238,7 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "The gate and the toll",
-    `The gate opens part way through the run. With others the toll starts at ${ofPurse(TOLL_START_PERCENT)} and falls to ${ofPurse(TOLL_END_PERCENT)} by the time the run is up; alone it is ${SOLO_TOLL_PERCENT}% of that. It is never more than you made below: the Tollkeeper does not touch your purse.`,
+    `The gate opens part way through the run. With others the toll starts at ${ofPurse(TOLL_START_PERCENT)} and falls to ${ofPurse(TOLL_END_PERCENT)} HELLER by the time the run is up; alone it is ${SOLO_TOLL_PERCENT}% of that. It is never more than you made below: the Tollkeeper does not touch your purse.`,
   ],
   [
     "Loans",
@@ -232,7 +254,7 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "Overtime",
-    `When time is up the gate stays open a while, and the Usurer lets his hounds loose in ${HOUND_WAVES} packs. The last pack cannot be hurt. The toll climbs again, up to ${ofPurse(LATE_TOLL_PERCENT)} with others, until the gate shuts.`,
+    `When time is up the gate stays open a while, and the Usurer lets his hounds loose in ${HOUND_WAVES} packs. The last pack cannot be hurt. The toll climbs again, up to ${ofPurse(LATE_TOLL_PERCENT)} HELLER with others, until the gate shuts.`,
   ],
   [
     "Pawn tickets",
@@ -240,7 +262,7 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "The errand",
-    `Each run the Usurer hands you a sealed errand. Nobody else can read it until the run is over. Do it and walk out, and he pays your toll back, up to ${ofPurse(ERRAND_REFUND_PERCENT)}. Leave it and it costs nothing.`,
+    `Each run the Usurer hands you a sealed errand. Nobody else can read it until the run is over. Do it and walk out, and he pays your toll back, up to ${ofPurse(ERRAND_REFUND_PERCENT)} HELLER. Leave it and it costs nothing.`,
   ],
   [
     "Your debtor",

@@ -41,6 +41,33 @@ svg {
   pointer-events: none;
 }
 
+/* The moon rises over Blackwood: a pale light creeps in at the edges and is gone. */
+#game::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, #bcd2ff66 100%);
+  pointer-events: none;
+}
+
+#game.moonrise::before {
+  animation: moonrise 1.4s ease-out;
+}
+
+@keyframes moonrise {
+  25% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #game.moonrise::before {
+    animation: none;
+  }
+}
+
 /*
  * Everything the page lays over the game grows with the window. The title
  * and the loading screen measure themselves against the window instead.
@@ -129,8 +156,10 @@ body > div:not(#game, #touch, #title, #loading) {
   align-items: center;
   gap: 6px;
   margin: 0;
+  z-index: 2;
   padding: 18px 0 20px;
-  background: linear-gradient(90deg, transparent, #0b1418e6 25%, #0b1418e6 75%, transparent);
+  /* Whole in the middle, so nothing of the dungeon shows through the word. */
+  background: linear-gradient(90deg, transparent, #0b1418 22%, #0b1418 78%, transparent);
   text-shadow: 0 4px 0 var(--ink);
   animation: banner 1.8s both;
 }
@@ -157,13 +186,57 @@ body > div:not(#game, #touch, #title, #loading) {
  * whoever cannot see it. Each is as wide as its word and 44 high, shown
  * at three times its size where there is room.
  */
-#banner:is(.escaped, .fell, .locked, .liquidated) {
+#banner:is(.escaped, .fell, .locked, .liquidated, .called) {
   /* Higher than a warning: the hero lies in the middle of the screen, and stays in sight. */
   top: 16%;
 }
 
+/*
+ * The gate opening is the turn every run waits for: a plate of its own,
+ * edged in verdigris, smaller than an ending and as high as a warning, so
+ * the fight under it stays in sight.
+ */
+#banner.opened {
+  top: 26%;
+  left: 50%;
+  right: auto;
+  gap: 4px;
+  padding: 10px 40px 12px;
+  border: 2px solid var(--verdigris);
+  background: #0b1418;
+  box-shadow: 0 4px 0 var(--ink);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+#banner.opened p b {
+  font-size: clamp(22px, 3vw, 34px);
+}
+
+#banner.opened span {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The Usurer calls his loans in on the same plate, edged in his violet. */
+#banner.called {
+  border-block: 2px solid var(--violet);
+  border-image: linear-gradient(
+      90deg,
+      transparent,
+      var(--violet) 22%,
+      var(--violet) 78%,
+      transparent
+    )
+    1;
+}
+
+#banner.called p b {
+  font-size: clamp(36px, 6vw, 72px);
+}
+
 /* How a run ended does not fade: it stands until the results come up over it. */
-#banner:is(.escaped, .fell, .locked) {
+#banner:is(.escaped, .fell, .locked, .kept) {
   animation-name: banner-in;
 }
 
@@ -227,6 +300,11 @@ body > div:not(#game, #touch, #title, #loading) {
 
 #banner.liquidated span b {
   color: var(--violet);
+}
+
+/* What a liquidated hero still got out with is coin, and in coin's colour. */
+#banner.liquidated.kept span b {
+  color: var(--amber);
 }
 
 /*
@@ -787,6 +865,22 @@ kbd {
   animation: changed 400ms 3;
 }
 
+/* The letter and the loan are the Usurer's: they stand apart from the rest. */
+#letter {
+  margin-left: 20px;
+}
+
+#letter::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -20px;
+  width: 12px;
+  height: 80px;
+  background: url("/assets/ui/bar_plate_divider_6x40.png") 0 0 / 12px 80px no-repeat;
+  image-rendering: pixelated;
+}
+
 @keyframes changed {
   from,
   to {
@@ -820,12 +914,15 @@ kbd {
   font-size: 17px;
 }
 
-/* A good the hero has none of shows no amount and stands back, so that what they carry stands out. */
-.good.none strong {
+/*
+ * A good the hero has none of is its picture alone, stood back: its amount
+ * and its price come with the first piece carried.
+ */
+.good.none :is(strong, b) {
   display: none;
 }
 
-.good.none :is(i, b) {
+.good.none i {
   opacity: 0.5;
 }
 
@@ -842,6 +939,16 @@ kbd {
 }
 
 #story-best:empty {
+  display: none;
+}
+
+#story-lost {
+  margin: 0;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#story-lost:empty {
   display: none;
 }
 
@@ -1091,7 +1198,7 @@ kbd {
   flex-direction: column;
   gap: 4px;
   color: var(--violet);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -2096,7 +2203,7 @@ h2 {
 }
 
 #debtor #debtor-says {
-  color: var(--amber);
+  color: var(--mist);
   font-style: italic;
 }
 
@@ -2819,7 +2926,8 @@ button:active {
   border-color: var(--verdigris);
 }
 
-#account .code.wrong i {
+#account .code.wrong i,
+#account .code.wrong:focus-within i.next {
   border-color: var(--ember);
   color: var(--ember);
 }
@@ -2829,6 +2937,133 @@ button:active {
   inset: 0;
   width: 100%;
   opacity: 0;
+}
+
+/* The box the next digit goes in shows where typing goes. */
+#account .code:focus-within i.next:empty::after {
+  color: var(--verdigris);
+  content: "_";
+  animation: caret 1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* A code that did not match shakes once. */
+#account .code.wrong {
+  animation: refused 0.4s;
+}
+
+@keyframes refused {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+
+  40%,
+  80% {
+    translate: 6px 0;
+  }
+}
+
+/* While it is being checked, the code and the address cannot be changed. */
+#account .code.dim i,
+#account input:disabled {
+  border-color: var(--slate);
+  color: var(--mist);
+}
+
+#account input.wrong,
+#account input.wrong:focus {
+  border-color: var(--ember);
+}
+
+/* Where an address or a code goes to: shown in full, as it was typed. */
+#account p b {
+  display: block;
+  margin-top: 2px;
+  color: var(--bone);
+  font:
+    700 14px "JetBrains Mono",
+    monospace;
+}
+
+/* What is said under a field, and the button that sends it. */
+#account .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+#account .links {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+#account .links button.link {
+  color: var(--verdigris);
+  font-size: 12px;
+}
+
+/* Greyed until there is something to send: a whole address, or all six digits. */
+#account .foot > button:disabled {
+  border-color: var(--slate);
+  background: var(--slate);
+  box-shadow: none;
+  color: var(--mist);
+  cursor: default;
+  translate: none;
+}
+
+#account .links button.link:disabled {
+  border-bottom-color: transparent;
+  color: var(--mist);
+  cursor: default;
+}
+
+#account .error + .small button.link {
+  color: var(--verdigris);
+  font-size: 12px;
+}
+
+/* The coin turns while a code is sent or checked, so the panel never looks stuck. */
+#account .turning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+#account .turning i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: url("/assets/ui/loading/heller_spin_32.png") 0 0 / 800% 100%;
+  image-rendering: pixelated;
+  animation: coin-turn 800ms steps(8, jump-none) infinite;
+}
+
+#account .turning button.link {
+  align-self: center;
+  color: var(--verdigris);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #account .code.wrong,
+  #account .turning i {
+    animation: none;
+  }
 }
 
 #account-shut,
@@ -3534,8 +3769,9 @@ button:active {
   float: right;
 }
 
+/* The verdigris of the player's own name, deep enough to read on the parchment. */
 .ranks .mine {
-  color: #7a2e12;
+  color: #1d655c;
   font-weight: 700;
 }
 
@@ -3640,6 +3876,10 @@ button:active {
   margin-top: 12px;
   color: var(--ember);
   opacity: 1;
+}
+
+#exchange-note.done {
+  color: var(--verdigris);
 }
 
 #exchange-none {
@@ -4380,6 +4620,7 @@ button:active {
     #story-account,
     #story-errand,
     #story-receipt,
+    #story-lost,
     #story-best,
     #story-chain,
     #story-guest
@@ -4427,6 +4668,40 @@ button:active {
 
 #story-chain a {
   font-size: inherit;
+}
+
+/* While Solana is being written to, its seal is pressed small beside the line. */
+#story.writing #story-chain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#story.writing #story-chain::before {
+  content: "";
+  flex-shrink: 0;
+  width: 17px;
+  height: 23px;
+  background: url("/assets/fx/ticket_seal_68x92.png") 0 0 / 600% 100%;
+  image-rendering: pixelated;
+  animation: frames 1.2s steps(6, jump-none) infinite;
+}
+
+/* The way on waits for Solana, a few seconds. */
+#story .row button:disabled,
+#story-shut:disabled {
+  border-color: var(--slate);
+  background: var(--slate);
+  box-shadow: none;
+  color: var(--mist);
+  cursor: default;
+  translate: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #story.writing #story-chain::before {
+    animation: none;
+  }
 }
 
 /* For a guest: where what they won is kept, and the way to keep it everywhere. */
@@ -4575,9 +4850,18 @@ button:active {
   color: var(--ember);
 }
 
-/* A bot is listed and stands back: it is no rival for the standings. */
+/* A bot is listed, marked and greyed: it is no rival for the standings. */
 #story-room .bot {
-  opacity: 0.5;
+  color: var(--mist);
+}
+
+#story-room .bot :is(b, span) {
+  color: inherit;
+}
+
+#story-room .bot i {
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 #story-room .award {
@@ -5084,4 +5368,36 @@ button:active {
     opacity: 0;
     transform: translateX(-50%) translateY(-12px);
   }
+}
+
+/*
+ * The Merchant's counter in a run is drawn smaller than the one in town:
+ * the clock runs while the hero stands at it, and the fight around them
+ * stays in sight. His face is shown at half its size, which keeps its
+ * pixels whole, and the wares stand closer together.
+ */
+#trade {
+  gap: 10px;
+  font-size: 13px;
+}
+
+#trade > img {
+  width: 64px;
+}
+
+#trade .ware {
+  width: 84px;
+  font-size: 11px;
+}
+
+#trade .ware > span:first-child {
+  min-height: 2.4em;
+}
+
+#trade .shelf {
+  margin-top: 6px;
+}
+
+#trade .offer {
+  min-height: 24px;
 }

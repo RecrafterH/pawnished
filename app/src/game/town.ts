@@ -12,6 +12,7 @@ import { animateRun, loadRun, loadRunSounds } from "./play";
 import { loadPointers, Pointer, POINTS } from "./pointer";
 import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 import { loadWalking, Walking } from "./walking";
+import { soundFiles } from "../sound";
 
 /** A place in town where something can be done. */
 export type Station = "gate" | "usurer" | "merchant" | "exchange" | "debtors";
@@ -88,6 +89,8 @@ function lastCloses(fresh?: bigint[]): bigint[] | undefined {
 /** The camera keeps the hero this far below the middle of the screen, in the map's pixels. */
 const LOOK_UP = 1.5 * TILE;
 const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
+/** A square that would not load is asked for again after this long. */
+const SQUARE_AGAIN_MS = 2_000;
 /** About the height of the card and the panels the page lays over the foot of the screen, in its pixels. */
 const FOOT = 230;
 const MUSIC = { key: "music_town_loop", volume: 0.3, fadeMs: 1500 };
@@ -134,7 +137,6 @@ export class Town extends Phaser.Scene {
     loadRun(this.load);
     loadBoard(this.load);
     loadPointers(this.load);
-    this.load.audio(MUSIC.key, `assets/sound/${MUSIC.key}.ogg`);
     for (const { plate } of Object.values(PLATES)) {
       this.load.image(`plate_${plate}`, `assets/ui/stall_plate_${plate}.png`);
     }
@@ -144,21 +146,37 @@ export class Town extends Phaser.Scene {
     animateActors(this.anims);
     animateUsurer(this.anims);
     animateRun(this.anims);
+    // The square shows before its sounds are in: the run's come first, as
+    // the way down waits for them, and then the square's own music.
     loadRunSounds(this.load);
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => (this.heard = true));
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      this.heard = true;
+      this.load.audio(MUSIC.key, soundFiles(MUSIC.key));
+      this.load.once(`filecomplete-audio-${MUSIC.key}`, () => {
+        this.music = this.sound.add(MUSIC.key, { loop: true });
+        this.strikeUp();
+      });
+      this.load.start();
+    });
     this.load.start();
     this.walking = new Walking(this);
-    this.music = this.sound.add(MUSIC.key, { loop: true });
     this.events.on(Phaser.Scenes.Events.WAKE, this.strikeUp, this);
     this.events.on(Phaser.Scenes.Events.WAKE, this.browse, this);
-    this.events.on(Phaser.Scenes.Events.SLEEP, () => this.music!.stop());
-    this.strikeUp();
+    this.events.on(Phaser.Scenes.Events.SLEEP, () => this.music?.stop());
 
     this.cameras.main.setRoundPixels(true);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.frame, this);
+    this.lay();
+  }
+
+  /** Loads the square and lays it out. One that would not load is asked for again in a moment. */
+  private lay(): void {
     Dungeon.load(this, TOWN).then(
       (square) => this.build(square),
-      (error) => console.error(error),
+      (error) => {
+        console.error(error);
+        this.time.delayedCall(SQUARE_AGAIN_MS, () => this.lay());
+      },
     );
   }
 
@@ -173,7 +191,8 @@ export class Town extends Phaser.Scene {
     if (this.sound.locked) {
       return void this.sound.once(Phaser.Sound.Events.UNLOCKED, this.strikeUp, this);
     }
-    const music = this.music!;
+    const music = this.music;
+    if (!music) return;
     this.tweens.killTweensOf(music);
     music.play({ volume: 0 });
     this.tweens.add({ targets: music, volume: MUSIC.volume, duration: MUSIC.fadeMs });
@@ -344,7 +363,7 @@ export class Town extends Phaser.Scene {
       return;
     }
     // Whoever turned out to be on the square after all hears it now.
-    if (!this.music!.isPlaying && !this.sound.locked) this.strikeUp();
+    if (this.music && !this.music.isPlaying && !this.sound.locked) this.strikeUp();
     if (!square) return;
     square.update(time);
     // The hero on the square is the debtor picked to go down next.
@@ -368,7 +387,7 @@ export class Town extends Phaser.Scene {
       if (free) {
         this.tile = to;
         this.readyAt = time + STEP_MS;
-        this.walking!.footstep();
+        this.walking!.stepped();
       }
     }
     this.hero.update(this.tile.x, this.tile.y, this.facing, STEP_MS);

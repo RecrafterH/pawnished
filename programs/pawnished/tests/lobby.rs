@@ -103,7 +103,8 @@ fn nobody_can_empty_another_players_seat() {
     let run = w.create(&host, RoomSize::Squad, PURSE).unwrap();
     w.join(run, &troll).unwrap();
 
-    let result = w.send(
+    // Their own coins for someone else's seat are refused on the coins.
+    let mixed = w.send(
         accounts::LeaveLobby {
             player: player_address(&run, &host.pubkey()),
             ..w.leaving(run, &troll.pubkey(), team)
@@ -111,7 +112,9 @@ fn nobody_can_empty_another_players_seat() {
         ix::LeaveLobby {},
         &troll,
     );
-    fails_with(result, "NotYourSeat");
+    fails_with(mixed, "ConstraintTokenOwner");
+    // Everything of the seat's own, signed by someone else, on the seat.
+    fails_with(w.leave_for(run, &host.pubkey(), &troll), "NotYourSeat");
     assert_eq!(w.read::<Run>(Base, &run).humans(), 2);
 }
 
@@ -341,4 +344,30 @@ fn the_key_or_its_wallet_gives_up_the_seat_and_the_purse_goes_home() {
     w.send(leave(&guest, wallet_heller), ix::LeaveLobby {}, &guest)
         .unwrap();
     assert_eq!(w.pocket(&guest.pubkey()), POCKET);
+}
+
+#[test]
+fn nobody_else_sends_a_hero_out_of_a_lobby_that_is_still_waiting() {
+    let mut w = World::new();
+    let [host, stranger] = humans();
+    let run = w.create(&host, RoomSize::Duel, PURSE).unwrap();
+    w.wait_seconds(pawnished::LOBBY_ABANDONED_SECONDS - 1);
+    fails_with(w.leave_for(run, &host.pubkey(), &stranger), "NotYourSeat");
+}
+
+#[test]
+fn a_lobby_walked_away_from_is_emptied_by_anyone_and_the_purses_go_home() {
+    let mut w = World::new();
+    let [host, guest] = humans();
+    let stranger = Keypair::new();
+    let run = w.create(&host, RoomSize::Squad, PURSE).unwrap();
+    w.join(run, &guest).unwrap();
+    w.wait_seconds(pawnished::LOBBY_ABANDONED_SECONDS);
+    for wallet in [host.pubkey(), guest.pubkey()] {
+        w.leave_for(run, &wallet, &stranger).unwrap();
+        assert_eq!(w.pocket(&wallet), POCKET);
+    }
+    // The last one out closed the room, and the stranger took nothing.
+    assert_eq!(w.balance(&run), 0);
+    assert_eq!(w.pocket(&stranger.pubkey()), 0);
 }

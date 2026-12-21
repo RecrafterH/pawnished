@@ -23,6 +23,13 @@ const explorer = (address: string) =>
 /** How many digits a code has, and how long to wait before asking for another. */
 const CODE_DIGITS = 6;
 const RESEND_SECONDS = 30;
+/** How long signing in may take before the panel says it is slow. */
+const SLOW_MS = 8_000;
+/** Something, an @, something, a dot and at least two letters: enough to be worth a code. */
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** True of a guest: what they hold is moved to the account they sign in to. */
+const COMES_WITH_YOU =
+  "Your coins, tickets, wares and what you paid the Usurer come with you from this browser.";
 
 /** What the title was asked for, to be shown as soon as the panel is up. */
 let asked: "email" | "wallet" | undefined;
@@ -61,11 +68,13 @@ function field(type: string, fills: AutoFill, hint: string, length: number, ente
  * paste, or the code a phone offers from the e-mail. A full code is handed on.
  */
 function codeBoxes(wrong: boolean, full: (code: string) => void) {
-  const input = field("text", "one-time-code", "", CODE_DIGITS, () => full(input.value));
+  // Room for a code pasted with a space or a dash in it: only its digits are kept.
+  const input = field("text", "one-time-code", "", CODE_DIGITS * 2, () => full(input.value));
   input.inputMode = "numeric";
+  input.setAttribute("aria-label", "6-digit code");
   const boxes = Array.from({ length: CODE_DIGITS }, () => tag("i"));
   const show = () => {
-    input.value = input.value.replace(/\D/g, "");
+    input.value = input.value.replace(/\D/g, "").slice(0, CODE_DIGITS);
     boxes.forEach((box, at) => {
       box.textContent = input.value[at] ?? "";
       box.className = at === Math.min(input.value.length, CODE_DIGITS - 1) ? "next" : "";
@@ -91,82 +100,171 @@ function codeBoxes(wrong: boolean, full: (code: string) => void) {
 export function showAccount(session: Session): void {
   const [page, body, name] = [element("account"), element("account-body"), element("account-name")];
 
-  /** Runs one step of signing in, and says why if it did not work. */
-  const attempt = async (step: () => Promise<void>, failed: string, back: () => void) => {
-    body.replaceChildren(tag("p", "One moment…", "waiting"));
-    try {
-      await step();
-    } catch (error) {
-      console.warn(error);
-      back();
-      body.prepend(tag("p", failed, "error"));
-    }
+  /**
+   * Whether the panel is busy signing in. Then it cannot be closed, as what
+   * was started would go on out of sight.
+   */
+  let working = false;
+  const busy = (on: boolean) => {
+    working = on;
+    element("account-shut").hidden = on;
   };
+  /** The coin that turns while something is waited for, and what it waits for. */
+  const turning = (said: string) => {
+    const made = tag("p", "", "turning");
+    made.append(tag("i"), tag("span", said));
+    return made;
+  };
+  /** Counts the tries at signing in, so that one given up on is not answered late. */
+  let attempts = 0;
+  /** Set once a try with the code sent last has gone through: any other still out is left unanswered. */
+  let through = false;
+
+  /** The lines under the title of the address step. */
+  const told = () => [
+    tag("p", "No password. We send you a 6-digit code."),
+    ...(session.connected() ? [] : [tag("p", COMES_WITH_YOU, "small")]),
+  ];
 
   /** Asks for an address and sends a code there. */
-  const askEmail = () => {
+  const askEmail = (typed = "", fault = "") => {
+    const complete = () => email.checkValidity() && ADDRESS.test(email.value.trim());
     const send = () => {
-      const address = email.value.trim();
-      if (!email.checkValidity() || address === "") return email.focus();
-      sendTo(address);
+      if (complete()) return sendTo(email.value.trim());
+      email.classList.add("wrong");
+      [said.textContent, said.className] = ["That address looks incomplete.", "error"];
+      email.focus();
     };
-    const email = field("email", "email", "you@example.com", 254, send);
-    body.replaceChildren(
-      tag("p", "Your wallet on every browser.", "lead"),
-      tag("label", "E-mail"),
-      email,
-      row(button("Send code", send, false), button("Back", draw)),
-      tag("p", "We e-mail you a 6-digit code. No password.", "small"),
-    );
+    const email = field("email", "email", "name@example.com", 254, send);
+    email.value = typed;
+    email.setAttribute("aria-label", "E-mail");
+    const go = button("Send code", send, false);
+    const said = tag("p", fault || "Enter sends it", fault ? "error" : "small");
+    const ready = () => {
+      go.disabled = !complete();
+      if (go.disabled || !email.classList.contains("wrong")) return;
+      email.classList.remove("wrong");
+      [said.textContent, said.className] = ["Enter sends it", "small"];
+    };
+    email.addEventListener("input", ready);
+    const foot = tag("div", "", "foot");
+    foot.append(said, go);
+    body.replaceChildren(tag("p", "Sign in with e-mail", "lead"), ...told(), email, foot);
+    ready();
     email.focus();
   };
 
   /** Sends a code to an address, and asks for it. */
-  const sendTo = (address: string) =>
-    void attempt(
-      async () => {
-        await sendCode(address);
+  const sendTo = (address: string) => {
+    onEnter = undefined;
+    through = false;
+    const shown = Object.assign(tag("input"), { type: "email", value: address, disabled: true });
+    body.replaceChildren(
+      tag("p", "Sign in with e-mail", "lead"),
+      ...told(),
+      shown,
+      turning("Sending your code…"),
+    );
+    busy(true);
+    sendCode(address).then(
+      () => {
+        busy(false);
         askCode(address, Date.now());
       },
-      "No code could be sent to that address.",
-      askEmail,
+      (error) => {
+        console.warn(error);
+        busy(false);
+        askEmail(address, "No code could be sent. Check the address, or try again.");
+      },
     );
+  };
 
   /** Signs in whoever types in the code that was sent. */
   const askCode = (address: string, sentAt: number, wrong = false) => {
-    const enter = (code: string) => {
-      if (code.length < CODE_DIGITS) return;
-      void attempt(
-        async () => {
-          const { wallet } = await signIn(address, code);
-          await session.use(wallet);
-          draw();
+    const enter = (typed: string) => {
+      if (typed.length < CODE_DIGITS || working) return;
+      const attempt = ++attempts;
+      busy(true);
+      code.input.disabled = true;
+      code.made.classList.add("dim");
+      const state = turning("Signing you in…");
+      // In place of what is under the code: the buttons, or what was wrong last time.
+      code.made.after(state);
+      for (const shown of [fault, hint, foot]) shown.remove();
+      // A slow answer is said to be slow. While it is only Privy that is
+      // waited for, it can be given up on and the code typed again.
+      const late = setTimeout(() => {
+        state.lastElementChild!.textContent = "Taking longer than usual.";
+        state.append(
+          link("Try again", () => {
+            attempts++;
+            busy(false);
+            askCode(address, sentAt);
+          }),
+        );
+      }, SLOW_MS);
+      signIn(address, typed).then(
+        async ({ wallet }) => {
+          clearTimeout(late);
+          // A sign-in that went through counts even if it was given up on:
+          // its code is used up, and a later try with it could only fail.
+          if (through) return;
+          [through, attempts] = [true, attempts + 1];
+          // The coins are on their way over now, which is not given up on.
+          state.replaceChildren(tag("i"), tag("span", "Bringing your coins over…"));
+          await session.use(wallet).catch(console.warn);
+          busy(false);
+          shut();
+          session.say(
+            session.broughtOver
+              ? "Signed in. What you had as a guest came with you."
+              : "Signed in.",
+          );
         },
-        "That code is wrong or has expired. Check the newest e-mail, or send a new one.",
-        () => askCode(address, sentAt, true),
+        (error) => {
+          clearTimeout(late);
+          if (attempt !== attempts) return;
+          console.warn(error);
+          busy(false);
+          askCode(address, sentAt, true);
+        },
       );
     };
     const code = codeBoxes(wrong, enter);
     // Another code can be asked for once the first has had time to arrive.
-    const again = button("Send it again", () => sendTo(address));
+    const again = link("Send again", () => sendTo(address));
     const wait = () => {
       const left = RESEND_SECONDS - Math.floor((Date.now() - sentAt) / 1000);
       again.disabled = left > 0;
       again.textContent =
-        left > 0 ? `Send it again in 0:${String(left).padStart(2, "0")}` : "Send it again";
+        left > 0 ? `Send again in 0:${String(left).padStart(2, "0")}` : "Send again";
       if (left > 0 && again.isConnected) setTimeout(wait, 1000);
     };
+    const go = button("Sign in", () => enter(code.input.value), false);
+    const ready = () => (go.disabled = code.input.value.length < CODE_DIGITS);
+    code.input.addEventListener("input", ready);
+    const links = tag("p", "", "links");
+    links.append(
+      again,
+      tag("span", "·"),
+      link("Change e-mail", () => askEmail(address)),
+    );
+    const foot = tag("div", "", "foot");
+    foot.append(links, go);
+    const to = tag("p", "We sent a 6-digit code to");
+    to.append(tag("b", address));
+    const fault = tag("p", "That code didn't match.", "error");
+    const hint = tag("p", "Check it, or ", "small");
+    hint.append(link("send a new one", () => sendTo(address)));
     body.replaceChildren(
-      tag("p", `Sent to ${address}.`, "lead"),
-      tag("label", "6-digit code"),
+      tag("p", "Check your e-mail", "lead"),
+      to,
       code.made,
-      row(
-        button("Sign in", () => enter(code.input.value), false),
-        again,
-        button("Change e-mail", askEmail),
-      ),
+      // A code that did not match is said once, and a new one offered in the same line.
+      ...(wrong ? [fault, hint] : [foot]),
     );
     wait();
+    ready();
     code.input.focus();
   };
 
@@ -308,10 +406,14 @@ export function showAccount(session: Session): void {
     if (connected) {
       const came = session.broughtOver;
       const tickets = came?.tickets === 1 ? "1 pawn ticket" : `${came?.tickets} pawn tickets`;
-      const what = [
+      const parts = [
         ...(came?.heller ? [`${coins(came.heller)} HELLER`] : []),
         ...(came?.tickets ? [tickets] : []),
-      ].join(" and ");
+        ...(came?.debtors ? ["what you paid the Usurer"] : []),
+        ...(came?.wares ? ["what you bought in town"] : []),
+      ];
+      const what =
+        parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
       const named = tag("p", session.name(), "lead");
       if (!fixed) named.append(link("rename", () => askName()));
       return body.replaceChildren(
@@ -321,7 +423,7 @@ export function showAccount(session: Session): void {
         holdings(),
         wallet(connected),
         ...(email ? [tag("p", "The same on every browser you sign in on.", "small")] : []),
-        ...(came ? [tag("p", `${what} came over from your guest account.`, "small")] : []),
+        ...(what ? [tag("p", `${what} came over from your guest account.`, "small")] : []),
         row(go("Pawn Book", "B", "book-open"), go("Exchange", "X", "exchange-open")),
         ...(fixed
           ? [later]
@@ -364,7 +466,11 @@ export function showAccount(session: Session): void {
     const connected = session.connected();
     name.textContent = session.name();
     // A guest is told so wherever the bar shows, and what that means.
-    element("account-note").textContent = connected ? "" : "this browser only";
+    element("account-note").textContent = !connected
+      ? "this browser only"
+      : signedInAs()
+        ? "signed in"
+        : "";
   };
 
   open = () => {
@@ -394,11 +500,11 @@ export function showAccount(session: Session): void {
   element("account-open").addEventListener("click", open);
   element("account-shut").addEventListener("click", shut);
   page.addEventListener("click", (event) => {
-    if (event.target === page) shut();
+    if (event.target === page && !working) shut();
   });
   // The panel has the keys while it is up, so nothing typed reaches the game.
   takeKeys(page, (key) => {
-    if (key === "Escape") shut();
+    if (key === "Escape" && !working) shut();
     if (key === "Enter") onEnter?.();
   });
   write();

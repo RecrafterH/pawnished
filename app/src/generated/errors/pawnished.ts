@@ -163,6 +163,12 @@ export const PAWNISHED_ERROR__ERRAND_SEALED = 0x17b7; // 6071
 export const PAWNISHED_ERROR__ERRAND_UNSEALED = 0x17b8; // 6072
 /** ErrandNotYours: Only its reader opens an errand this early */
 export const PAWNISHED_ERROR__ERRAND_NOT_YOURS = 0x17b9; // 6073
+/** ErrandOut: The errand is still out on the private rollup */
+export const PAWNISHED_ERROR__ERRAND_OUT = 0x17ba; // 6074
+/** NotTheHouse: Only the house pays for the faucet */
+export const PAWNISHED_ERROR__NOT_THE_HOUSE = 0x17bb; // 6075
+/** Broke: Nothing left to pay for that blow with */
+export const PAWNISHED_ERROR__BROKE = 0x17bc; // 6076
 
 export type PawnishedError =
   | typeof PAWNISHED_ERROR__ABILITY_RESTING
@@ -176,9 +182,11 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__BLOCKED
   | typeof PAWNISHED_ERROR__BOUNTY_FULL
   | typeof PAWNISHED_ERROR__BOUNTY_IN_DEBT
+  | typeof PAWNISHED_ERROR__BROKE
   | typeof PAWNISHED_ERROR__CANNOT_PAY
   | typeof PAWNISHED_ERROR__DEAD
   | typeof PAWNISHED_ERROR__ERRAND_NOT_YOURS
+  | typeof PAWNISHED_ERROR__ERRAND_OUT
   | typeof PAWNISHED_ERROR__ERRAND_SEALED
   | typeof PAWNISHED_ERROR__ERRAND_UNSEALED
   | typeof PAWNISHED_ERROR__FAUCET_EMPTY
@@ -215,6 +223,7 @@ export type PawnishedError =
   | typeof PAWNISHED_ERROR__NOT_RUNNING
   | typeof PAWNISHED_ERROR__NOT_SPENT
   | typeof PAWNISHED_ERROR__NOT_STARTING
+  | typeof PAWNISHED_ERROR__NOT_THE_HOUSE
   | typeof PAWNISHED_ERROR__NOT_THE_TEAM
   | typeof PAWNISHED_ERROR__NOT_USED
   | typeof PAWNISHED_ERROR__NOT_YOURS
@@ -254,9 +263,11 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__BLOCKED]: `Something is in the way`,
     [PAWNISHED_ERROR__BOUNTY_FULL]: `There is as much on that head as the room allows`,
     [PAWNISHED_ERROR__BOUNTY_IN_DEBT]: `Borrowed HELLER goes on nobody's head`,
+    [PAWNISHED_ERROR__BROKE]: `Nothing left to pay for that blow with`,
     [PAWNISHED_ERROR__CANNOT_PAY]: `What you carry does not cover the toll and your debt`,
     [PAWNISHED_ERROR__DEAD]: `This hero has fallen`,
     [PAWNISHED_ERROR__ERRAND_NOT_YOURS]: `Only its reader opens an errand this early`,
+    [PAWNISHED_ERROR__ERRAND_OUT]: `The errand is still out on the private rollup`,
     [PAWNISHED_ERROR__ERRAND_SEALED]: `That errand is sealed already`,
     [PAWNISHED_ERROR__ERRAND_UNSEALED]: `An errand is dealt once it is sealed`,
     [PAWNISHED_ERROR__FAUCET_EMPTY]: `The faucet has run dry`,
@@ -293,6 +304,7 @@ if (process.env["NODE_ENV"] !== "production") {
     [PAWNISHED_ERROR__NOT_RUNNING]: `This run is not being played right now`,
     [PAWNISHED_ERROR__NOT_SPENT]: `The Merchant only takes an arm with nothing left in it`,
     [PAWNISHED_ERROR__NOT_STARTING]: `This run is not waiting to begin`,
+    [PAWNISHED_ERROR__NOT_THE_HOUSE]: `Only the house pays for the faucet`,
     [PAWNISHED_ERROR__NOT_THE_TEAM]: `Only the program's upgrade authority may open the bank`,
     [PAWNISHED_ERROR__NOT_USED]: `That is not something to throw or drink`,
     [PAWNISHED_ERROR__NOT_YOURS]: `That is not a pawn ticket of yours for something to wear`,

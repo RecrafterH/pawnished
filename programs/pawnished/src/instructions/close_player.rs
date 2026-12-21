@@ -58,10 +58,13 @@ pub struct ClosePlayer<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// The errand the player took for this run may be named after the accounts
-/// above, once it is back from the private rollup, and after it the note of
-/// what their wallet was last asked. Then the errand is closed with the
-/// player, pays if its job was done, and its job goes on that note.
+/// The address of the errand the player may have taken for this run is
+/// named after the accounts above, whether or not there is one, so that
+/// nobody can pay a player out past it. If it is back from the private
+/// rollup, the note of what their wallet was last asked follows it. Then the
+/// errand is closed with the player, pays if its job was done, and its job
+/// goes on that note. One still out there holds the payout up until
+/// `ERRAND_WAIT_SECONDS` after the lobby closed.
 ///
 /// After a run that never began, the stub of the arm the player came with
 /// and the record of its charges may be named last: what the arm gave for
@@ -91,16 +94,23 @@ pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Re
             }
         }
     }
-    let errand = match named.first() {
-        Some(sheet) => Some(Account::<Errand>::try_from(sheet)?),
-        None => None,
+    let sheet = named.first().ok_or(PawnError::WrongPlayers)?;
+    let seeds = [ERRAND_SEED, player.run.as_ref(), player.wallet.as_ref()];
+    let (address, _) = Pubkey::find_program_address(&seeds, &crate::ID);
+    require_keys_eq!(sheet.key(), address, PawnError::WrongPlayers);
+    let errand = if sheet.owner == &crate::ID && !sheet.data_is_empty() {
+        Some(Account::<Errand>::try_from(sheet)?)
+    } else {
+        if sheet.owner == &ephemeral_rollups_sdk::id() {
+            let since = run.started_at.max(run.opened_at);
+            let now = Clock::get()?.unix_timestamp;
+            require!(
+                now >= since.saturating_add(ERRAND_WAIT_SECONDS),
+                PawnError::ErrandOut
+            );
+        }
+        None
     };
-    if let Some(errand) = &errand {
-        require!(
-            errand.run == player.run && errand.wallet == player.wallet,
-            PawnError::WrongPlayers
-        );
-    }
     let job = errand.as_ref().and_then(|errand| errand.job);
     let refund = job.map_or(0, |job| {
         run.errand_refund(player, &ctx.accounts.monsters, job, paid)

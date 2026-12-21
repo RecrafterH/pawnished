@@ -206,3 +206,21 @@ fn only_a_hero_of_the_same_run_has_a_head_to_put_one_on() {
     assert!(elsewhere.is_err());
     assert_eq!(w.monsters(run).bounties, [0; 8]);
 }
+
+#[test]
+fn heller_that_moves_between_heroes_is_never_made_or_lost() {
+    let (mut w, [a, b, c], run) = in_a_row();
+    let wallets = [a.pubkey(), b.pubkey(), c.pubkey()];
+    assert_eq!(all_heller(&w, run, &wallets), w.supply());
+    // A bounty on one head, a hero struck down, revenge on whoever did it,
+    // and the third collects all of it and walks out through the toll.
+    w.place_bounty(run, &a, &b).unwrap();
+    strike_down(&mut w, run, &b, &a);
+    w.place_bounty(run, &a, &b).unwrap();
+    strike_down(&mut w, run, &c, &b);
+    wait_at_the_gate(&mut w, run, &c, 60);
+    w.leave_run(run, &c, 0).unwrap();
+    w.run_out(run);
+    w.bring_home(run, &wallets);
+    assert_eq!(all_heller(&w, run, &wallets), w.supply());
+}

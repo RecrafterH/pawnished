@@ -64,6 +64,12 @@ pub const ERRAND_PLATE_PERCENT: u64 = 20;
 #[constant]
 pub const ERRAND_SEALED_SECONDS: i64 = 600;
 
+/// A player whose errand is still out on the private rollup this long
+/// after their lobby closed is paid without it. By then the longest run is
+/// over, and an errand left unsealed has been sealed and opened.
+#[constant]
+pub const ERRAND_WAIT_SECONDS: i64 = 1200;
+
 /// What a wallet has bought in town and not yet used up: `[BAG_SEED, wallet]`.
 #[constant]
 pub const BAG_SEED: &[u8] = b"bag";
@@ -97,6 +103,16 @@ pub const FAUCET_HELLER: u64 = 50 * HELLER;
 #[constant]
 pub const FAUCET_FLOOR: u64 = 25 * HELLER;
 
+/// The team's fee payer. The faucet pays out only in transactions it pays
+/// for, so the allowance the payer service gives each visitor holds for the
+/// free coins too: without it a script could empty the faucet over fresh
+/// keys, and nobody new would get a purse.
+#[cfg(not(feature = "localnet"))]
+pub const HOUSE: Pubkey = pubkey!("Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV");
+/// In the local build the tests' team, whose key is made from a known seed.
+#[cfg(feature = "localnet")]
+pub const HOUSE: Pubkey = pubkey!("GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB");
+
 /// The purses a host can choose from. Everyone in the room stakes the same.
 pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
 
@@ -104,6 +120,11 @@ pub const PURSES: [u64; 3] = [10 * HELLER, 25 * HELLER, 50 * HELLER];
 /// keep the others waiting.
 #[constant]
 pub const LOBBY_SECONDS: i64 = 30;
+
+/// A lobby still open this long after it was opened has been walked away
+/// from: anyone may then send its players' purses back to their wallets.
+#[constant]
+pub const LOBBY_ABANDONED_SECONDS: i64 = 600;
 
 /// A closed lobby has this long to get everyone to the rollup and begin.
 /// After that anyone may call the run off, so nobody's seat is stuck there.

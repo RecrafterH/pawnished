@@ -91,6 +91,8 @@ import {
   getBuyTicketInstructionAsync,
   getBuyWareInstruction,
   getCancelListingInstruction,
+  getCarryBagInstructionAsync,
+  getCarryDebtorInstruction,
   getCarryHellerInstructionAsync,
   getCarryTicketInstructionAsync,
   getClaimHellerInstructionAsync,
@@ -137,6 +139,8 @@ import {
   parseBuyTicketInstruction,
   parseBuyWareInstruction,
   parseCancelListingInstruction,
+  parseCarryBagInstruction,
+  parseCarryDebtorInstruction,
   parseCarryHellerInstruction,
   parseCarryTicketInstruction,
   parseClaimHellerInstruction,
@@ -183,6 +187,8 @@ import {
   type BuyTicketAsyncInput,
   type BuyWareInput,
   type CancelListingInput,
+  type CarryBagAsyncInput,
+  type CarryDebtorInput,
   type CarryHellerAsyncInput,
   type CarryTicketAsyncInput,
   type ClaimHellerAsyncInput,
@@ -209,6 +215,8 @@ import {
   type ParsedBuyTicketInstruction,
   type ParsedBuyWareInstruction,
   type ParsedCancelListingInstruction,
+  type ParsedCarryBagInstruction,
+  type ParsedCarryDebtorInstruction,
   type ParsedCarryHellerInstruction,
   type ParsedCarryTicketInstruction,
   type ParsedClaimHellerInstruction,
@@ -288,6 +296,7 @@ import {
   findEscrowPda,
   findExchangePda,
   findFaucetPda,
+  findGuestBagPda,
   findListingPda,
   findMonstersPda,
   findPlayerPda,
@@ -503,6 +512,8 @@ export enum PawnishedInstruction {
   BuyTicket,
   BuyWare,
   CancelListing,
+  CarryBag,
+  CarryDebtor,
   CarryHeller,
   CarryTicket,
   ClaimHeller,
@@ -634,6 +645,28 @@ export function identifyPawnishedInstruction(
     )
   ) {
     return PawnishedInstruction.CancelListing;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([235, 98, 208, 127, 187, 180, 132, 115]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.CarryBag;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([141, 228, 159, 92, 192, 195, 62, 218]),
+      ),
+      0,
+    )
+  ) {
+    return PawnishedInstruction.CarryDebtor;
   }
   if (
     containsBytes(
@@ -1068,6 +1101,8 @@ export type ParsedPawnishedInstruction<
   | ({
       instructionType: PawnishedInstruction.CancelListing;
     } & ParsedCancelListingInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.CarryBag } & ParsedCarryBagInstruction<TProgram>)
+  | ({ instructionType: PawnishedInstruction.CarryDebtor } & ParsedCarryDebtorInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.CarryHeller } & ParsedCarryHellerInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.CarryTicket } & ParsedCarryTicketInstruction<TProgram>)
   | ({ instructionType: PawnishedInstruction.ClaimHeller } & ParsedClaimHellerInstruction<TProgram>)
@@ -1172,6 +1207,20 @@ export function parsePawnishedInstruction<TProgram extends string>(
       return {
         instructionType: PawnishedInstruction.CancelListing,
         ...parseCancelListingInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.CarryBag: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.CarryBag,
+        ...parseCarryBagInstruction(instruction),
+      };
+    }
+    case PawnishedInstruction.CarryDebtor: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PawnishedInstruction.CarryDebtor,
+        ...parseCarryDebtorInstruction(instruction),
       };
     }
     case PawnishedInstruction.CarryHeller: {
@@ -1506,6 +1555,14 @@ export type PawnishedPluginInstructions = {
     input: MakeOptional<CancelListingInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getCancelListingInstruction> & SelfPlanAndSendFunctions;
+  carryBag: (
+    input: MakeOptional<CarryBagAsyncInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCarryBagInstructionAsync> & SelfPlanAndSendFunctions;
+  carryDebtor: (
+    input: MakeOptional<CarryDebtorInput, "payer">,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getCarryDebtorInstruction> & SelfPlanAndSendFunctions;
   carryHeller: (
     input: MakeOptional<CarryHellerAsyncInput, "payer">,
     config?: { programAddress?: Address | HasAddress },
@@ -1515,7 +1572,7 @@ export type PawnishedPluginInstructions = {
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getCarryTicketInstructionAsync> & SelfPlanAndSendFunctions;
   claimHeller: (
-    input: MakeOptional<ClaimHellerAsyncInput, "payer">,
+    input: ClaimHellerAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getClaimHellerInstructionAsync> & SelfPlanAndSendFunctions;
   closePlayer: (
@@ -1666,6 +1723,8 @@ export type PawnishedPluginPdas = {
   charges: typeof findChargesPda;
   bank: typeof findBankPda;
   exchange: typeof findExchangePda;
+  guestBag: typeof findGuestBagPda;
+  bag: typeof findBagPda;
   faucet: typeof findFaucetPda;
   monsters: typeof findMonstersPda;
   escrow: typeof findEscrowPda;
@@ -1673,7 +1732,6 @@ export type PawnishedPluginPdas = {
   run: typeof findRunPda;
   player: typeof findPlayerPda;
   record: typeof findRecordPda;
-  bag: typeof findBagPda;
   bufferPlayer: typeof findBufferPlayerPda;
   delegationRecordPlayer: typeof findDelegationRecordPlayerPda;
   delegationMetadataPlayer: typeof findDelegationMetadataPlayerPda;
@@ -1780,6 +1838,22 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
                 { programAddress: instructionConfig?.programAddress ?? config.programAddress },
               ),
             ),
+          carryBag: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCarryBagInstructionAsync(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
+          carryDebtor: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getCarryDebtorInstruction(
+                { ...input, payer: input.payer ?? client.payer },
+                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
+              ),
+            ),
           carryHeller: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
@@ -1799,10 +1873,9 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
           claimHeller: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
               client,
-              getClaimHellerInstructionAsync(
-                { ...input, payer: input.payer ?? client.payer },
-                { programAddress: instructionConfig?.programAddress ?? config.programAddress },
-              ),
+              getClaimHellerInstructionAsync(input, {
+                programAddress: instructionConfig?.programAddress ?? config.programAddress,
+              }),
             ),
           closePlayer: (input, instructionConfig) =>
             addSelfPlanAndSendFunctions(
@@ -2083,6 +2156,14 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             findBankPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           exchange: (pdaConfig) =>
             findExchangePda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
+          guestBag: (seeds, pdaConfig) =>
+            findGuestBagPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
+          bag: (seeds, pdaConfig) =>
+            findBagPda(seeds, {
+              programAddress: pdaConfig?.programAddress ?? config.programAddress,
+            }),
           faucet: (pdaConfig) =>
             findFaucetPda({ programAddress: pdaConfig?.programAddress ?? config.programAddress }),
           monsters: (seeds, pdaConfig) =>
@@ -2105,10 +2186,6 @@ export function pawnishedProgram(config: { programAddress?: Address | HasAddress
             }),
           record: (seeds, pdaConfig) =>
             findRecordPda(seeds, {
-              programAddress: pdaConfig?.programAddress ?? config.programAddress,
-            }),
-          bag: (seeds, pdaConfig) =>
-            findBagPda(seeds, {
               programAddress: pdaConfig?.programAddress ?? config.programAddress,
             }),
           bufferPlayer: (seeds, pdaConfig) =>

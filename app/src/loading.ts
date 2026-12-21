@@ -130,7 +130,9 @@ export function showLoading(rejoins: boolean): {
             ? "Rejoining your run"
             : session.stage === "waiting"
               ? "Back to your room"
-              : "Closing your last run";
+              : session.stage === "leaving" || session.stage === "over"
+                ? "Closing your last run"
+                : "Finding your last run";
         // Only a run that is being played goes on without its player.
         find("loading-late").textContent =
           "Taking longer than usual." +

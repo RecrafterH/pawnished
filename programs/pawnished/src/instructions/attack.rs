@@ -48,8 +48,9 @@ pub fn handle_attack<'info>(
     player.hasted_until_slot = 0;
 
     let strong = slot < player.strong_until_slot;
-    // The Brimstone Blade rides on the hero's own blows while it lasts.
-    let blade = player.has_blade();
+    // The Brimstone Blade rides on the hero's own blows while it lasts, and
+    // while they can pay for them: a hero with nothing left swings bare.
+    let blade = player.has_blade() && run.can_pay(player, monsters, BLADE_PRICE);
     let (keener, harder) = match blade {
         true => (BLADE_POWER, BLADE_HIT),
         false => (0, 0),
@@ -95,7 +96,7 @@ pub fn handle_attack<'info>(
     require!(struck, PawnError::Missed);
     if blade {
         player.arm_left -= 1;
-        player.charged += BLADE_PRICE;
+        run.charge(player, monsters, BLADE_PRICE);
     }
     Ok(())
 }
