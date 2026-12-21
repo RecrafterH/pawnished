@@ -4,6 +4,7 @@ target
 **/*.rs.bk
 node_modules
 dist
+.vercel
 test-ledger
 .yarn
 .surfpool

@@ -9,11 +9,11 @@
 // and rent.
 //
 // Run it next to the game with `pnpm payer`. It listens on this machine
-// only and is meant to sit behind a reverse proxy that adds who is asking
-// to `X-Forwarded-For` (`PROXIES` says how many stand in front of it: 2
-// with the page's host rewriting `/payer` to a proxy on this machine). Each
-// visitor gets an hourly allowance of instructions, so that no one script
-// can empty the wallet or the faucet.
+// only and is meant to sit behind a reverse proxy that writes who is asking
+// into `X-Forwarded-For` (`PROXIES` says how many stand in front of it: 1
+// with the page calling a proxy on this machine). Each visitor gets an
+// hourly allowance of instructions, so that no one script can empty the
+// wallet or the faucet.
 
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";

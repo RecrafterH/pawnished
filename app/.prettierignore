@@ -4,3 +4,4 @@ pnpm-lock.yaml
 src/game/kit.json
 # Written by the map tools, read as they are.
 public/assets/maps/*_lights.json
+.vercel

@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { isAddress } from "@solana/kit";
-import { nearestRegion } from "./chain/endpoints";
+import { nearestRegion, PAYER } from "./chain/endpoints";
+import { inWords } from "./chain/errors";
 import { Heller } from "./chain/heller";
 import { Session, type Kept, type Memory } from "./chain/session";
 import { Sponsor } from "./chain/sponsor";
@@ -63,11 +64,11 @@ const title = invited || memory.get() || known ? undefined : showTitle();
 const loading = showLoading(memory.get() !== null);
 
 try {
+  const sponsor = Sponsor.of(PAYER);
   // Whoever signed in last time plays for that wallet again, and so does
   // whoever brought a wallet of their own.
-  const [key, sponsor, heller, wallet] = await Promise.all([
+  const [key, heller, wallet] = await Promise.all([
     pageKey(),
-    Sponsor.find("/payer"),
     Heller.find(),
     signedIn().then((signed) => signed?.wallet ?? reconnect()),
   ]);
@@ -82,6 +83,10 @@ try {
     backgroundColor: "#0e1a1f",
     scale: { mode: Phaser.Scale.RESIZE },
     render: { pixelArt: true },
+    // A step slides on the game's clock and the next is allowed on the real
+    // one. Smoothed frame times drift from it on browsers that draw unevenly,
+    // and the hero would stop for a frame between two tiles.
+    fps: { smoothStep: false },
     // The game's page sits under /play, and its art at the top of the site.
     loader: { baseURL: "/" },
     scene: [town, play],
@@ -123,6 +128,5 @@ try {
   console.error(error);
   if (title) title.hidden = true;
   loading.lift();
-  const reason = error instanceof Error ? error.message : String(error);
-  document.getElementById("note")!.textContent = `The game could not start. ${reason}`;
+  document.getElementById("note")!.textContent = `The game could not start. ${inWords(error)}`;
 }

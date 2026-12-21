@@ -7,6 +7,8 @@ import { profitOf, ranked, type WalletRecord } from "./chain/records";
 import type { Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
 import {
+  BOUNTY_CAP_PERCENT,
+  BOUNTY_PERCENT,
   CALL_IN_PERCENT,
   CUT_PERCENT,
   ERRAND_REFUND_PERCENT,
@@ -23,9 +25,10 @@ import {
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
 } from "./generated";
-import { element, takeKeys } from "./hud";
+import { BOUNTY_KEY, element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
 import { askToSignIn } from "./account";
+import { TOUCHED } from "./touch";
 import { canSignIn } from "./signin";
 
 /** Where it is kept that this browser has been through the title: it is shown once. */
@@ -246,7 +249,11 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "Liquidation",
-    `When your debt reaches ${LIQUIDATION_PERCENT}% of what you carry, the Usurer comes for it in person and takes what he is owed. Q throws coins in his way to slow him.`,
+    `When your debt reaches ${LIQUIDATION_PERCENT}% of what you carry, the Usurer comes for it in person and takes what he is owed. ${TOUCHED ? "The Coins button" : "Q"} throws coins in his way to slow him.`,
+  ],
+  [
+    "Bounties",
+    `In rooms of four and eight, ${BOUNTY_KEY} and a second ${BOUNTY_KEY} within three seconds put ${ofPurse(BOUNTY_PERCENT)} HELLER on the head of the rival your screen names, at most ${ofPurse(BOUNTY_CAP_PERCENT)} on one. Whoever strikes them down takes it; if nobody does, it goes to the house. Fall to a rival, and you can put one on their head from where you lie. Once you borrow from the Usurer, there are none for you for the rest of the run.`,
   ],
   [
     "Goods and prices",
@@ -328,7 +335,7 @@ const STEPS: [picture: string, title: string, text: string][] = [
   [
     "icons/coin_bag_32",
     "Walk out, or fall.",
-    `Out through the gate, you keep what you carry, less the toll. Fall, and you keep at most *${KEPT_ON_DEATH_PERCENT}%* of your purse; everything you made stays below.`,
+    `Out through the gate, you keep what you carry, less the toll. Fall, and you keep at most *${KEPT_ON_DEATH_PERCENT}%* of your purse; everything you made stays below. In rooms of four and eight, *${BOUNTY_KEY}* aims ${ofPurse(BOUNTY_PERCENT)} at a rival on your screen and a second *${BOUNTY_KEY}* puts it on their head. Whoever strikes them down takes it.`,
   ],
   [
     "tickets/ticket_hound",

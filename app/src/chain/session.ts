@@ -447,6 +447,8 @@ export class Session {
   bumped?: { x: number; y: number };
   /** A tile the hero tried to step onto and a monster stood on, for the scene to show, and when. */
   leaned?: { x: number; y: number };
+  /** The seat of the rival a bounty is aimed at, until it is put or called off. The scene rings them. */
+  aimedAt?: number;
   private leanedAt = 0;
   /** Whether a payment at the Usurer's stall is on its way. */
   private paying = false;
@@ -1592,46 +1594,59 @@ export class Session {
   }
 
   /**
-   * Whose head the hero can put a bounty on now: the nearest rival still
+   * Whose head the hero would put a bounty on now: the nearest rival still
    * inside, or, once another hero has struck them down, that hero and
-   * nobody else, once. Nobody in a duel, with a loan out, without the coin
-   * for it, or when that head carries all a room allows. A bot is no
-   * rival: bounties are between heroes.
+   * nobody else, once. Nobody in a duel, or when that head carries all a
+   * room allows. A bot is no rival: bounties are between heroes. `why` says
+   * what keeps the hero from it for now: a loan that is out, or too little
+   * coin. Given a seat, only that rival is considered.
    */
-  bountyTarget(): PlayerState | undefined {
+  bountyTarget(
+    seat?: number,
+  ): { rival: PlayerState; avenges: boolean; why?: "owing" | "short" } | undefined {
     const { run, player } = this;
     if (this.stage !== "playing" || !run || !player || player.leftAtSlot > 0n) return undefined;
-    if (seatsOf(run.room) <= 2 || player.borrowed > 0n) return undefined;
+    if (seatsOf(run.room) <= 2) return undefined;
     const [sum, most] = [this.bounty(), (run.purse * BOUNTY_CAP_PERCENT) / 100n];
-    const open = (rival: PlayerState) => this.isInside(rival) && this.bountyOn(rival) + sum <= most;
-    if (this.health() > 0) {
-      if (this.carried() < sum) return undefined;
+    const open = (rival: PlayerState) =>
+      (seat === undefined || rival.seat === seat) &&
+      this.isInside(rival) &&
+      this.bountyOn(rival) + sum <= most;
+    const avenges = this.health() <= 0;
+    let rival: PlayerState | undefined;
+    let purse = this.carried();
+    if (!avenges) {
       const gap = (rival: PlayerState) =>
         Math.abs(rival.x - player.x) + Math.abs(rival.y - player.y);
-      return this.rivals()
+      rival = this.rivals()
         .filter(open)
         .sort((a, b) => gap(a) - gap(b))[0];
+    } else if (player.revenge === 0n) {
+      const slayer = this.slayerOf(player);
+      rival = this.rivals().find((rival) => rival.seat === slayer && open(rival));
+      // The fallen keep a share of the purse at most, and it comes out of that.
+      const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
+      if (purse > share) purse = share;
     }
-    // The fallen keep a share of the purse at most, and it comes out of that.
-    const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
-    const kept = this.carried() < share ? this.carried() : share;
-    if (player.revenge > 0n || kept < sum) return undefined;
-    const slayer = this.slayerOf(player);
-    return this.rivals().find((rival) => rival.seat === slayer && open(rival));
+    if (!rival) return undefined;
+    const why = player.borrowed > 0n ? "owing" : purse < sum ? "short" : undefined;
+    return { rival, avenges, why };
   }
 
-  /** Puts a bounty on that head. */
-  placeBounty(): void {
-    const rival = this.bountyTarget();
-    if (!rival || this.pledging) return;
+  /**
+   * Puts a bounty on the head of the rival in that seat. Nothing comes back
+   * when it cannot be sent; otherwise the send, which fails if the program
+   * turns it down.
+   */
+  placeBounty(seat: number): Promise<void> | undefined {
+    const target = this.bountyTarget(seat);
+    if (!target || target.why || this.pledging) return undefined;
     this.pledging = true;
     const { run, monsters, player, players } = this.at!;
-    const head = players[this.party.indexOf(rival)];
-    this.rollup!.send(
-      getPlaceBountyInstruction({ session: this.key, run, monsters, player, rival: head }),
-    )
-      .catch((error) => console.warn(error))
-      .finally(() => (this.pledging = false));
+    const rival = players[this.party.indexOf(target.rival)];
+    return this.rollup!.send(
+      getPlaceBountyInstruction({ session: this.key, run, monsters, player, rival }),
+    ).finally(() => (this.pledging = false));
   }
 
   /** How long he will still be after them, in seconds. */

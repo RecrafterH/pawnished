@@ -1,4 +1,17 @@
+import { address } from "@solana/kit";
 import { Region } from "../generated";
+
+/**
+ * The team's wallet, which pays for what players do on Solana. The program
+ * knows it as `HOUSE`, and the payer service signs with it.
+ */
+export const HOUSE = address("Cz7HWhYY7Kd46aNQx8KL6qRYXQtQ5RE82TBwWHnPJRhV");
+
+/**
+ * The payer service. A hosted page calls it where it stands, named in
+ * `VITE_PAYER`; on a laptop the page's own server passes `/payer` on to it.
+ */
+export const PAYER = import.meta.env?.VITE_PAYER || "/payer";
 
 /** Solana itself: lobbies open and runs close here. */
 export const SOLANA = "https://rpc.magicblock.app/devnet";

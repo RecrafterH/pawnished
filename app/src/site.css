@@ -193,6 +193,19 @@ header p {
   font-size: clamp(14px, 1.5vw, 19px);
 }
 
+/* Said to phones only: how the game is played best on one. */
+.phone {
+  display: none;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .phone {
+    display: block;
+  }
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -457,6 +470,17 @@ footer a,
     display: none;
   }
 
+  /* Solid, so that nothing scrolls by behind the bar. */
+  nav {
+    background: var(--ink);
+  }
+
+  /* Each line of what runs on chain reads the same way: what, then how, under it. */
+  .chain li {
+    flex-direction: column;
+    gap: 2px;
+  }
+
   /* The words stand under the scene, not over the heroes. */
   header .copy {
     position: static;
@@ -481,6 +505,41 @@ footer a,
 @media (max-width: 560px) {
   .brand img + img {
     display: none;
+  }
+
+  /* A phone reads the page down its middle; the longer text and the list stay ranged left. */
+  header .wrap,
+  section:not(#solana) .wrap,
+  #solana h2,
+  #solana .lead,
+  .steps > div,
+  .rooms > div {
+    align-items: center;
+    text-align: center;
+  }
+
+  .lead {
+    margin-inline: auto;
+  }
+
+  .steps img {
+    margin: 0 auto;
+  }
+
+  /* The ways in, one under the other and as wide as each other. */
+  header .row {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  header .row .button {
+    justify-content: center;
+  }
+
+  .proof a {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 }
 

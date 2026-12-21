@@ -1,11 +1,12 @@
 import { isSolanaError } from "@solana/kit";
 
-import { getPawnishedErrorMessage, type PawnishedError } from "../generated";
+import { type PawnishedError } from "../generated";
+import { REASONS } from "../generated/reasons";
 
 /** A transaction our program turned down, with the program's own reason. */
 export class Refused extends Error {
   constructor(readonly code: PawnishedError) {
-    super(getPawnishedErrorMessage(code));
+    super(REASONS[code] ?? "The program turned that down.");
   }
 }
 

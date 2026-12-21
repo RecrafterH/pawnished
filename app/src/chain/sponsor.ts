@@ -11,7 +11,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { refusal } from "./errors";
-import { SOLANA } from "./endpoints";
+import { HOUSE, SOLANA } from "./endpoints";
 import { compose, sendSigned } from "./solana";
 
 /** The team cannot pay just now: its wallet is empty, or its service is away. */
@@ -32,6 +32,15 @@ export class Sponsor {
     readonly signer: TransactionSigner,
   ) {}
 
+  /**
+   * The team's wallet as the page knows it, from the program: nothing is
+   * asked of the service until there is something to pay for.
+   */
+  static of(url: string): Sponsor {
+    return new Sponsor(url, createNoopSigner(HOUSE));
+  }
+
+  /** The wallet the service at `url` signs with, as it says itself. */
   static async find(url: string): Promise<Sponsor> {
     const reply = await fetch(url);
     if (!reply.ok) throw new Error(`The payer service does not answer (${reply.status}).`);

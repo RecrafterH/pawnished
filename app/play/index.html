@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Added to a phone's home screen, the game opens without the browser's bars. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pawnished" />
     <title>Pawnished</title>
     <link rel="icon" href="/assets/logo/favicon.ico" />
     <link rel="apple-touch-icon" href="/assets/logo/pawnished_icon_180.png" />
@@ -12,6 +16,7 @@
   <body>
     <div id="game"></div>
     <div id="dread" hidden></div>
+    <div id="marked"></div>
     <div id="hud" hidden>
       <div class="panel purse">
         <div class="held">
@@ -81,6 +86,7 @@
       </div>
     </div>
     <div id="pact" class="counter paper" hidden>
+      <button class="quiet shut" aria-label="Close">✕</button>
       <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
       <div>
         <h3>A loan, signed in wax</h3>
@@ -89,6 +95,7 @@
       </div>
     </div>
     <div id="trade" class="panel counter" hidden>
+      <button class="quiet shut" aria-label="Close">✕</button>
       <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
       <div>
         <div class="bid">
@@ -97,18 +104,34 @@
         </div>
         <div id="offers"></div>
         <div id="wares" class="shelf"></div>
-        <p id="wares-does" class="does" data-hint="1 to 4 buy what stands on the counter."></p>
+        <p
+          id="wares-does"
+          class="does"
+          data-hint="Press 1–4 to buy one."
+          data-tap="Tap what stands on the counter to see it, and again to buy it."
+        ></p>
       </div>
     </div>
     <div id="exit" class="panel counter" hidden>
+      <button class="quiet shut" aria-label="Close">✕</button>
       <img src="/assets/portraits/tollkeeper_128.png" alt="The Tollkeeper" />
       <div>
         <p id="exit-line"></p>
         <button id="pay">E · Pay and leave</button>
       </div>
     </div>
+    <div id="sideways">
+      <img src="/assets/logo/pawnished_crest_x2.png" alt="" />
+      <p>Turn your phone sideways to play</p>
+    </div>
     <div id="touch" aria-hidden="true">
-      <div id="stick"><i></i></div>
+      <div id="pad">
+        <button data-key="ArrowUp" class="quiet">▲</button>
+        <button data-key="ArrowLeft" class="quiet">◀</button>
+        <button data-key="ArrowRight" class="quiet">▶</button>
+        <button data-key="ArrowDown" class="quiet">▼</button>
+      </div>
+      <button id="act" hidden></button>
       <div id="thumbs">
         <button data-key="q" class="quiet small">Coins</button>
         <button data-key="b" class="quiet small">Bounty</button>
@@ -175,6 +198,7 @@
             <button id="turn-back" class="quiet">Leave</button>
           </div>
           <div id="descend" class="panel" hidden>
+            <button class="quiet shut" aria-label="Close">✕</button>
             <div class="head">
               <h2>Set up the run</h2>
               <p id="stake"></p>
@@ -184,6 +208,7 @@
             <div id="rooms"></div>
           </div>
           <div id="ledger" class="counter paper" hidden>
+            <button class="quiet shut" aria-label="Close">✕</button>
             <img src="/assets/portraits/usurer_128.png" alt="The Usurer" />
             <div>
               <h3>The ledger</h3>
@@ -206,11 +231,17 @@
             </div>
           </div>
           <div id="stall" class="panel counter" hidden>
+            <button class="quiet shut" aria-label="Close">✕</button>
             <img src="/assets/portraits/merchant_128.png" alt="The Merchant" />
             <div>
               <p id="stall-line"></p>
               <div id="shelf" class="shelf"></div>
-              <p id="shelf-does" class="does" data-hint="1 to 7 put one in your bag."></p>
+              <p
+                id="shelf-does"
+                class="does"
+                data-hint="Press 1–7 to buy one."
+                data-tap="Tap one to see it, and again to put it in your bag."
+              ></p>
             </div>
           </div>
         </div>

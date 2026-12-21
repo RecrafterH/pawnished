@@ -116,6 +116,25 @@ body > div:not(#game, #touch, #title, #loading) {
   display: none;
 }
 
+/* A price is put on the hero's head: the edges flare once in ember. */
+#marked {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#marked.struck {
+  animation: marked 1.2s ease-out;
+}
+
+@keyframes marked {
+  15% {
+    opacity: 1;
+    box-shadow: inset 0 0 90px 14px #ff5c5ccc;
+  }
+}
+
 @keyframes dread {
   from {
     opacity: 0.45;
@@ -389,6 +408,84 @@ body > div:not(#game, #touch, #title, #loading) {
   margin: 0;
   transform: translateX(-50%);
   font-size: 16px;
+}
+
+/* A line is read as one: its key, its sums and its coloured words run on with the rest. */
+#status:not([hidden]) {
+  display: block;
+}
+
+#status b {
+  color: var(--bone);
+  font-weight: inherit;
+}
+
+#status b::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin: 0 0.3em 0 0.1em;
+  border-radius: 50%;
+  background: var(--amber);
+  content: "";
+}
+
+#status kbd {
+  margin: 0 10px 0 0;
+  padding: 2px 7px;
+  background: var(--bone);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+#status .violet {
+  color: var(--violet);
+}
+
+#status .ember {
+  color: var(--ember);
+}
+
+/* What cannot be done yet is dimmed, and says why. */
+#status.dim {
+  color: var(--mist);
+  opacity: 0.75;
+}
+
+/* What is aimed at the hero has an ember edge. */
+#status.ember {
+  --stud: linear-gradient(var(--ember), var(--ember));
+  box-shadow:
+    0 0 0 3px var(--ember),
+    0 0 0 6px var(--ink),
+    0 12px 0 rgb(0 0 0 / 40%);
+}
+
+/* An aimed bounty: a bar under the line runs out in the time it waits for the second B. */
+#status.armed::after {
+  position: absolute;
+  left: 0;
+  bottom: -9px;
+  width: 100%;
+  height: 3px;
+  background: var(--ember);
+  transform-origin: left;
+  animation: aimed 3s linear forwards;
+  content: "";
+}
+
+@keyframes aimed {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+#status .mist {
+  color: var(--mist);
+}
+
+#status.refused {
+  animation: refused 0.4s;
 }
 
 /* While a run is written to Solana, its seal is pressed beside the words, over and over. */
@@ -956,17 +1053,24 @@ kbd {
  * The Merchant's counter: what he sells stands on its top edge, each with
  * its name and key over it and its price on a tag that hangs from the wood.
  */
+/* Where the window is too narrow for all of them, the counter slides sideways under the finger. */
 .shelf {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   gap: 4px;
+  overflow-x: auto;
   margin: 10px 0 0;
   padding: 0 18px;
   background:
     url("/assets/ui/stalls/counter_top_left_16x40.png") left bottom / 32px 80px no-repeat,
     url("/assets/ui/stalls/counter_top_right_16x40.png") right bottom / 32px 80px no-repeat,
     url("/assets/ui/stalls/counter_top_mid_16x40.png") left bottom / 32px 80px repeat-x;
+  background-attachment: local;
   image-rendering: pixelated;
+}
+
+.counter > div {
+  min-width: 0;
 }
 
 .ware {
@@ -1088,6 +1192,10 @@ kbd {
 
 .does:empty::before {
   content: attr(data-hint);
+}
+
+.touched .does:empty::before {
+  content: attr(data-tap);
 }
 
 /* What he pays for dust, and the button that sells it, side by side. */
@@ -1403,6 +1511,71 @@ kbd {
   white-space: nowrap;
 }
 
+/* On a phone the counters take the width of the screen, without the face, and the slips their terms one under the other. */
+@media (max-width: 600px) {
+  .counter {
+    right: 8px;
+    left: 8px;
+    max-width: none;
+    transform: none;
+  }
+
+  .counter > img {
+    display: none;
+  }
+
+  .paper {
+    border-width: 16px;
+    border-image-width: 16px;
+  }
+
+  .paper p {
+    font-size: 13px;
+  }
+
+  #loans {
+    gap: 8px;
+  }
+
+  #loans button {
+    min-width: 0;
+    border-width: 12px;
+    border-image-width: 12px;
+  }
+
+  #loans dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin: 6px 0;
+  }
+
+  #loans dt {
+    font-size: 11px;
+  }
+
+  #loans dd {
+    margin-bottom: 4px;
+    text-align: left;
+  }
+
+  #loans small {
+    line-height: 28px;
+  }
+
+  #trade .shelf {
+    padding: 0 8px;
+  }
+
+  #trade .ware {
+    width: 76px;
+  }
+
+  #trade .offer {
+    grid-template-columns: 16px 4.5em 4.5em minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+}
+
 /* One, two or three of them, as the debt nears the line at which he comes. */
 .skulls {
   width: 60px;
@@ -1647,10 +1820,9 @@ button.tab:active {
   image-rendering: pixelated;
 }
 
-/* A phone held upright has room for the pages, the sum and a face, and no more. */
+/* A narrow window has room for the pages, the purse and a face, and no more. */
 @media (max-width: 600px) {
-  #bar > img,
-  #held::before {
+  #bar > img {
     display: none;
   }
 
@@ -1728,6 +1900,13 @@ button.tab:active {
   min-width: 0;
 }
 
+/* A narrow window stacks the card over the board, which keeps to the window's width. */
+@media (max-width: 600px) {
+  #board {
+    align-self: stretch;
+  }
+}
+
 #town .panel,
 #town button {
   pointer-events: auto;
@@ -1735,7 +1914,8 @@ button.tab:active {
 
 /* A station's panel takes its place there. */
 #board .counter {
-  position: static;
+  position: relative;
+  inset: auto;
   max-width: 100%;
   transform: none;
 }
@@ -1789,6 +1969,7 @@ h2 {
  * Picking a room goes down.
  */
 #descend {
+  position: relative;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
@@ -1913,7 +2094,6 @@ h2 {
 }
 
 #ways i {
-  color: var(--amber);
   font-style: normal;
 }
 
@@ -1946,6 +2126,58 @@ h2 {
   font-size: 11px;
   font-weight: 400;
   white-space: nowrap;
+}
+
+/* On a phone: the title over what it says, a dungeon to a row, and the rooms two by two with who goes down over the name. */
+@media (max-width: 600px) {
+  #descend .head {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  #ways {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  /* A touched square makes its buttons small; these keep their own height. */
+  #town #ways button {
+    height: auto;
+    padding: 8px 0;
+  }
+
+  /* Only the chosen dungeon says what it is about. */
+  #ways button:not(.chosen) i {
+    display: none;
+  }
+
+  #rooms {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  #town #rooms button {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+    align-items: center;
+    row-gap: 6px;
+    height: 64px;
+    font-size: 14px;
+  }
+
+  /* While the run is set up, it is the one thing on the screen. */
+  #town:has(#descend:not([hidden])) #debtor {
+    display: none;
+  }
+
+  /* On a row of its own, over the number and the name. */
+  #rooms .figures {
+    position: static;
+    order: -1;
+    margin: 0 calc(50% - 27px);
+  }
 }
 
 /* Who goes down: the debtor's contract, in the corner of the square. */
@@ -2321,7 +2553,7 @@ button:active {
 #how {
   z-index: 5;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 16px;
   overflow-y: auto;
   background: rgb(11 20 24 / 78%);
@@ -2331,6 +2563,7 @@ button:active {
   flex-direction: column;
   align-items: stretch;
   gap: 16px;
+  box-sizing: border-box;
   width: min(1040px, 100%);
   padding: 22px 26px;
 }
@@ -2707,8 +2940,9 @@ button:active {
 /* Who plays: a panel over the dimmed square. */
 #account {
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 24px;
+  overflow-y: auto;
   background: #0b1418cc;
   z-index: 3;
 }
@@ -2791,6 +3025,7 @@ button:active {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: baseline;
+  column-gap: 16px;
 }
 
 #account .holds p {
@@ -3068,7 +3303,8 @@ button:active {
 
 #account-shut,
 #story-shut,
-#ticket-shut {
+#ticket-shut,
+.shut {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -3076,6 +3312,46 @@ button:active {
   height: 36px;
   padding: 0;
   box-shadow: none;
+}
+
+/* A stall window's ✕ sits in its corner. On parchment it is in the margin, in the Usurer's ink. */
+.counter > .shut,
+#descend > .shut {
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  box-shadow: none;
+}
+
+/* The choice of a room is not taken back while it is being opened. */
+#descend.opening > .shut {
+  display: none;
+}
+
+/* A finger needs more room than a pointer. */
+.touched .shut {
+  width: 40px;
+  height: 40px;
+}
+
+/* Their words keep clear of it. */
+.counter > div,
+#descend > .head {
+  padding-right: 28px;
+}
+
+.paper > .shut {
+  top: -18px;
+  right: -18px;
+  border: 0;
+  background: none;
+  color: var(--inked);
+}
+
+.paper > button.shut:is(:hover, :focus-visible) {
+  background: none;
+  color: var(--violet);
 }
 
 /*
@@ -3221,6 +3497,36 @@ button:active {
 #loading-state .debt::before {
   border-radius: 2px;
   background: var(--violet);
+}
+
+/* Upright the picture is shown whole, across the screen, and its words keep a size that can be read. */
+@media (orientation: portrait) {
+  #loading .stage {
+    width: 100vw;
+  }
+
+  #loading .pitch {
+    font-size: max(2.6cqh, 10px);
+  }
+
+  #loading .turning {
+    gap: max(2cqh, 8px);
+    font-size: max(2.7cqh, 14px);
+  }
+
+  #loading .turning i {
+    width: max(5.9cqh, 24px);
+    height: max(5.9cqh, 24px);
+  }
+
+  #loading-place {
+    font-size: max(7.4cqh, 24px);
+  }
+
+  #loading-state {
+    gap: max(5cqh, 16px);
+    font-size: max(3.1cqh, 13px);
+  }
 }
 
 #loading-tip,
@@ -3755,6 +4061,12 @@ button:active {
   opacity: 0.75;
 }
 
+@media (max-width: 600px) {
+  #book-record {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .ranks {
   margin: 0;
   padding-left: 26px;
@@ -3942,6 +4254,13 @@ button:active {
   grid-template-columns: repeat(auto-fill, 200px);
   gap: 16px 18px;
   align-items: start;
+}
+
+/* A phone has room for one lot only: it gets the whole width. */
+@media (max-width: 600px) {
+  #exchange-lots {
+    grid-template-columns: 1fr;
+  }
 }
 
 /*
@@ -4428,6 +4747,12 @@ button:active {
   image-rendering: pixelated;
 }
 
+@media (max-width: 600px) {
+  .found {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* The spent arms, folded away under one bar. */
 .fold {
   grid-column: 1 / -1;
@@ -4886,6 +5211,14 @@ button:active {
   font-size: 15px;
 }
 
+/* On a phone the buttons stand one under the other, as wide as each other. */
+@media (max-width: 600px) {
+  #story .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 #story a {
   color: var(--verdigris);
   font-size: 13px;
@@ -4902,7 +5235,7 @@ button:active {
   }
 }
 
-/* The keys of a screen that is touched: a stick under the left thumb, and
+/* The keys of a screen that is touched: the arrows under the left thumb, and
    what a hero does under the right. */
 #touch {
   display: none;
@@ -4932,45 +5265,49 @@ button:active {
   touch-action: none;
 }
 
-#stick {
-  position: relative;
-  width: 128px;
-  height: 128px;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: rgb(43 64 70 / 55%);
+/* The arrows, in a cross under the left thumb, see-through so the square shows behind them. Each walks for as long as it is held. */
+#pad {
+  display: grid;
+  grid-template: repeat(3, 40px) / repeat(3, 40px);
+  gap: 4px;
   pointer-events: auto;
 }
 
-/* The knob leans the way it is pushed. */
-#stick i {
-  position: absolute;
-  inset: 36px;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--mist);
-  transition: translate 60ms;
+#pad button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  font-size: 16px;
+  opacity: 0.6;
 }
 
-#stick[data-way="ArrowLeft"] i {
-  translate: -26px 0;
+/* What E does where the hero stands, under the right thumb. */
+#act {
+  height: 52px;
+  padding: 0 20px;
+  font-size: 15px;
+  pointer-events: auto;
 }
 
-#stick[data-way="ArrowRight"] i {
-  translate: 26px 0;
+#pad [data-key="ArrowUp"] {
+  grid-area: 1 / 2;
 }
 
-#stick[data-way="ArrowUp"] i {
-  translate: 0 -26px;
+#pad [data-key="ArrowLeft"] {
+  grid-area: 2 / 1;
 }
 
-#stick[data-way="ArrowDown"] i {
-  translate: 0 26px;
+#pad [data-key="ArrowRight"] {
+  grid-area: 2 / 3;
+}
+
+#pad [data-key="ArrowDown"] {
+  grid-area: 3 / 2;
 }
 
 #thumbs {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-template-columns: repeat(5, auto);
   justify-items: stretch;
   gap: 10px 8px;
   pointer-events: auto;
@@ -4994,13 +5331,33 @@ button:active {
 }
 
 #thumbs [data-key=" "] {
-  grid-column: 3 / span 2;
+  grid-column: 3 / span 3;
 }
 
-/* A phone has little room: smaller buttons, the contract in the corner above,
-   and what there is to say or do beside the stick, or over it when held upright. */
-.touched #town button,
-.touched .counter button {
+/* Where the browser's own bars leave little height, the keys get smaller too. */
+@media (max-height: 320px) {
+  #pad {
+    grid-template: repeat(3, 36px) / repeat(3, 36px);
+  }
+
+  #thumbs {
+    gap: 6px;
+  }
+
+  #thumbs button {
+    height: 46px;
+  }
+
+  #thumbs button.small {
+    height: 32px;
+  }
+}
+
+/* A phone is played on its side: smaller buttons, the bar and one line of
+   what there is to say along the top, the debtor folded to a face in the
+   corner, the arrows bottom left and the one thing to do bottom right. */
+.touched #town button:not(.ware, .shut),
+.touched .counter button:not(.ware, .shut) {
   height: 40px;
   padding: 0 12px;
   font-size: 14px;
@@ -5016,27 +5373,85 @@ button:active {
   margin-left: 0;
 }
 
+.touched #bar button.tab {
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.touched #note {
+  position: fixed;
+  top: 56px;
+  right: 90px;
+  left: 90px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
 .touched #debtor {
   position: fixed;
-  top: 58px;
+  top: 56px;
   right: 12px;
-  width: 230px;
+  width: auto;
+  padding: 6px;
+}
+
+/* Folded, the card is the debtor's face: a tap on it opens the rest, over the line beside it. */
+.touched #debtor.open {
+  z-index: 1;
+}
+
+.touched #debtor:not(.open) > :not(.row),
+.touched #debtor:not(.open) .row > :not(#debtor-face) {
+  display: none;
+}
+
+/* Big enough for a thumb. */
+.touched #debtor .row button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
 }
 
 /* There the thumbs have the foot of the screen, so the item bar goes under the purse. */
 .touched #carry {
-  top: 112px;
+  zoom: 0.6;
+  top: 130px;
+  right: 0;
   bottom: auto;
   left: 0;
+  width: fit-content;
+  margin: 0 auto;
   transform: none;
+}
+
+/* A counter in a run leaves the fighting keys a column on the right, for
+   a hound does not wait for a sale. The bag and the small keys wait until
+   the counter is left. */
+.touched:has(> .counter:not([hidden])) :is(#carry, #thumbs .small) {
+  display: none;
+}
+
+.touched:has(> .counter:not([hidden])) #thumbs {
+  grid-template-columns: auto;
+}
+
+.touched:has(> .counter:not([hidden])) #thumbs button {
+  grid-area: auto;
 }
 
 .touched .wordmark,
 .touched kbd,
 .touched #account-name,
+.touched #account-note,
 .touched #ways img,
 .touched #ways span,
+.touched #ways .master,
+.touched #ways i,
 .touched #rooms small,
+.touched #rooms .figures,
 .touched #debtor-calling,
 .touched #debtor-debt,
 .touched #debtor-contract,
@@ -5047,39 +5462,114 @@ button:active {
   display: none;
 }
 
-.touched #debtor .row button {
-  flex-shrink: 0;
-  height: 32px;
-  padding: 0 8px;
-}
-
 /* What is carried takes a corner, not a third of the screen. */
 .touched #hud {
   zoom: 0.75;
 }
 
 .touched #foot {
-  padding-left: 150px;
+  padding: 0 150px;
   box-sizing: border-box;
 }
 
+/* A counter takes the screen right of the arrows and under the bar, and
+   keeps to what is dealt in: the pictures of the wares say what they are,
+   and a tap tells the rest. */
+.touched :is(#descend, #pact, #trade, #exit, #ledger, #stall) {
+  position: fixed;
+  top: 56px;
+  right: 12px;
+  bottom: auto;
+  left: 150px;
+  justify-content: center;
+  max-width: none;
+  max-height: calc(100dvh - 68px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  transform: none;
+}
+
+/* Setting up a run keeps to the choices: a dungeon and a room, each by its name. */
+.touched #descend {
+  gap: 6px;
+  width: auto;
+  padding: 10px 14px 12px;
+}
+
+.touched #descend h2 {
+  font-size: 18px;
+}
+
+.touched #ways {
+  gap: 8px;
+}
+
+.touched #ways b {
+  padding: 6px 8px 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.touched #town #ways button {
+  height: auto;
+  padding: 0 0 6px;
+}
+
+.touched #rooms {
+  gap: 8px;
+}
+
+/* In a run a counter stops short of the column of fighting keys. */
+.touched > :is(#pact, #trade, #exit) {
+  right: 160px;
+}
+
+.touched .counter > img,
+.touched #stall-line,
+.touched .ware > span:first-child,
+.touched .ware b {
+  display: none;
+}
+
+.touched .ware {
+  grid-template-rows: auto 64px 64px;
+}
+
+.touched .ware i {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+/* Held upright there is too little room for the square and the keys. */
+#sideways {
+  display: none;
+}
+
 @media (orientation: portrait) {
-  .touched #foot {
-    padding: 0 0 150px;
+  .touched #sideways {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    display: grid;
+    place-content: center;
+    gap: 16px;
+    padding: 24px;
+    background: var(--ink);
+    text-align: center;
   }
+}
 
-  /* Upright, the right thumb gets a column two keys wide. */
-  #thumbs {
-    grid-template-columns: repeat(2, auto);
-  }
+#sideways img {
+  justify-self: center;
+  height: 64px;
+  image-rendering: pixelated;
+}
 
-  #thumbs button:not(.small) {
-    grid-row: auto;
-  }
-
-  #thumbs [data-key=" "] {
-    grid-column: 1 / span 2;
-  }
+#sideways p {
+  margin: 0;
+  font:
+    700 22px "Pixelify Sans",
+    sans-serif;
 }
 
 /* On the square there is only walking to do. */
@@ -5368,6 +5858,38 @@ button:active {
     opacity: 0;
     transform: translateX(-50%) translateY(-12px);
   }
+}
+
+/* On a phone the letter is read in a glance: no envelope beside it, and it puts itself away. */
+@media (max-width: 600px) {
+  #errand-card {
+    padding: 10px 12px;
+  }
+
+  #errand-card i {
+    display: none;
+  }
+
+  #errand-card h3 {
+    font-size: 19px;
+  }
+
+  #errand-card p {
+    font-size: 13px;
+  }
+
+  #errand-card .pays {
+    font-size: 12px;
+  }
+}
+
+/* On a phone the bar is at the top too: the letter lies over it while it is read. */
+.touched #errand-card {
+  z-index: 1;
+}
+
+.touched #errand-card small {
+  display: none;
 }
 
 /*

@@ -633,8 +633,11 @@ export class Play extends Phaser.Scene {
     }
     this.health = health;
     this.hero!.under(session.worksFor(Potion.Haste) > 0, session.worksFor(Potion.Strength) > 0);
-    // Said over their head, so that a swing that does not come is no riddle.
+    // Said over their head, so that a swing that does not come is no riddle,
+    // and a price on it for as long as someone can still collect it.
     this.hero!.label(session.reeling() ? "REELING" : "", ALARM);
+    const price = session.player && session.isInside(session.player) ? session.bountyOn() : 0n;
+    this.hero!.priceTag(price > 0n ? `${coins(price)} on your head` : "");
     // In the shade the hero is half seen, by the player too.
     const shaded = session.shaded();
     if (shaded !== this.shaded) this.hero!.sprite.setAlpha(shaded ? SHADED : 1);
@@ -648,9 +651,10 @@ export class Play extends Phaser.Scene {
       if (!actor) this.rivals.set(rival.seat, (actor = new RivalActor(this, rival, health)));
       const event = actor.see(rival, health, STEP_MS);
       const bounty = session.isInside(rival) ? session.bountyOn(rival) : 0n;
-      // A price on their head is said over it, and their name otherwise.
-      if (bounty > 0n) actor.label(`${coins(bounty)} on this head`, ALARM);
-      else actor.label(session.nameOf(rival));
+      // Their name, with a price on their head over it, and an ember ring while one is aimed at them.
+      actor.label(session.nameOf(rival));
+      actor.priceTag(bounty > 0n ? `${coins(bounty)} on this head` : "");
+      actor.aim(session.aimedAt === rival.seat);
       actor.under(
         session.worksFor(Potion.Haste, rival) > 0,
         session.worksFor(Potion.Strength, rival) > 0,

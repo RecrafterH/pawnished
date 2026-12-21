@@ -13,6 +13,7 @@ import { loadPointers, Pointer, POINTS } from "./pointer";
 import { animateUsurer, loadUsurer, Usurer } from "./usurer";
 import { loadWalking, Walking } from "./walking";
 import { soundFiles } from "../sound";
+import { TOUCHED } from "../touch";
 
 /** A place in town where something can be done. */
 export type Station = "gate" | "usurer" | "merchant" | "exchange" | "debtors";
@@ -93,6 +94,8 @@ const STEP_MS = (Number(STEP_SLOTS) * 1000) / Number(SLOTS_PER_SECOND);
 const SQUARE_AGAIN_MS = 2_000;
 /** About the height of the card and the panels the page lays over the foot of the screen, in its pixels. */
 const FOOT = 230;
+/** On a touched screen the line of what there is to say stands under the bar, about this high. */
+const LINE = 40;
 const MUSIC = { key: "music_town_loop", volume: 0.3, fadeMs: 1500 };
 
 /**
@@ -343,14 +346,17 @@ export class Town extends Phaser.Scene {
     const camera = this.cameras.main;
     // The square is small enough to be seen whole. Where the dungeon's zoom
     // would cut its sides off, the town steps back just far enough to fill
-    // the window from side to side, and no further.
+    // the window from side to side, and no further. On a phone it stays at
+    // twice its size like the dungeon, and the camera follows the hero.
     camera.setZoom(Math.max(2, Math.min(camera.zoom, this.scale.width / square.width)));
     const view = { width: this.scale.width / camera.zoom, height: this.scale.height / camera.zoom };
     const width = Math.max(square.width, view.width);
     const foot = FOOT / camera.zoom;
-    const reach = HEADROOM + square.height + foot;
+    const top = HEADROOM + (TOUCHED ? LINE / camera.zoom : 0);
+    const reach = top + square.height + foot;
     const fits = view.height >= reach;
-    const above = Math.max(HEADROOM, (view.height - foot - square.height) / 2);
+    // The square stands in the middle of what the bar and the foot leave free.
+    const above = Math.max(top, (view.height - foot + top - HEADROOM - square.height) / 2);
     camera.setBounds((square.width - width) / 2, -above, width, fits ? view.height : reach);
   }
 

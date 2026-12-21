@@ -27,6 +27,8 @@ import {
   Hero,
   LOBBY_SECONDS,
   Phase,
+  FAUCET_FLOOR,
+  FAUCET_HELLER,
   Potion,
   POTION_HEAL,
   RoomSize,
@@ -39,21 +41,34 @@ import {
   Job,
   type PlayerState,
 } from "./generated";
+import { Refused } from "./chain/errors";
 import { soundFile } from "./sound";
+import { TOUCHED } from "./touch";
 
 /** Set once the player has walked out of a run. Brewing is kept from them until then. */
 const ESCAPED_KEY = "pawnished.escaped";
 /** The most a run has brought home over its purse, in this browser. */
 const BEST_KEY = "pawnished.best";
 
-/** The stations of the town that open a page: the button of the bar that does it, and what the square says there. */
-const PAGES: Partial<Record<Station, { button: string; says: string }>> = {
+/**
+ * The stations of the town that open a page: the button of the bar that does
+ * it, what the square says there, and the word on the button a touched
+ * screen shows for it in place of E.
+ */
+const PAGES: Partial<Record<Station, { button: string; says: string; act: string }>> = {
   exchange: {
     button: "exchange-open",
-    says: "E · Open the Pawn Exchange. Tickets change hands here.",
+    says: "Open the Pawn Exchange. Tickets change hands here.",
+    act: "Open the Exchange",
   },
-  debtors: { button: "cast-open", says: "E · Look over the debtors and choose yours." },
+  debtors: {
+    button: "cast-open",
+    says: "Look over the debtors and choose yours.",
+    act: "Choose a debtor",
+  },
 };
+/** A station's line as the square says it: led by its key where there is a keyboard. */
+const said = (line?: string) => (!line ? "" : TOUCHED ? line : `E · ${line}`);
 /** How long the Usurer's seal stays on a slip that was signed for, if no loan comes of it. */
 const SEAL_MS = 1500;
 /** Kept once the square's keys have been learned, so that they are not said again. */
@@ -388,9 +403,7 @@ function slip(session: Session): void {
     stamp.classList.remove("waiting");
     stamp.classList.add("landing");
     setTimeout(() => {
-      const thud = new Audio(soundFile("award_stamp"));
-      thud.volume = 0.6;
-      void thud.play().catch(() => {});
+      chime("award_stamp");
     }, 120);
     setTimeout(() => stamp.classList.remove("landing"), STAMP_MS);
   }, STAMP_WAIT_MS);
@@ -736,24 +749,77 @@ function atTheDoor(session: Session): string {
 /** How far off, across and down, a master or a rival is still on the screen. */
 const IN_SIGHT = { across: 10, down: 6 };
 
-/** What a hero with a bounty on their head is told. */
-function onYourHead(session: Session): string {
-  const bounty = session.bountyOn();
-  return bounty > 0n ? `${coins(bounty)} HELLER is on your head.` : "";
+/**
+ * A line under the screen: words, a sum with the coin before it, a key, or
+ * words in a colour. A line is dimmed for what cannot be done yet, and has
+ * an ember edge for what is aimed at the hero.
+ */
+type Bit =
+  | string
+  | { coin: bigint }
+  | { key: string }
+  | { colour: "violet" | "ember" | "mist"; text: string };
+type Line = { bits: Bit[]; tone?: "dim" | "ember" | "armed" };
+
+/** How long the price on the hero's own head is told under the screen, before it is only over it. */
+const WARNED_MS = 4_000;
+
+/** The price on the hero's own head, once it has risen. */
+function onYourHead(bounty: bigint): Line {
+  return {
+    bits: [{ coin: bounty }, " on your head. Whoever strikes you down takes it."],
+    tone: "ember",
+  };
 }
 
-/** How to put a bounty on the one head the hero can put it on now, if there is one. */
-function bountyHint(session: Session): string {
-  const rival = session.bountyTarget();
-  if (!rival) return "";
+/** How long a bounty stays aimed, waiting for the second B. */
+const AIMED_MS = 3_000;
+/** What puts a bounty: the key, or on a touched screen the button. */
+export const BOUNTY_KEY = TOUCHED ? "Bounty" : "B";
+/** How long what became of a bounty is told. */
+const PLEDGED_MS = 4_000;
+
+/**
+ * The one head the hero can put a bounty on now, if a rival is there: who it
+ * hits, or why not yet. `seat` is set when B would aim it.
+ */
+function bountyHint(session: Session): { line: Line; seat?: number } | undefined {
+  const target = session.bountyTarget();
+  if (!target) return undefined;
+  const { rival, avenges, why } = target;
   // A hero on their feet is only told of it with the rival on the screen.
   // The fallen name their slayer from wherever they lie.
   const { x, y } = session.hero;
   const inSight =
     Math.abs(rival.x - x) <= IN_SIGHT.across && Math.abs(rival.y - y) <= IN_SIGHT.down;
-  if (session.health() > 0 && !inSight) return "";
-  // The sum is not seen again: it goes to whoever strikes them down, or to the house.
-  return `B · Put ${coins(session.bounty())} on ${session.nameOf(rival)}'s head`;
+  if (!avenges && !inSight) return undefined;
+  // The fallen can neither earn nor repay any more: what keeps them from it is no news to them.
+  if (avenges && why) return undefined;
+  const key = { key: BOUNTY_KEY };
+  const sum = { coin: session.bounty() };
+  // The program counts the loan, not what is still owed on it: one loan rules them out for the run.
+  if (why === "owing") {
+    const usurer = { colour: "violet", text: "the Usurer" } as const;
+    return { line: { bits: [key, "No bounties after a loan from ", usurer], tone: "dim" } };
+  }
+  if (why === "short") {
+    const carried = ` · you carry ${coins(session.carried())}`;
+    return { line: { bits: [key, "A bounty costs ", sum, carried], tone: "dim" } };
+  }
+  const put = [key, "Put ", sum, ` on ${session.nameOf(rival)}'s head`];
+  if (!avenges) return { line: { bits: put }, seat: rival.seat };
+  const slain = { colour: "ember", text: "they struck you down" } as const;
+  return { line: { bits: [...put, " · ", slain], tone: "ember" }, seat: rival.seat };
+}
+
+/** What the second B is waiting for: the head it was aimed at stays the one it goes on. */
+function aimedLine(session: Session, rival: PlayerState): Line {
+  const again = { colour: "ember", text: `${BOUNTY_KEY} again` } as const;
+  const head = ` on ${session.nameOf(rival)}'s head`;
+  const bits: Bit[] = [{ key: BOUNTY_KEY }, again, ": put ", { coin: session.bounty() }, head];
+  // A finger has no Esc: there the bounty is let go by waiting.
+  if (!TOUCHED) bits.push(" · ", { colour: "mist", text: "Esc cancels" });
+  return { bits, tone: "armed" };
 }
 
 /** What is said under the screen to a hero who is out, and whether the others play on. */
@@ -876,10 +942,21 @@ function onCounter(shelf: HTMLElement, key: number, name: string, file: string, 
   icon.addEventListener("load", () => (icon.width = icon.naturalWidth * 2));
   const [held, price] = [tag("i"), tag("span", "", "tag")];
   button.append(tag("span", name), tag("b", String(key)), held, icon, price);
-  for (const shown of ["pointerenter", "focus"]) {
-    button.addEventListener(shown, () => write(says, `${name}. ${does}`));
+  const tell = () => write(says, `${name}. ${does}`);
+  if (TOUCHED) {
+    // A finger has nothing to hover with: its first tap tells what a thing
+    // is, and only a second one on the same thing buys it.
+    button.addEventListener("click", (event) => {
+      if (says.dataset.told === name) return;
+      says.dataset.told = name;
+      tell();
+      event.stopImmediatePropagation();
+    });
+  } else {
+    for (const shown of ["pointerenter", "focus"]) button.addEventListener(shown, tell);
+    for (const gone of ["pointerleave", "blur"])
+      button.addEventListener(gone, () => write(says, ""));
   }
-  for (const gone of ["pointerleave", "blur"]) button.addEventListener(gone, () => write(says, ""));
   shelf.append(button);
   return { button, held, price };
 }
@@ -888,7 +965,7 @@ function onCounter(shelf: HTMLElement, key: number, name: string, file: string, 
  * Returns what draws the Merchant's wares: each on his counter with its
  * price and its number key, and on the belt what the hero carries.
  */
-function shop(session: Session): () => void {
+function shop(session: Session, open: () => boolean): () => void {
   const [shelf, belt] = [element("wares"), element("belt")];
   const stock = WARES.map(({ ware, name, file, does, key }, i) => {
     const stood = onCounter(shelf, i + 1, name, `wares/${file}`, does);
@@ -904,7 +981,7 @@ function shop(session: Session): () => void {
   });
   document.addEventListener("keydown", ({ key, repeat }) => {
     const wanted = stock[Number(key) - 1];
-    if (wanted && !repeat && session.atMerchant()) session.buy(wanted.ware);
+    if (wanted && !repeat && open()) session.buy(wanted.ware);
   });
   return () => {
     for (const { ware, key, button, held, price, carried, count } of stock) {
@@ -946,18 +1023,18 @@ function townShop(session: Session, atStall: () => boolean): () => void {
     const stood = onCounter(shelf, i + 1, name, file, does);
     stood.price.textContent = coins(price);
     stood.button.addEventListener("click", () => void session.stockUp(good));
-    return { good, button: stood.button, count: stood.held, held };
+    return { good, button: stood.button, count: stood.held, held, price };
   });
   document.addEventListener("keydown", ({ key, repeat }) => {
     const wanted = stock[Number(key) - 1];
     if (wanted && !repeat && atStall()) void session.stockUp(wanted.good);
   });
   return () => {
-    const packed = stock.reduce((sum, { held }) => sum + held(), 0);
+    const worth = stock.reduce((sum, { held, price }) => sum + BigInt(held()) * price, 0n);
     write(
       line,
-      packed > 0
-        ? "It waits in your bag. You take down what you can carry, and what you bring back up is yours again."
+      worth > 0n
+        ? `In your bag: ${coins(worth)} HELLER of wares.`
         : "Stock up before you go down. Whoever falls below loses what they brought.",
     );
     for (const { good, button, count, held } of stock) {
@@ -1080,7 +1157,7 @@ function offerSlip(offer: Offer, key: number, carried: bigint): HTMLButtonElemen
     tag("b", String(key)),
     tag("strong", `Borrow ${coins(offer.amount)}`),
     terms,
-    tag("small", `press ${key} to sign`),
+    tag("small", TOUCHED ? "tap to sign" : `press ${key} to sign`),
     tag("i", "", "seal"),
   );
   return slip;
@@ -1109,7 +1186,7 @@ function showHearts(row: HTMLElement, health: number, full: number): void {
  * Q and E, go through the cast while no run is on and no seat is taken. The
  * pick is kept for the next visit.
  */
-function showDebtors(session: Session, busy: () => boolean): (hero: Hero) => void {
+function showDebtors(session: Session, atStation: () => boolean): (hero: Hero) => void {
   const [name, calling] = [element("debtor-name"), element("debtor-calling")];
   const faces = [
     element<HTMLImageElement>("debtor-face"),
@@ -1122,6 +1199,8 @@ function showDebtors(session: Session, busy: () => boolean): (hero: Hero) => voi
     element("debtor-says"),
   ];
   const skill = element("debtor-ability");
+  // On a touched screen the card is folded to the face, which opens it.
+  faces[0].addEventListener("click", () => element("debtor").classList.toggle("open"));
   const pick = (hero: Hero) => {
     const debtor = DEBTORS[hero];
     session.chosen = hero;
@@ -1132,23 +1211,54 @@ function showDebtors(session: Session, busy: () => boolean): (hero: Hero) => voi
     showHearts(hearts, debtor.health, debtor.health);
     write(debt, debtor.debt);
     write(weapon, debtor.weapon);
-    write(skill, `${debtor.ability.name} on C: ${debtor.ability.does}`);
+    write(skill, `${debtor.ability.name} on ${TOUCHED ? "Ability" : "C"}: ${debtor.ability.does}`);
     write(says, `“${debtor.says}”`);
   };
   const cast = Object.keys(DEBTORS).length;
   const turn = (by: number) => {
-    if (session.canChoose() && !busy()) pick((session.chosen + by + cast) % cast);
+    if (session.canChoose()) pick((session.chosen + by + cast) % cast);
   };
   element("before").addEventListener("click", () => turn(-1));
   element("after").addEventListener("click", () => turn(1));
+  // At a station E opens it, so there the keys leave the debtor be. The arrows always turn.
   document.addEventListener("keydown", ({ key, repeat }) => {
-    if (repeat) return;
+    if (repeat || atStation()) return;
     if (key.toLowerCase() === "q") turn(-1);
     if (key.toLowerCase() === "e") turn(1);
   });
   const kept = Number(localStorage.getItem(HERO_KEY));
   pick(kept in DEBTORS ? kept : Hero.Garrick);
   return pick;
+}
+
+/** Plays a short sound of the page's own, over the game. A browser that holds it back is no fault. */
+function chime(key: string): void {
+  const sound = new Audio(soundFile(key));
+  sound.volume = 0.6;
+  void sound.play().catch(() => {});
+}
+
+/** Sets a line only when it changed, so the page is not laid out every frame. */
+function say(target: HTMLElement, { bits, tone }: Line): void {
+  const said = JSON.stringify({ bits, tone }, (_, value) =>
+    typeof value === "bigint" ? `${value}` : value,
+  );
+  if (target.dataset.said === said) return;
+  target.dataset.said = said;
+  const piece = (name: string, text: string, kind = "") =>
+    Object.assign(document.createElement(name), { textContent: text, className: kind });
+  target.replaceChildren(
+    ...bits.map((bit) => {
+      if (typeof bit === "string") return bit;
+      if ("coin" in bit) return piece("b", coins(bit.coin));
+      if ("key" in bit) return piece("kbd", bit.key);
+      return piece("span", bit.text, bit.colour);
+    }),
+  );
+  target.classList.toggle("dim", tone === "dim");
+  target.classList.toggle("ember", tone === "ember" || tone === "armed");
+  target.classList.toggle("armed", tone === "armed");
+  target.classList.toggle("waiting", target.textContent!.endsWith("…"));
 }
 
 /** Sets text only when it changed, so the page is not laid out every frame. */
@@ -1167,7 +1277,7 @@ function write(target: HTMLElement, text: string): void {
 export function showHud(session: Session, town: Town, onEnter: () => void): (hero: Hero) => void {
   const [hud, square, door] = [element("hud"), element("town"), element("door")];
   const [descend, ledger, stall] = [element("descend"), element("ledger"), element("stall")];
-  const [before, after] = [element("before"), element("after")];
+  const [before, after, act] = [element("before"), element("after"), element("act")];
   const [start, invite] = [element("start"), element("invite")];
   const roster = element("roster");
   let listed = "";
@@ -1231,10 +1341,77 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     element("trade-line"),
     element<HTMLButtonElement>("sell"),
   ];
-  const showShop = shop(session);
+  /**
+   * Each stall window, with what E says while it is shut. A window the
+   * player shuts stays shut until they step off its spot or ask with E, and
+   * its keys do nothing meanwhile: E only opens it again, and never pays,
+   * sells or walks out at the same time.
+   */
+  const talks = new Map<HTMLElement, string>([
+    [stall, "Talk to the Merchant"],
+    [ledger, "Talk to the Usurer"],
+    [descend, "Set up the run"],
+    [pact, "Talk to the Usurer"],
+    [trade, "Talk to the Merchant"],
+    [exit, "Talk to the Tollkeeper"],
+  ]);
+  // A bounty aimed by the first B and waiting for the second, and what became of the last one.
+  let aimed: { seat: number; until: number } | undefined;
+  let pledged: { line: Line; until: number } | undefined;
+  /** The seat the first B would aim at, as the hint last showed it. */
+  let aimable: number | undefined;
+  const [near, shut] = [new Set<HTMLElement>(), new Set<HTMLElement>()];
+  /** Shows a window while the hero stands at it, unless the player shut it there. */
+  const present = (panel: HTMLElement, at: boolean): boolean => {
+    if (at) near.add(panel);
+    else {
+      near.delete(panel);
+      shut.delete(panel);
+    }
+    panel.hidden = !at || shut.has(panel);
+    return !panel.hidden;
+  };
+  // The choice of a room is not taken back while it is being opened.
+  const close = (panel: HTMLElement) => {
+    if (panel === descend && opening) return;
+    shut.add(panel);
+    panel.hidden = true;
+  };
+  /** The window the hero stands at with it shut, if any. */
+  const asking = () => [...near].find((panel) => shut.has(panel));
+  const reopen = (): boolean => {
+    const panel = asking();
+    if (!panel) return false;
+    shut.delete(panel);
+    panel.hidden = false;
+    return true;
+  };
+  for (const panel of talks.keys()) {
+    panel.querySelector(".shut")!.addEventListener("click", () => close(panel));
+  }
+  // Esc and a click on the world shut the window that is open.
+  const closeOpen = () => {
+    const open = [...near].find((panel) => !panel.hidden);
+    if (open) close(open);
+  };
+  element("game").addEventListener("pointerdown", closeOpen);
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.repeat) return;
+      // Esc calls off an aimed bounty first, and only then shuts a window.
+      if (event.key === "Escape") {
+        if (aimed) aimed = undefined;
+        else closeOpen();
+      }
+      if (event.key.toLowerCase() === "e" && reopen()) event.stopImmediatePropagation();
+    },
+    true,
+  );
+  const showShop = shop(session, () => !trade.hidden);
   const goods = goodsShown(session);
   const [way, patience] = [element("way"), element("patience").firstElementChild as HTMLElement];
-  const dread = element("dread");
+  const [dread, marked] = [element("dread"), element("marked")];
   const [brew, omen] = [element("brew"), element("omen")];
   const [boss, bossName, bossBar] = [element("boss"), element("boss-name"), element("boss-bar")];
   const [ability, abilityIcon] = [element("ability"), element("ability-icon")];
@@ -1584,14 +1761,19 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     onEnter();
     void session.start();
   });
-  const atMerchant = () => !session.inRun() && town.station === "merchant";
   // At the Exchange's stall and at the board of debtors E opens their page, and is not the next debtor's.
   const opens = () => (session.inRun() || !town.station ? undefined : PAGES[town.station]);
   const pick = showDebtors(session, () => opens() !== undefined);
-  const showShelf = townShop(session, atMerchant);
+  const showShelf = townShop(session, () => !stall.hidden);
   document.addEventListener("keydown", ({ key, repeat }) => {
     const page = opens();
     if (!repeat && key.toLowerCase() === "e" && page) element(page.button).click();
+  });
+  // So does the button a touched screen shows for E.
+  act.addEventListener("click", () => {
+    if (reopen()) return;
+    const page = opens();
+    if (page) element(page.button).click();
   });
   element("turn-back").addEventListener("click", () => void session.leaveLobby());
   invite.addEventListener("click", async () => {
@@ -1610,16 +1792,75 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   // B puts a bounty on a rival's head and F, G and H brew the potions.
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (repeat) return;
-    sign(Number(key) - 1);
+    if (!pact.hidden) sign(Number(key) - 1);
     if (key.toLowerCase() === "q") session.throwCoins();
-    if (key.toLowerCase() === "b") session.placeBounty();
+    if (key.toLowerCase() === "b") bountyKey();
     const brews = POTIONS.find((potion) => potion.key === key.toLowerCase());
     if (brews) session.brew(brews.potion);
     if (key.toLowerCase() !== "e") return;
-    session.walkOut();
-    session.sell();
+    if (!exit.hidden) session.walkOut();
+    if (!trade.hidden) session.sell();
   });
   pay.addEventListener("click", () => session.walkOut());
+
+  /** Calls off a bounty aimed at a head that can no longer take it. */
+  const outOfReach = (seat: number) => {
+    aimed = undefined;
+    const rival = session.rivals().find((player) => player.seat === seat);
+    const name = rival ? session.nameOf(rival) : "That rival";
+    const line = { bits: [`${name} is out of reach. Nothing was paid.`] };
+    pledged = { line, until: performance.now() + PLEDGED_MS };
+  };
+
+  /**
+   * The first B aims a bounty at the head its hint names, the second puts
+   * it there. One that cannot be put yet shakes its hint, which says why.
+   */
+  const bountyKey = () => {
+    const now = performance.now();
+    if (aimed) {
+      const { seat } = aimed;
+      aimed = undefined;
+      // The rival is gone or their head is full. What the hero's own purse lacks, the hint says.
+      const rival = session.bountyTarget(seat)?.rival;
+      if (!rival) {
+        outOfReach(seat);
+        return;
+      }
+      const [name, sum] = [session.nameOf(rival), session.bounty()];
+      const sending = session.placeBounty(seat);
+      if (sending) {
+        const tell = (line: Line) => (pledged = { line, until: performance.now() + PLEDGED_MS });
+        // It is only told as put once the program has taken it: two can reach for the last room on a head.
+        tell({ bits: [{ coin: sum }, ` on its way to ${name}'s head…`] });
+        sending.then(
+          () => {
+            tell({
+              bits: [{ coin: sum }, ` on ${name}'s head. Whoever strikes them down collects it.`],
+              tone: "ember",
+            });
+            chime("coin_pickup");
+          },
+          // Only a refusal is sure to have cost nothing. A send with no answer may still have gone through.
+          (error) => {
+            const said =
+              error instanceof Refused
+                ? `${error.message.replace(/\.$/, "")}. Nothing was paid.`
+                : "The rollup did not answer. Your purse shows whether it went through.";
+            tell({ bits: [said] });
+          },
+        );
+        return;
+      }
+    } else if (aimable !== undefined) {
+      aimed = { seat: aimable, until: now + AIMED_MS };
+      return;
+    }
+    if (!status.classList.contains("dim")) return;
+    status.classList.remove("refused");
+    void status.offsetWidth;
+    status.classList.add("refused");
+  };
   sell.addEventListener("click", () => session.sell());
 
   /**
@@ -1642,8 +1883,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       offers.length > 0
         ? `Short of coin? Sign here. When the gate opens I call it in: my imps come for your purse, and the debt doubles every ${Math.round(session.callInEvery())} seconds.`
         : noLoan(session);
-    pact.hidden = !session.atStall() || words === "";
-    if (pact.hidden) return;
+    if (!present(pact, session.atStall() && words !== "")) return;
     write(line, words);
     // The buttons are only made anew when the loans on offer change, not as their interest ticks.
     const now = offers.map((offer) => offer.amount).join();
@@ -1663,12 +1903,11 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   /** The Merchant's panel, while the hero stands at his stall. */
   const haggle = () => {
     showShop();
-    trade.hidden = !session.atMerchant() || session.health() === 0;
-    if (trade.hidden) return;
+    if (!present(trade, session.atMerchant() && session.health() > 0)) return;
     write(bid, merchant(session));
     const all = session.bidForAll();
     sell.hidden = all === 0n;
-    write(sell, `E · Sell it all for ${running(all)}`);
+    write(sell, `${TOUCHED ? "" : "E · "}Sell it all for ${running(all)}`);
     for (const { good, quote, carried, sell: one } of goods) {
       const [held, paid, rising] = [session.holds(good), session.bid(good), session.rising(good)];
       write(quote, `${aPiece(good, session.price(good))} ${rising ? "▲" : "▼"}`);
@@ -1684,8 +1923,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   /** The Tollkeeper's panel, while the hero stands in front of the gate. */
   const leave = () => {
     const words = session.atGate() ? tollkeeper(session) : "";
-    exit.hidden = words === "";
-    if (exit.hidden) return;
+    if (!present(exit, words !== "")) return;
     write(toll, words);
     pay.hidden = (session.wayOut()?.home ?? -1n) < 0n;
   };
@@ -1921,30 +2159,72 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     );
   };
 
+  // The price on the hero's head as last seen, and until when its rise is told.
+  let [onHead, warnedUntil] = [0n, 0];
+
   const drawAll = () => {
     // The run stays on screen while it is brought home, so the last blow can be seen.
     const inRun = session.inRun();
     hud.hidden = !inRun;
     // The grey of a fall belongs to the run: the square has its colours back.
-    if (!inRun) document.body.classList.remove("fallen");
+    if (!inRun) {
+      document.body.classList.remove("fallen");
+      [onHead, aimed, pledged, aimable] = [0n, undefined, undefined, undefined];
+      session.aimedAt = undefined;
+    }
     // How a run ended is told over the dungeon it ended in, and its sums
     // follow on the same card over the square.
     const storied = showStory();
     square.hidden = inRun;
+    // A shut window is asked for again with E, or on a touched screen with its button.
+    const talk = asking();
+    const talking = talk && talks.get(talk);
     if (inRun) {
       const out = session.isWatching();
       const playing = session.stage === "playing" && !out;
-      const chest = playing && session.chest() && !session.picks() ? "E · Open the chest" : "";
-      // What is on the hero's own head, and the one head they can put a bounty on.
+      act.hidden = !talking;
+      if (talking) write(act, talking);
+      const chest =
+        playing && session.chest() && !session.picks()
+          ? `${TOUCHED ? "Use" : "E"} · Open the chest`
+          : "";
+      // A price put on the hero's head is told for a moment, then stays over it.
+      const now = performance.now();
+      const onMe = playing ? session.bountyOn() : 0n;
+      if (onMe > onHead) {
+        warnedUntil = now + WARNED_MS;
+        chime("seal_press");
+        marked.classList.remove("struck");
+        void marked.offsetWidth;
+        marked.classList.add("struck");
+      }
+      onHead = onMe;
+      const warning = onMe > 0n && now < warnedUntil ? onYourHead(onMe) : undefined;
       // The letter is read in peace: a bounty can wait the moment it lies open.
       const reading = !errandCard.hidden;
-      const heads = [playing ? onYourHead(session) : "", reading ? "" : bountyHint(session)];
-      const bounties = heads.filter(Boolean).join(" ");
-      const hint = chest || bounties;
+      const bounty = reading ? undefined : bountyHint(session);
+      // An aimed bounty stays on the head it was aimed at, for as long as that head can take it.
+      if (aimed && now >= aimed.until) aimed = undefined;
+      const target = aimed && session.bountyTarget(aimed.seat)?.rival;
+      if (aimed && !target) outOfReach(aimed.seat);
+      session.aimedAt = aimed?.seat;
+      if (pledged && now >= pledged.until) pledged = undefined;
+      const aiming = target ? aimedLine(session, target) : undefined;
+      // A bounty that waits for its second B is said over everything, even a price on the hero's own head.
+      const bountyNews = aiming ?? pledged?.line;
+      const hint =
+        aiming ??
+        warning ??
+        pledged?.line ??
+        (chest ? { bits: [chest] } : talking ? { bits: [said(talking)] } : bounty?.line);
       // What is waited for at the end of a run is said once, on the results.
       const leaving = session.stage === "leaving";
-      status.hidden = leaving || (playing && hint === "");
-      write(status, out ? `${watching(session)} ${bounties}`.trim() : hint || session.note);
+      status.hidden = leaving || (playing && !hint);
+      // The fallen are offered their slayer's head, which says who struck them down.
+      const shown = out ? (bountyNews ?? bounty?.line) : hint;
+      say(status, shown ?? { bits: [out ? watching(session) : session.note] });
+      // B aims only at the head its hint names on the screen.
+      aimable = bounty && shown === bounty.line ? bounty.seat : undefined;
       // Whoever is out and watches sees how he fares, too.
       const master = session.stage === "playing" ? session.master() : undefined;
       // His bar is up while he is on the screen, not all across the map.
@@ -2057,6 +2337,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       } else if (shutAt && (performance.now() > shutAt || health < lastHealth)) {
         putAway();
       }
+      // A blow shuts the Merchant's and the Tollkeeper's windows too, so that they never cover a fight.
+      if (health < lastHealth) [trade, exit].filter((panel) => !panel.hidden).forEach(close);
       lastHealth = health;
       const deed = known ? deedsFor(job!, session.run!, self!) : undefined;
       // What can no longer be kept: the hero down, the master struck down by another, too few chests left.
@@ -2180,7 +2462,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         afterCall.style.width = share(atCall);
       }
       // Nobody deals with a hero who is out.
-      if (out) pact.hidden = trade.hidden = exit.hidden = true;
+      if (out) [pact, trade, exit].forEach((panel) => present(panel, false));
       else {
         deal();
         haggle();
@@ -2196,17 +2478,16 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     // wait is told there, and whoever calls it off in their wallet can
     // choose again at once.
     if (session.stage !== "entering") opening = false;
-    descend.hidden = at !== "gate" || !(free || opening);
+    present(descend, at === "gate" && (free || opening));
     descend.classList.toggle("opening", opening);
-    ledger.hidden = at !== "usurer";
-    stall.hidden = at !== "merchant";
-    if (!stall.hidden) showShelf();
+    present(ledger, at === "usurer");
+    if (present(stall, at === "merchant")) showShelf();
     showWardrobe(!inRun && session.canChoose());
     if (!inRun) stakeLine();
     // Once a run has gone down with an arm, the rule is known.
     else if (session.arm() && !armWarned()) localStorage.setItem(ARM_WARNED_KEY, "1");
     if (!inRun) {
-      pact.hidden = trade.hidden = exit.hidden = true;
+      [pact, trade, exit].forEach((panel) => present(panel, false));
       const [over, waiting] = [session.stage === "over", session.stage === "waiting"];
       if (over && session.paid && !escaped) {
         escaped = true;
@@ -2227,7 +2508,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
           ? calledOff(session)
           : waiting && !session.note
             ? atTheDoor(session)
-            : session.note || (at ? (PAGES[at]?.says ?? "") : free ? wayDown : "");
+            : session.note ||
+              (talking ? said(talking) : at ? said(PAGES[at]?.says) : free ? wayDown : "");
       // Whoever has taken a seat goes down as the debtor they took it with.
       before.style.visibility = after.style.visibility = free ? "" : "hidden";
       // The way down has a screen of its own.
@@ -2235,13 +2517,20 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       // A wait turns a coin, and says so when it is the wallet's own window that is waited for.
       const busy = word.includes("…");
       note.classList.toggle("busy", busy);
+      const action = talking || (at && PAGES[at]?.act);
+      act.hidden = !action;
+      if (action) write(act, action);
       write(note, busy && session.confirming() ? CONFIRM : word);
       const held = session.pocket;
       purseOnSquare.hidden = held === undefined;
-      if (held !== undefined) write(purseOnSquare, `${coins(held)} HELLER`);
+      if (held !== undefined) {
+        // A purse too thin for a run is no fault: the gate fills it, and the bar says so before a guest wonders.
+        const atGate = held < FAUCET_FLOOR ? ` · ${coins(FAUCET_HELLER)} at the gate` : "";
+        write(purseOnSquare, `${coins(held)} HELLER${atGate}`);
+      }
       write(
         pocket,
-        `${held === undefined ? "" : `You have ${coins(held)} HELLER. `}Whoever comes with none is fronted a purse.`,
+        `${held === undefined ? "" : `You have ${coins(held)} HELLER. `}Whoever has less than ${coins(FAUCET_FLOOR)} is topped up to ${coins(FAUCET_HELLER)} at the gate.`,
       );
       showContract();
       write(terms, contract(session));

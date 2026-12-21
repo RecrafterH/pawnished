@@ -2,7 +2,7 @@ import { isSome } from "@solana/kit";
 import Phaser from "phaser";
 import { Direction, Kind, Spell, type Hero, type Monster, type PlayerState } from "../generated";
 import { DEBTORS } from "../heroes";
-import { TILE } from "./dungeon";
+import { LIGHT_DEPTH, TILE } from "./dungeon";
 import { botName, SEAT_COLOURS } from "./seats";
 
 /** Every hero and monster is drawn on one sheet of this shape: a row per facing. */
@@ -64,6 +64,12 @@ const TAG = {
 };
 const NAME_TAG = { ...TAG, fontSize: "4.5px", strokeThickness: 1.5 };
 const TAG_SHARPNESS = 5;
+/**
+ * A price on a head is a tag of its own over the name, framed in ember with
+ * the coin before it, and drawn over the dark so that it reads in any light.
+ */
+const PRICE_TAG = { ...TAG, fontSize: "5px", strokeThickness: 0, color: "#e8e0cf" };
+const PRICE = { pad: 2, coin: 1.4, height: 8, overName: 10, ember: 0xff5c5c, amber: 0xffb020 };
 const TAG_HEIGHT = 40;
 const TAG_LINE = 10;
 const SAY_MS = 1800;
@@ -368,6 +374,8 @@ class Actor {
   protected tile: { x: number; y: number };
   /** A word over the figure's head: who a bot is, or what is on a hero's head. */
   private tag?: Phaser.GameObjects.Text;
+  /** The price on the figure's head, over its name. */
+  private price?: Phaser.GameObjects.Container;
   /** What the figure says, for a moment, above that. */
   private bubble?: Phaser.GameObjects.Text;
   /** Set while a clip plays that has to finish before the figure walks or stands again. */
@@ -484,6 +492,26 @@ class Actor {
     this.settle();
   }
 
+  /** Shows the price on the figure's head, or with no words takes it away. */
+  priceTag(words: string): void {
+    if (words === (this.price?.getData("words") ?? "")) return;
+    this.price?.destroy();
+    this.price = undefined;
+    if (words) {
+      const { scene } = this;
+      const text = scene.add.text(0, 0, words, PRICE_TAG).setOrigin(0, 0.5);
+      text.setResolution(TAG_SHARPNESS);
+      const width = text.width + PRICE.coin * 2 + PRICE.pad * 3;
+      const left = -width / 2;
+      const frame = scene.add.rectangle(0, 0, width, PRICE.height, 0x0b1418, 0.92);
+      frame.setStrokeStyle(0.5, PRICE.ember);
+      const coin = scene.add.circle(left + PRICE.pad + PRICE.coin, 0, PRICE.coin, PRICE.amber);
+      text.setX(left + PRICE.pad * 2 + PRICE.coin * 2);
+      this.price = scene.add.container(0, 0, [frame, coin, text]).setData("words", words);
+    }
+    this.settle();
+  }
+
   /** Has the figure say a line, which is gone again after a moment. */
   protected say(line: string): void {
     this.bubble?.destroy();
@@ -511,7 +539,15 @@ class Actor {
       ?.setPosition(sprite.x, sprite.y - TAG_HEIGHT)
       .setDepth(sprite.y + 1)
       .setVisible(sprite.visible && this.tag.text !== "");
-    this.bubble?.setPosition(sprite.x, sprite.y - TAG_HEIGHT - TAG_LINE).setDepth(sprite.y + 1);
+    // The price stands over the name, or in its place where there is none.
+    const above = this.tag?.text ? PRICE.overName : PRICE.height / 2;
+    this.price
+      ?.setPosition(sprite.x, sprite.y - TAG_HEIGHT - above)
+      .setDepth(LIGHT_DEPTH + 2)
+      .setVisible(sprite.visible);
+    // What is said goes over the price, if there is one.
+    const raised = this.price ? above + PRICE.height : TAG_LINE;
+    this.bubble?.setPosition(sprite.x, sprite.y - TAG_HEIGHT - raised).setDepth(sprite.y + 1);
   }
 
   /** Sheets differ in size, so the feet are put back on the ground with every frame. */
@@ -524,6 +560,7 @@ class Actor {
     this.sprite.setVisible(false);
     this.shadow.setVisible(false);
     this.tag?.setVisible(false);
+    this.price?.setVisible(false);
   }
 
   destroy(): void {
@@ -531,6 +568,7 @@ class Actor {
     this.sprite.destroy();
     this.shadow.destroy();
     this.tag?.destroy();
+    this.price?.destroy();
     this.bubble?.destroy();
   }
 }
@@ -690,9 +728,11 @@ export class HeroActor extends Actor {
 export class RivalActor extends HeroActor {
   private action: number;
   private health: number;
+  private readonly seat: number;
 
   constructor(scene: Phaser.Scene, player: PlayerState, health: number) {
     super(scene, player.hero, player.x, player.y);
+    this.seat = player.seat;
     // The hero keeps their own colours. The seat's colour lies under their feet.
     this.shadow
       .setTint(SEAT_COLOURS[player.seat])
@@ -702,6 +742,11 @@ export class RivalActor extends HeroActor {
     this.action = player.lastAction;
     this.health = health;
     if (health === 0) this.fall();
+  }
+
+  /** Rings the rival in ember while a bounty is aimed at them, and in their seat's colour otherwise. */
+  aim(on: boolean): void {
+    this.shadow.setTint(on ? PRICE.ember : SEAT_COLOURS[this.seat]);
   }
 
   /**
