@@ -864,7 +864,7 @@ impl Run {
 
         // Out through the gate: debt and toll as they stood at that moment.
         if player.left_at_slot != 0 {
-            let toll = self.toll_of(player, player.left_at_slot);
+            let toll = self.toll_of(player, monsters, player.left_at_slot);
             let owed = self.debt(player, monsters, player.left_at_slot) + toll;
             let burned = fee_burned + toll * TOLL_BURN_PERCENT / 100;
             return (carried.saturating_sub(owed), burned);
@@ -883,13 +883,19 @@ impl Run {
     /// was paid `home`: no more than a share of the purse, and never the
     /// part of the toll that is burned. It is the hero's own toll, which
     /// is still in the escrow, so nothing is paid that was not paid in.
-    pub fn errand_refund(&self, player: &PlayerState, job: Job, home: u64) -> u64 {
-        // Whoever fell paid no toll, and whoever came home with nothing did
-        // not have enough to pay all of it.
+    pub fn errand_refund(
+        &self,
+        player: &PlayerState,
+        monsters: &Monsters,
+        job: Job,
+        home: u64,
+    ) -> u64 {
+        // Whoever fell paid no toll, and neither did whoever came home
+        // with nothing: there was nothing made to take it from.
         if player.left_at_slot == 0 || home == 0 || !job.done(self, player, home) {
             return 0;
         }
-        let toll = self.toll_of(player, player.left_at_slot);
+        let toll = self.toll_of(player, monsters, player.left_at_slot);
         let kept = toll - toll * TOLL_BURN_PERCENT / 100;
         kept.min(self.purse * ERRAND_REFUND_PERCENT / 100)
     }
@@ -957,13 +963,18 @@ impl Run {
         debt > 0 && debt * 100 >= self.carried(player, monsters) * LIQUIDATION_PERCENT
     }
 
-    /// The toll for this hero: less for one who carries the Tollkeeper's Token.
-    pub fn toll_of(&self, player: &PlayerState, slot: u64) -> u64 {
+    /// The toll for this hero: less for one who carries the Tollkeeper's
+    /// Token, and never more than they made below. The Tollkeeper takes his
+    /// toll out of the winnings: the purse a hero came down with, and what
+    /// the Usurer is owed, are not his to touch.
+    pub fn toll_of(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> u64 {
         let off = match player.wares[Ware::Token as usize] {
             0 => 0,
             _ => TOKEN_PERCENT,
         };
-        self.toll(slot) * (100 - off) / 100
+        let toll = self.toll(slot) * (100 - off) / 100;
+        let kept_back = self.purse + self.debt(player, monsters, slot);
+        toll.min(self.carried(player, monsters).saturating_sub(kept_back))
     }
 
     /// What a ware costs in this room.

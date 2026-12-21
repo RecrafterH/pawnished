@@ -65,6 +65,7 @@ import {
   BOUNTY_PERCENT,
   BOUNTY_CAP_PERCENT,
   KEPT_ON_DEATH_PERCENT,
+  MAX_HOUNDS,
   MAX_THROWS,
   GATE_SALE_PERCENT,
   MERCHANT_FEE_PERCENT,
@@ -246,6 +247,10 @@ const PRICE_SWING_PERCENT =
   1n;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** How long a full room waits for the errand of whoever sat down last. */
+const ERRAND_GRACE_MS = 4000;
+/** How often a player alone at a door looks for an older room to wait in instead. */
+const MEET_MS = 5000;
 
 /** Whether a monster is the one that wakes once in a run of its dungeon. */
 const MASTERS = new Set(Object.values(DUNGEONS).map((dungeon) => dungeon.kind));
@@ -289,7 +294,10 @@ export type Offer = {
 export type WayOut = {
   /** What the Tollkeeper pays for what is still in the pouch. */
   loot: bigint;
+  /** What the Tollkeeper takes: the room's toll, and never more than the hero made below. */
   toll: bigint;
+  /** The room's toll, which is what he takes of a hero who made that much. */
+  asked: bigint;
   debt: bigint;
   /** What the hero takes home. Below zero, it is what they are short. */
   home: bigint;
@@ -704,6 +712,8 @@ export class Session {
     await this.count();
     this.stage = "waiting";
     this.note = "";
+    let fullSince: number | undefined;
+    let lookAgain = Date.now() + MEET_MS;
     while (this.stage === "waiting") {
       const account = await this.atHome(run);
       if (this.stage !== "waiting") return;
@@ -716,12 +726,36 @@ export class Session {
 
       const here = seated(lobby).length;
       const stale = Date.now() / 1000 > Number(lobby.openedAt) + LOBBY_PATIENCE_SECONDS;
-      if (here === seatsOf(lobby.room)) await this.start();
-      else if (here === 1 && stale) {
+      const full = here === seatsOf(lobby.room);
+      fullSince = full ? (fullSince ?? Date.now()) : undefined;
+      if (full) {
+        // Whoever took the last seat is still taking their errand. The room
+        // waits a moment for it, and goes down without it after that.
+        const waited = Date.now() - fullSince! >= ERRAND_GRACE_MS;
+        if (waited || (await this.errandsTaken(run, lobby))) await this.start();
+      } else if (here === 1 && stale) {
         if (await this.leaveLobby()) this.note = "Nobody came. Your purse is back in your wallet.";
+      } else if (here === 1 && Date.now() >= lookAgain) {
+        // Two who set out in the same moment each open a room. Whoever
+        // opened theirs later goes over to the other.
+        lookAgain = Date.now() + MEET_MS;
+        const since = Date.now() / 1000 - LOBBY_PATIENCE_SECONDS;
+        const older = await openLobby(this.solana, lobby.room, lobby.dungeon, PURSE, since);
+        if (older && older !== run && this.stage === "waiting" && (await this.leaveLobby())) {
+          this.stage = "entering";
+          if (await this.sit(older)) return this.wait(older);
+          return this.open(lobby.room, lobby.dungeon);
+        }
       }
       await sleep(1000);
     }
+  }
+
+  /** Whether everyone seated in a lobby has taken their errand. */
+  private async errandsTaken(run: Address, lobby: Run): Promise<boolean> {
+    const errands = await Promise.all(seated(lobby).map((wallet) => errandOf(run, wallet)));
+    const taken = await fetchEncodedAccounts(this.solana, errands, { commitment: "confirmed" });
+    return taken.every((errand) => errand.exists);
   }
 
   /** Whether this player may send the room down now: the host at any time, anyone once it has waited. */
@@ -799,6 +833,19 @@ export class Session {
     this.stage = "idle";
     this.note = "";
     await this.count();
+  }
+
+  /**
+   * The bots of the room, by the seat each fills, and whether it has
+   * fallen. The last places before the Hoarder's and the hounds' are the
+   * seats' own.
+   */
+  bots(): { seat: number; fell: boolean }[] {
+    const { list = [], bounties = [] } = this.monsters ?? {};
+    const first = list.length - 1 - MAX_HOUNDS - bounties.length;
+    return list.flatMap((monster, index) =>
+      monster.kind === Kind.Bot ? [{ seat: index - first, fell: monster.health <= 0 }] : [],
+    );
   }
 
   /** How many players are at the door of the room the player waits at. */
@@ -899,7 +946,12 @@ export class Session {
 
   /** Looks at the Pawn Exchange: what is offered and what was sold last. */
   async browse(): Promise<void> {
-    [this.lots, this.trade] = await Promise.all([lots(this.solana), trade(this.solana)]);
+    // The wallet is counted too: a sale pays a seller who was not there for it.
+    [this.lots, this.trade] = await Promise.all([
+      lots(this.solana),
+      trade(this.solana),
+      this.count(),
+    ]);
     // Who offers what is said by name. A name that cannot be read is no reason to show nothing.
     await this.names.learn(this.lots.map(({ seller }) => seller)).catch(console.warn);
   }
@@ -941,7 +993,7 @@ export class Session {
       this.note = inWords(error);
     }
     // Refused or not, the Exchange may look different by now.
-    await Promise.all([this.count(), this.browse()]).catch(console.error);
+    await this.browse().catch(console.error);
     this.trading = false;
   }
 
@@ -1352,10 +1404,24 @@ export class Session {
     return tick >= monsters.moonAt && tick < monsters.moonAt + MOON_TICKS;
   }
 
-  /** The toll right now. */
+  /**
+   * What the Tollkeeper takes at `slot` of a hero who carries `carried`:
+   * the room's toll, and never more than they made below. Their purse and
+   * what the Usurer is owed are not his to touch.
+   */
+  private tollOf(run: Run, player: PlayerState, slot: number, carried: bigint): bigint {
+    const [toll, made] = [
+      this.tollAt(run, slot),
+      carried - run.purse - this.debtAt(run, player, slot),
+    ];
+    return made <= 0n ? 0n : made < toll ? made : toll;
+  }
+
+  /** What the hero would pay at the gate right now, with the pouch sold there. */
   toll(): bigint {
-    const { run, rollup } = this;
-    return run && rollup ? this.tollAt(run, rollup.slot()) : 0n;
+    const { run, player, rollup } = this;
+    if (!run || !player || !rollup) return 0n;
+    return this.tollOf(run, player, rollup.slot(), this.carried() + this.gateBid());
   }
 
   /** How long the Usurer leaves between two calls on his loans, in seconds. */
@@ -1492,7 +1558,20 @@ export class Session {
     const [toll, debt, loot] = [this.toll(), this.debt(), this.gateBid()];
     const home = this.carried() + loot - debt - toll;
     const standing = this.standings?.[player.hero];
-    return { loot, toll, debt, home, cut: standing ? cutOf(standing, home, run.purse) : 0n };
+    const cut = standing ? cutOf(standing, home, run.purse) : 0n;
+    return { loot, toll, asked: this.tollAt(run, rollup.slot()), debt, home, cut };
+  }
+
+  /**
+   * What a hero who did not get out keeps of their purse, where that is
+   * plain. With a debt open it is the Usurer's to count, and not said here.
+   */
+  keptBelow(): bigint | undefined {
+    const { run, player } = this;
+    if (!run || !player || this.debt() > 0n) return undefined;
+    const share = (run.purse * KEPT_ON_DEATH_PERCENT) / 100n;
+    const kept = this.carried() < share ? this.carried() : share;
+    return kept > player.revenge ? kept - player.revenge : 0n;
   }
 
   /**
@@ -1505,7 +1584,7 @@ export class Session {
     const { run, player } = this;
     if (!run || !player?.leftAtSlot) return 0n;
     const slot = Number(player.leftAtSlot);
-    const toll = this.tollAt(run, slot);
+    const toll = this.tollOf(run, player, slot, this.carried());
     const paid = this.carried() - this.debtAt(run, player, slot) - toll;
     const home = paid + this.tollBack(run, player, paid, toll);
     const standing = this.standings?.[player.hero];
@@ -1533,13 +1612,14 @@ export class Session {
     if (this.signing || !out || out.home < 0n) return;
     this.signing = true;
     const { run, monsters, player } = this.at!;
-    // Our clock and the rollup's can be a moment apart, so the toll of a
-    // second ago is still a deal, and so is the price of dust as far as it
-    // can move in that second. A debt that has doubled meanwhile is not.
-    const slack =
-      this.tollAt(this.run!, this.rollup!.slot() - Number(SLOTS_PER_SECOND)) -
-      out.toll +
-      (out.loot * PRICE_SWING_PERCENT) / 100n;
+    // Our clock and the rollup's can be a moment apart, so the toll a
+    // second away is still a deal, whether it is falling or climbing, and
+    // so is the price of dust as far as it can move in that second. A debt
+    // that has doubled meanwhile is not.
+    const before = this.rollup!.slot() - Number(SLOTS_PER_SECOND);
+    const then = this.tollOf(this.run!, this.player!, before, this.carried() + out.loot);
+    const apart = then > out.toll ? then - out.toll : out.toll - then;
+    const slack = apart + (out.loot * PRICE_SWING_PERCENT) / 100n;
     const minHome = out.home > slack ? out.home - slack : 0n;
     // The gate wants the monsters level with the clock, so their tick goes first.
     this.rollup!.send(
@@ -2516,7 +2596,7 @@ export class Session {
         const owed = this.debtAt(this.run, this.player, left);
         const arms = owed > 0n ? charged : 0n;
         this.paid = {
-          toll: this.tollAt(this.run, left),
+          toll: this.tollOf(this.run, this.player, left, this.carried()),
           loan: owed - arms + this.collected() - borrowed + fee,
           arms,
         };

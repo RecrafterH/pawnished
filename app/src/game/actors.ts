@@ -3,7 +3,7 @@ import Phaser from "phaser";
 import { Direction, Kind, Spell, type Hero, type Monster, type PlayerState } from "../generated";
 import { DEBTORS } from "../heroes";
 import { TILE } from "./dungeon";
-import { SEAT_COLOURS } from "./seats";
+import { botName, SEAT_COLOURS } from "./seats";
 
 /** Every hero and monster is drawn on one sheet of this shape: a row per facing. */
 const COLUMNS = 20;
@@ -51,7 +51,7 @@ const HURT_MS = 66;
 /** A word over a figure's head: small, outlined, and drawn finer than the tiles under it. */
 const TAG = {
   fontFamily: '"JetBrains Mono", monospace',
-  fontSize: "8px",
+  fontSize: "6px",
   fontStyle: "bold",
   stroke: "#0b1418",
   strokeThickness: 2,
@@ -148,11 +148,10 @@ const SHEETS = [...Object.values(MONSTERS), ENRAGED, ...HOUNDS.slice(1)];
  * bot as another one, under a name that says what it is.
  */
 export type Bot = { seat: number; hero: Hero; name: string };
-const BOT_NAMES = ["Bex", "Odo", "Hale", "Mira", "Tunk", "Vesper", "Quill", "Dross"];
 export const botOf = (seat: number): Bot => ({
   seat,
   hero: ((seat * 3 + 5) % Object.keys(DEBTORS).length) as Hero,
-  name: `BOT ${BOT_NAMES[seat]}`,
+  name: botName(seat),
 });
 
 /** What changes how a monster is drawn: whether the moon is up, and how many waves of hounds are out. */

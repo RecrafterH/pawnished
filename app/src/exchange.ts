@@ -118,6 +118,9 @@ function ago(seconds: bigint): string {
  * Every price is in HELLER and is what the buyer pays: the fee comes out of
  * it.
  */
+/** How often the open Exchange is looked at afresh. */
+const FRESH_MS = 10_000;
+
 export function showExchange(session: Session): void {
   const [page, open, lots, note] = [
     element("exchange"),
@@ -141,6 +144,15 @@ export function showExchange(session: Session): void {
     fill();
   };
 
+  /** Buys a lot, and says where the ticket went once it is no longer on offer. */
+  const buy = async (lot: Lot) => {
+    await deal(session.buyTicket(lot));
+    const gone = !session.lots.some(({ listing }) => listing === lot.listing);
+    if (gone && !note.textContent) {
+      note.textContent = `Bought. ${named(lot.gear)} is in your Pawn Book.`;
+    }
+  };
+
   /** Every offer of a kind: what can be bought now first, and of that the cheapest. */
   const offered = (gear: Gear): Lot[] =>
     session.lots
@@ -154,7 +166,7 @@ export function showExchange(session: Session): void {
     const short = (session.pocket ?? 0n) < lot.price;
     const able = !lot.inRun && !short && !session.trading;
     const why = lot.inRun ? "Worn in a run just now" : short ? "More than you have" : "";
-    return [button("Buy", able ? () => void deal(session.buyTicket(lot)) : undefined), why];
+    return [button("Buy", able ? () => void buy(lot) : undefined), why];
   };
 
   /** One lot to buy, as a card. */
@@ -339,7 +351,7 @@ export function showExchange(session: Session): void {
       const sure = !!sum && sum === asked;
       against.classList.toggle("warning", sure);
       if (sure) against.textContent += ". Press again to pawn it.";
-      sell.textContent = sure ? `Sell for ${coins(asked)}?` : count > 1 ? "Pawn one" : "Pawn it";
+      sell.textContent = sure ? "Sure?" : count > 1 ? "Pawn one" : "Pawn it";
       if (!sure) asked = 0n;
       if (chip) chip.hidden = !!sum;
       sell.disabled = !sum || session.trading;
@@ -484,20 +496,27 @@ export function showExchange(session: Session): void {
     element("exchange-quiet").hidden = sales.length > 0;
   }
 
+  /** A fresh look, unless a price has been named by the time it is back. */
+  const look = () =>
+    void session.browse().then(
+      () => [...lots.querySelectorAll("input")].some((price) => price.value) || fill(),
+      () => {},
+    );
+  let looking: ReturnType<typeof setInterval> | undefined;
   const show = () => {
     // Only for who is free on the square: nothing is traded from a seat or from down below.
     if (!session.canChoose()) return;
     note.textContent = "";
     fill();
     page.hidden = false;
-    // A fresh look, unless a price has been named by the time it is back.
-    void session.browse().then(
-      () => [...lots.querySelectorAll("input")].some((price) => price.value) || fill(),
-      () => {},
-    );
+    look();
+    // Others buy and offer while the page is open.
+    clearInterval(looking);
+    looking = setInterval(look, FRESH_MS);
   };
   const shut = () => {
     page.hidden = true;
+    clearInterval(looking);
   };
   for (const name of ["buy", "sell"] as const) {
     tabs[name].addEventListener("click", () => {

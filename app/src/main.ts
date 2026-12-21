@@ -10,7 +10,7 @@ import { Town } from "./game/town";
 import { showHud } from "./hud";
 import { showLoading } from "./loading";
 import { showExchange } from "./exchange";
-import { BEEN_KEY, showBook, showTitle } from "./pages";
+import { BEEN_KEY, showBook, showHow, showRules, showTitle } from "./pages";
 import { askToSignIn, showAccount } from "./account";
 import { showDebtorCards } from "./debtors";
 import { showTouchKeys } from "./touch";
@@ -45,7 +45,10 @@ const link = new URL(location.href);
 const invited = link.searchParams.get("room");
 // Whoever comes from the project page has chosen there already: to play, or to sign in first.
 const [chose, signsIn] = [link.searchParams.has("start"), link.searchParams.has("signin")];
-for (const used of ["room", "start", "signin"]) link.searchParams.delete(used);
+// Or to read the rules first, which are there before the game is.
+const numbers = showRules();
+if (link.searchParams.has("rules")) numbers();
+for (const used of ["room", "start", "signin", "rules"]) link.searchParams.delete(used);
 history.replaceState(null, "", link);
 // They go straight on, and so does whoever comes back to a run or by an
 // invitation, or has been through the title in this browser before.
@@ -87,6 +90,11 @@ try {
   if (signsIn) askToSignIn();
   showDebtorCards(session, pick);
   showBook(session);
+  // How a run works is shown once to whoever first stands on the square with nothing over it.
+  const clear = () =>
+    session.stage === "idle" &&
+    ["title", "loading", "rules", "account"].every((page) => document.getElementById(page)!.hidden);
+  showHow(clear, numbers);
   showTouchKeys();
   showExchange(session);
   void session.resume(invited && isAddress(invited) ? invited : undefined);

@@ -6,7 +6,7 @@ import { coins } from "./chain/heller";
 import { DUNGEONS, seatsOf } from "./chain/lobbies";
 import { GOODS, aPiece, pieces } from "./chain/market";
 import { PURSE, wantedIn, type Offer, type Session } from "./chain/session";
-import { SEAT_COLOURS } from "./game/seats";
+import { botName, SEAT_COLOURS } from "./game/seats";
 import { askToSignIn } from "./account";
 import { canSignIn } from "./signin";
 import type { Station, Town } from "./game/town";
@@ -56,6 +56,8 @@ const SEAL_MS = 1500;
 const KEYS_KEY = "pawnished.keys";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
+/** How long before the gate opens a first run is told that the Usurer lends, in seconds. */
+const LOAN_HINT_AT = 45;
 /** How long before time is up, and before the gate shuts for good, the hero is warned. */
 const WARNING_SECONDS = 10;
 /** What there is to know about each wave of the hounds, the first wave first. */
@@ -82,6 +84,13 @@ const MASTER_WARNING_SECONDS = Number(
   (BigInt(MASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
 );
 /** What the news says of each dungeon's master before he wakes and once he has. */
+/** Who makes off with a hero's coins in each dungeon. */
+const THIEVES: Record<Dungeon, string> = {
+  [Dungeon.OldMint]: "a Pinchbat",
+  [Dungeon.Blackwood]: "a Will-o'-wisp",
+  [Dungeon.Hoard]: "an Armoured Imp",
+};
+
 const MASTER_NEWS: Record<Dungeon, { stirs: string; awake: string }> = {
   [Dungeon.OldMint]: {
     stirs: "The coin press groans. Something big is waking.",
@@ -221,6 +230,10 @@ function settlement(session: Session): [string, string][] {
     if (player.spent > 0n) lines.push(["Wares bought", less(player.spent)]);
     if (player.thrown > 0n) lines.push(["Coins thrown at him", less(player.thrown)]);
     if (player.pledged > 0n) lines.push(["Bounties placed", less(player.pledged)]);
+    // What a Pinchbat still had when the hero left never came home.
+    if (session.stolen() > 0n) {
+      lines.push([`Taken by ${THIEVES[run.dungeon]}`, less(session.stolen())]);
+    }
     lines.push(["Toll at the gate", less(paid.toll)]);
     // An errand kept gives part of that toll back, before he takes his cut.
     if (session.errandBack) lines.push(["Errand kept, toll back", `+${coins(session.errandBack)}`]);
@@ -283,6 +296,12 @@ function roomRanking(session: Session): HTMLElement[] {
       );
       return row;
     });
+  // The bots are named under the players: they take nothing home either way.
+  for (const { seat, fell } of session.bots()) {
+    const row = tag("li", "", "bot");
+    row.append(tag("b", botName(seat)), tag("span", fell ? "FELL" : "STAYED BELOW"), tag("i", ""));
+    rows.push(row);
+  }
   const deepest = everyone.reduce((most, player) =>
     player.borrowed > most.borrowed ? player : most,
   );
@@ -301,6 +320,9 @@ const LETTER_AWAY_MS = 300;
 const DEED_NEWS_MS = 6_000;
 /** A beat before the stamp comes down on the slip, and how long its four frames take. */
 const [STAMP_WAIT_MS, STAMP_MS] = [900, 240];
+
+/** The run whose errand has had its stamp. */
+let stamped = "";
 
 /**
  * The slip of the run's errand on the results: who it was for, what it
@@ -324,9 +346,12 @@ function slip(session: Session): void {
       ? "Left undone"
       : "His seal is whole";
   asked.textContent = counted ? asks(errand.job!, run) : "It was not read in time.";
-  free.hidden = kept;
+  // Only an errand that was read and left is told that it costs nothing.
+  free.hidden = !counted || kept;
   stamp.className = counted ? (kept ? "kept" : "broken") : "unread";
-  if (!counted) return;
+  // The stamp comes down once a run: a story told again finds it landed.
+  if (!counted || stamped === session.address) return;
+  stamped = session.address ?? "";
   // The stamp comes down a beat after the slip is seen, with its sound on the third frame.
   stamp.classList.add("waiting");
   setTimeout(() => {
@@ -385,9 +410,19 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
     toldOf = "";
     write(headline, fate);
     headline.style.color = out ? "var(--verdigris)" : "var(--ember)";
-    write(title, "The Usurer is counting");
-    write(element("story-pending"), session.note);
+    // The sum is known before Solana has it, by the rules the payout goes by.
+    const sum = out ? session.leftWith() : session.keptBelow();
+    page.classList.toggle("unsummed", sum === undefined);
+    if (sum !== undefined) figure(sum, run.purse);
+    write(element("story-pending"), session.note || "Being written to Solana…");
     return true;
+  };
+  /** The sum that reaches the wallet, and how it stands against the purse. */
+  const figure = (sum: bigint, purse: bigint) => {
+    write(home, coins(sum));
+    const won = sum - purse;
+    write(net, won < 0n ? `▼ ${coins(-won)}` : `▲ ${coins(won)}`);
+    net.className = won < 0n ? "falling" : "rising";
   };
   const shut = () => {
     read = page.hidden = true;
@@ -435,13 +470,13 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
       told = undefined;
       read = false;
       if (early()) return true;
-      page.classList.remove("pending");
+      page.classList.remove("pending", "unsummed");
       page.hidden = true;
       return false;
     }
     if (read) return true;
     if (page.hidden || page.classList.contains("pending")) {
-      page.classList.remove("pending");
+      page.classList.remove("pending", "unsummed");
       page.hidden = false;
       shownAt = performance.now();
     }
@@ -470,17 +505,11 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
       done.classList.toggle("quiet", !rerun.hidden);
       guest.hidden = !canSignIn || session.connected() !== undefined;
       slip(session);
+      // One line for the chain: how much of the run it holds, and where to look.
       const moves = session.player?.lastAction ?? 0;
-      const below = clock(session.timeBelow());
-      // Whoever paid the toll is told how it works, for the next time.
-      const toll = session.paid
-        ? `The toll was ${coins(session.paid.toll)}: it falls every second until time is up. `
-        : "";
       write(
         element("story-moves"),
-        moves > 0
-          ? `${toll}${below} below, ${moves} moves, each written on chain. None asked you to sign.`
-          : toll,
+        moves > 0 ? `${moves} moves on Solana · none asked you to sign · ` : "On Solana · ",
       );
       receipt.replaceChildren(
         ...settlement(session).flatMap(([about, sum]) => [
@@ -488,12 +517,10 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
           Object.assign(document.createElement("dd"), { textContent: sum }),
         ]),
       );
-      write(home, coins(bill.home));
       // Up or down against the purse the run began with.
+      figure(bill.home, bill.purse);
       const won = bill.home - bill.purse;
       const signed = (sum: bigint) => (sum < 0n ? `▼ ${coins(-sum)}` : `▲ ${coins(sum)}`);
-      write(net, signed(won));
-      net.className = won < 0n ? "falling" : "rising";
       // Held against the best once: the story is told again when the ticket comes.
       if (weighed !== session.address) {
         weighed = session.address ?? "";
@@ -503,7 +530,7 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
         const beaten = before !== undefined && won > before && won > 0n;
         best = beaten
           ? "Your best run yet."
-          : before === undefined
+          : before === undefined || before <= 0n
             ? ""
             : `Your best run so far: ${signed(before)}`;
       }
@@ -591,7 +618,14 @@ function wardrobe(session: Session): (open: boolean) => void {
       const { name, file, does } = GEAR[wears.gear];
       const path = `/assets/tickets/${file}.png`;
       if (!picture.src.endsWith(path)) picture.src = path;
-      const left = wears.charges ? ` ${wears.charges.left} left in it.` : "";
+      // A run takes its share out of an arm at the door, drawn or not.
+      const { arm } = GEAR[wears.gear];
+      const runs = wears.charges && arm ? Math.ceil(wears.charges.left / arm.aRun) : 0;
+      const left = !wears.charges
+        ? ""
+        : runs === 0
+          ? " Spent: a keepsake now."
+          : ` Good for ${runs} more ${runs === 1 ? "run" : "runs"}, drawn or not.`;
       write(label, `${name}. ${does}${left}`);
     }
     more.hidden = !open || !any;
@@ -619,6 +653,9 @@ function atTheDoor(session: Session): string {
   return `Waiting for players: ${here} of ${seats} · ${next}\n${bots}${after}`;
 }
 
+/** How far off, across and down, a master or a rival is still on the screen. */
+const IN_SIGHT = { across: 10, down: 6 };
+
 /** What a hero with a bounty on their head is told. */
 function onYourHead(session: Session): string {
   const bounty = session.bountyOn();
@@ -629,8 +666,14 @@ function onYourHead(session: Session): string {
 function bountyHint(session: Session): string {
   const rival = session.bountyTarget();
   if (!rival) return "";
+  // A hero on their feet is only told of it with the rival on the screen.
+  // The fallen name their slayer from wherever they lie.
+  const { x, y } = session.hero;
+  const inSight =
+    Math.abs(rival.x - x) <= IN_SIGHT.across && Math.abs(rival.y - y) <= IN_SIGHT.down;
+  if (session.health() > 0 && !inSight) return "";
   // The sum is not seen again: it goes to whoever strikes them down, or to the house.
-  return `B · Put ${coins(session.bounty())} HELLER on ${session.nameOf(rival)}'s head, for good`;
+  return `B · Put ${coins(session.bounty())} on ${session.nameOf(rival)}'s head`;
 }
 
 /** What is said under the screen to a hero who is out while the others play on. */
@@ -655,9 +698,11 @@ function noLoan(session: Session): string {
 
 /** What a hero takes home, held against the purse they staked. */
 const against = (home: bigint, purse: bigint) =>
-  home < purse
-    ? `▼ ${running(purse - home)} under your purse`
-    : `▲ ${running(home - purse)} over your purse`;
+  home === purse
+    ? "your purse, no more and no less"
+    : home < purse
+      ? `▼ ${running(purse - home)} under your purse`
+      : `▲ ${running(home - purse)} over your purse`;
 
 /** What the Tollkeeper says to a hero in front of the gate. */
 function tollkeeper(session: Session): string {
@@ -667,14 +712,23 @@ function tollkeeper(session: Session): string {
   if (!out) return "";
   const usurer = out.debt > 0n ? ` The Usurer takes his ${running(out.debt)}.` : "";
   const dust = out.loot > 0n ? ` I give you ${running(out.loot)} for what you carry.` : "";
+  // Only a debt can keep a hero in: the toll is never more than they made.
   if (out.home < 0n) {
-    const short = ` You are ${running(-out.home)} short. Earn it from the slimes, or the gate stays shut.`;
-    return `The toll is ${running(out.toll)} HELLER.${dust}${usurer}${short}`;
+    const short = ` You are ${running(-out.home)} short of it. Earn it down here, or the gate stays shut.`;
+    return `${dust}${usurer}${short}`.trim();
   }
   // What it is made of is on the receipt afterwards. Here it is one offer.
   const home = out.home - out.cut;
+  const purse = against(home, session.run!.purse);
+  if (out.toll === 0n) {
+    return `You made nothing down here, so I take nothing.${dust} Leave with ${running(home)}: ${purse}.`;
+  }
+  if (out.toll < out.asked) {
+    const later = session.overtimeLeft() === undefined ? " Wait, and I take less." : "";
+    return `My toll is ${running(out.asked)}, but I take no more than you made: ${running(out.toll)}. Leave with ${running(home)}: ${purse}.${later}`;
+  }
   const moves = session.overtimeLeft() === undefined ? "falls" : "climbs";
-  return `Pay ${running(out.toll)} and leave with ${running(home)}: ${against(home, session.run!.purse)}. The toll ${moves} while you wait.`;
+  return `Pay ${running(out.toll)} and leave with ${running(home)}: ${purse}. The toll ${moves} while you wait.`;
 }
 
 /** What the Merchant says to a hero at his stall. */
@@ -910,8 +964,6 @@ const ARM_ICONS: Partial<Record<Gear, string>> = {
   [Gear.Hammer]: "weapon_hammer",
 };
 
-/** How far off, across and down, a dungeon's master is still on the screen: his bar shows no further. */
-const BOSS_IN_SIGHT = { across: 10, down: 6 };
 /** How long the word for how a run ended stands alone before the results come up under it. */
 const ENDING_MS = 1200;
 /** How long a banner stays over a run, in milliseconds. Its fading is in the stylesheet. */
@@ -1222,10 +1274,15 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       says: () => {
         // What stays below is known now. What comes home is the Usurer's to count.
         const lost = (session.run!.purse * (100n - KEPT_ON_DEATH_PERCENT)) / 100n;
-        const owes = session.debt() > 0n ? " · your debt comes out of the rest" : "";
+        // With a debt open, what is left is his to count.
+        const kept = session.keptBelow();
+        const rest =
+          kept === undefined
+            ? " · your debt comes out of the rest"
+            : ` · you keep ${coins(kept)} of your ${coins(session.run!.purse)}`;
         return [
           session.slain() ? "Struck down" : "You fell",
-          `stays below${owes}`,
+          `stays below${rest}`,
           `−${coins(lost)}`,
         ];
       },
@@ -1250,7 +1307,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     },
     {
       has: () => below() && session.gateOpensIn() === 0,
-      says: () => ["The gate is open", "Get out. Fall now and you lose all you made."],
+      // Alone the toll is small from the start. In company it starts high,
+      // and whoever walks out at once leaves most of what they made with it.
+      says: () => [
+        "The gate is open",
+        session.run?.room === RoomSize.Solo
+          ? "Get out. Fall now and you lose all you made."
+          : "The toll falls while you wait. Fall and you lose all you made.",
+      ],
       colour: "var(--verdigris)",
       drawn: "minor",
     },
@@ -1593,7 +1657,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
     }
     const stolen = session.stolen();
     if (stolen > 0n) {
-      const robbed = `A Pinchbat has ${coins(stolen)} of your HELLER. Kill it to get them back.`;
+      const thief = THIEVES[session.run!.dungeon];
+      const robbed = `${thief[0].toUpperCase()}${thief.slice(1)} has ${coins(stolen)} of your HELLER. Kill it to get them back.`;
       return told("danger", robbed);
     }
     // What the hero's own pouch was worth a moment ago, good by good.
@@ -1623,9 +1688,13 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const by = session.turn(entry.good) ?? 0n;
       const band = entry.band[1] - entry.band[0];
       return { ...entry, by, share: ((by < 0n ? -by : by) * 100n) / band };
-    }).reduce((most, turn) => (turn.share > most.share ? turn : most));
+    })
+      // Of two tides that turn, the one of a good the hero carries is the news.
+      .map((turn) => ({ ...turn, mine: (session.player?.loot[turn.good] ?? 0n) > 0n }))
+      .filter((turn) => turn.share >= TURN_NEWS_PERCENT)
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || Number(b.share - a.share))[0];
     const since = performance.now() - turnedAt;
-    if (turns.share >= TURN_NEWS_PERCENT && since >= MARKET_QUIET_SECONDS * 1000) {
+    if (turns && since >= MARKET_QUIET_SECONDS * 1000) {
       turned = turns.by > 0n ? `${turns.up}: ${turns.name} ▲` : `${turns.down}: ${turns.name} ▼`;
       turnedAt = performance.now();
     }
@@ -1662,6 +1731,12 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const name = `${high.name[0].toUpperCase()}${high.name.slice(1)}`;
       const stands = high.name.endsWith("s") ? "are" : "is";
       return `${name} ${stands} high: the Merchant pays ${paid} for yours now.`;
+    }
+    // Said to whoever has not got out yet, once the run is under way: where coin can be had.
+    const toGate = session.gateOpensIn();
+    const lends = session.debt() === 0n && session.offers().length > 0;
+    if (!escaped && lends && toGate <= LOAN_HINT_AT && toGate > LOAN_HINT_AT - NEWS_SECONDS) {
+      return "Short of coin? The Usurer's stall lends. A debt doubles once the gate is open.";
     }
     if (open) return "";
     // What the room owes is said when it changes, and then the line is left empty.
@@ -1705,7 +1780,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       const playing = session.stage === "playing" && !out;
       const chest = playing && session.chest() && !session.picks() ? "E · Open the chest" : "";
       // What is on the hero's own head, and the one head they can put a bounty on.
-      const heads = [playing ? onYourHead(session) : "", bountyHint(session)];
+      // The letter is read in peace: a bounty can wait the moment it lies open.
+      const reading = !errandCard.hidden;
+      const heads = [playing ? onYourHead(session) : "", reading ? "" : bountyHint(session)];
       const bounties = heads.filter(Boolean).join(" ");
       const hint = chest || bounties;
       // What is waited for at the end of a run is said once, on the results.
@@ -1718,8 +1795,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       // Whoever only watches has no place of their own to measure from.
       const inSight =
         !!master &&
-        Math.abs(master.monster.x - session.hero.x) <= BOSS_IN_SIGHT.across &&
-        Math.abs(master.monster.y - session.hero.y) <= BOSS_IN_SIGHT.down;
+        Math.abs(master.monster.x - session.hero.x) <= IN_SIGHT.across &&
+        Math.abs(master.monster.y - session.hero.y) <= IN_SIGHT.down;
       boss.hidden = !master || (!out && !inSight);
       if (master) {
         write(bossName, DUNGEONS[session.run!.dungeon].master);
@@ -1881,8 +1958,9 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
         inRun && !!session.player && !session.player.leftAtSlot && session.health() === 0;
       document.body.classList.toggle("fallen", fell);
       shoutTurns();
-      // A banner has the screen to itself: the news waits under it.
-      const word = session.stage === "playing" && banner.hidden ? news() : "";
+      // A banner has the screen to itself, and so has the letter: the news waits.
+      const quiet = banner.hidden && errandCard.hidden;
+      const word = session.stage === "playing" && quiet ? news() : "";
       omen.hidden = word === "";
       write(omen, word);
       if (omen.dataset.tone !== tone) omen.dataset.tone = tone;

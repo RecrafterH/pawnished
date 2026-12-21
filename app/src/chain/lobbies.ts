@@ -164,6 +164,7 @@ export async function openLobby(
         data.openedAt > since &&
         seated(data).length < seatsOf(room),
     )
-    .sort((a, b) => Number(a.data.openedAt - b.data.openedAt));
+    // Whoever asks gets the same answer, also for two opened in the same second.
+    .sort((a, b) => Number(a.data.openedAt - b.data.openedAt) || (a.address < b.address ? -1 : 1));
   return open[0]?.address;
 }

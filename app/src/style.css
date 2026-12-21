@@ -1687,6 +1687,11 @@ h2 {
   gap: 10px;
   width: min(820px, 100%);
   padding: 14px 16px 18px;
+  /* The square stands back behind it: the choice is the one thing on screen. */
+  box-shadow:
+    0 0 0 3px #3a565c,
+    0 0 0 6px var(--ink),
+    0 0 0 100vmax rgb(11 20 24 / 62%);
 }
 
 /* A room is being opened: the choice is made, and stands back. */
@@ -2185,6 +2190,8 @@ button:active {
 #book,
 #exchange,
 #cast,
+#rules,
+#how,
 #account,
 #story {
   position: fixed;
@@ -2196,9 +2203,233 @@ button:active {
 #book[hidden],
 #exchange[hidden],
 #cast[hidden],
+#rules[hidden],
+#how[hidden],
 #account[hidden],
 #story[hidden] {
   display: none;
+}
+
+/* How a run works: six steps on one screen, over the square or the run, which stand back. */
+#how {
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgb(11 20 24 / 78%);
+}
+
+#how .panel {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  width: min(1040px, 100%);
+  padding: 22px 26px;
+}
+
+#how header,
+#how footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+#how header > div,
+#how footer > div {
+  flex: 1;
+}
+
+#how h2 {
+  font-size: 28px;
+}
+
+#how p {
+  margin: 4px 0 0;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#how-steps {
+  display: grid;
+  /* Read down the left column, then down the right. */
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 12px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+#how-steps li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 2px 14px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 2px solid var(--slate);
+  counter-increment: step;
+}
+
+#how-steps img {
+  grid-row: span 2;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: var(--ink);
+}
+
+#how-steps h3 {
+  margin: 0;
+  color: var(--bone);
+  font:
+    700 17px / 1.2 "JetBrains Mono",
+    monospace;
+}
+
+#how-steps h3::before {
+  content: counter(step) " · ";
+  color: var(--verdigris);
+}
+
+#how-steps p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* The few words that matter stand out, and danger in its own colour. */
+#how-steps b {
+  color: var(--bone);
+}
+
+#how-steps em {
+  color: var(--ember);
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* What the Usurer does is in his colour. */
+#how-steps strong {
+  color: var(--violet);
+}
+
+#how footer {
+  padding-top: 14px;
+  border-top: 2px solid var(--slate);
+}
+
+/* His letter, sealed: the first of the sheet's two frames. */
+#how .letter {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: url("/assets/ui/errand/errand_letter_48.png") 0 0 / 96px 48px;
+  image-rendering: pixelated;
+}
+
+#how .caption {
+  color: var(--violet);
+}
+
+#how .small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+#how .link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--verdigris);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#how-done {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  #how-steps {
+    grid-template-rows: none;
+    grid-auto-flow: row;
+  }
+}
+
+/* The rules, a short entry each: what a player asks after their first run. */
+#rules {
+  /* Over the title and the loading screen too: they can be read before the game is there. */
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 24px 32px;
+  overflow-y: auto;
+  background: var(--night);
+}
+
+#rules header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 20px;
+}
+
+#rules h2 {
+  font-size: 32px;
+}
+
+#rules header p {
+  margin: 0;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+#rules-shut {
+  height: 44px;
+  margin-left: auto;
+  font-size: 15px;
+}
+
+#rules-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+#rules-list section {
+  padding: 14px 16px;
+  border: 2px solid var(--slate);
+  background: rgb(17 31 37 / 96%);
+}
+
+#rules-list h3 {
+  margin: 0 0 6px;
+  color: var(--verdigris);
+  font:
+    700 18px / 1.1 "Pixelify Sans",
+    sans-serif;
+}
+
+#rules-list p {
+  margin: 0;
+  color: var(--mist);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The figures stand out of the text around them. */
+#rules-list b {
+  color: var(--bone);
 }
 
 /* The eight debtors, each on a sheet of the Usurer's paper. */
@@ -2331,10 +2562,12 @@ button:active {
   display: block;
 }
 
+/* A step under the headings, and on one line: "Sir Garrick" is the longest of them. */
 .contract .who b {
   font:
-    700 22px / 1.1 "Pixelify Sans",
+    700 19px / 1.1 "Pixelify Sans",
     sans-serif;
+  white-space: nowrap;
 }
 
 .contract .how {
@@ -4129,7 +4362,9 @@ button:active {
 /* Until Solana has the run, the story is its headline and what is being waited for. */
 #story-pending {
   display: none;
+  margin: 0;
   color: var(--mist);
+  font-size: 13px;
 }
 
 #story.pending #story-pending {
@@ -4138,12 +4373,23 @@ button:active {
   gap: 12px;
 }
 
-#story.pending :is(.bill, .row, #story-shut, #story-lines, #story-room) {
+#story.pending
+  :is(
+    .row,
+    #story-shut,
+    #story-account,
+    #story-errand,
+    #story-receipt,
+    #story-best,
+    #story-chain,
+    #story-guest
+  ) {
   display: none;
 }
 
-#story.pending .panel {
-  grid-template-columns: auto;
+/* A sum that is the Usurer's to count is not guessed at. */
+#story.unsummed .sum {
+  display: none;
 }
 
 /* On the left how he tells it, on the right what the chain paid and took. */
@@ -4172,22 +4418,23 @@ button:active {
   background: var(--ink);
 }
 
-#story-moves {
+/* One small line for the chain: what it holds of the run, and the way to see it. */
+#story-chain {
   margin: 0;
   color: var(--mist);
   font-size: 12px;
 }
 
-#story-moves:empty {
-  display: none;
+#story-chain a {
+  font-size: inherit;
 }
 
 /* For a guest: where what they won is kept, and the way to keep it everywhere. */
 #story-guest {
   display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 4px 0 0;
   padding-top: 10px;
   border-top: 2px dashed var(--slate);
@@ -4200,9 +4447,10 @@ button:active {
 }
 
 #story-guest button {
-  height: 36px;
-  padding: 0 14px;
-  font-size: 13px;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
 #story-receipt {
@@ -4325,6 +4573,11 @@ button:active {
 
 #story-room .lost {
   color: var(--ember);
+}
+
+/* A bot is listed and stands back: it is no rival for the standings. */
+#story-room .bot {
+  opacity: 0.5;
 }
 
 #story-room .award {

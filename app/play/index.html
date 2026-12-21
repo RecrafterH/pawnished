@@ -128,6 +128,7 @@
           <button id="cast-open" class="tab">Debtors <kbd>Tab</kbd></button>
           <button id="book-open" class="tab">Pawn Book <kbd>B</kbd></button>
           <button id="exchange-open" class="tab">Exchange <kbd>X</kbd></button>
+          <button id="rules-open" class="tab">Rules <kbd>?</kbd></button>
         </nav>
         <p id="held" hidden></p>
         <button id="account-open" class="tab">
@@ -228,9 +229,14 @@
               <p class="caption">The Usurer's account</p>
               <p id="story-title"></p>
               <div id="story-lines"></div>
-              <p id="story-pending"></p>
               <ol id="story-room"></ol>
             </div>
+          </div>
+          <div id="story-errand" hidden>
+            <p class="caption">The Usurer's errand</p>
+            <div class="slip"><b></b><span></span><i></i></div>
+            <p></p>
+            <small>An errand left undone costs nothing.</small>
           </div>
         </div>
         <div class="bill">
@@ -242,18 +248,15 @@
             <span>HELLER<br />to your wallet</span>
             <b id="story-net"></b>
           </div>
+          <p id="story-pending"></p>
           <p id="story-best"></p>
-          <p id="story-moves"></p>
-          <a id="story-link" target="_blank" rel="noopener">On Solana · view the run</a>
-          <div id="story-errand" hidden>
-            <p class="caption">The Usurer's errand</p>
-            <div class="slip"><b></b><span></span><i></i></div>
-            <p></p>
-            <small>An errand left undone costs nothing.</small>
-          </div>
+          <p id="story-chain">
+            <span id="story-moves"></span>
+            <a id="story-link" target="_blank" rel="noopener">view the run</a>
+          </p>
           <p id="story-guest" hidden>
-            You played on a guest account. What it holds is kept in this browser only.
-            <button class="quiet">Sign in and take it with you</button>
+            Guest account: kept in this browser only
+            <button class="quiet">Sign in to keep it</button>
           </p>
         </div>
         <div class="row">
@@ -317,6 +320,40 @@
           </ul>
         </details>
       </section>
+    </div>
+    <div id="how" role="dialog" aria-label="How a run works" hidden>
+      <div class="panel">
+        <header>
+          <div>
+            <h2>How a run works</h2>
+            <p id="how-lead"></p>
+          </div>
+          <button id="how-shut" class="quiet">Esc · Close</button>
+        </header>
+        <ol id="how-steps"></ol>
+        <footer>
+          <span class="letter"></span>
+          <div>
+            <p class="caption">The Usurer's errand</p>
+            <p>
+              A secret job, for your eyes only. Do it, and he pays your toll back. Read it with L.
+            </p>
+            <p class="small">
+              ? opens this any time ·
+              <button id="how-numbers" class="link">All the numbers →</button>
+            </p>
+          </div>
+          <button id="how-done">Got it</button>
+        </footer>
+      </div>
+    </div>
+    <div id="rules" role="dialog" aria-label="The rules" hidden>
+      <header>
+        <h2>The house rules</h2>
+        <p>Every number here is fixed in the program on Solana. Nobody can change one.</p>
+        <button id="rules-shut">Esc · Close</button>
+      </header>
+      <div id="rules-list"></div>
     </div>
     <div id="cast" role="dialog" aria-label="Choose your debtor" hidden>
       <header>

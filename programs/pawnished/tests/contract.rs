@@ -17,7 +17,7 @@ fn walk_out_with(w: &mut World, host: &Keypair, won: u64) -> u64 {
     w.svm.warp_to_slot(state.ends_at_slot - 1);
     w.set_player(run, host, |player| player.heller = won);
     w.spirit_away(run, host);
-    let toll = state.toll(w.slot());
+    let toll = w.toll_due(run, host);
     w.bring_home(run, &[host.pubkey()]);
     toll
 }

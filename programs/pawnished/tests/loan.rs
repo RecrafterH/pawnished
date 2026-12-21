@@ -177,7 +177,7 @@ fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
     // Interest ran until the gate opened and no longer.
     let owed = debt(LOAN, state.gate_opens_at_slot() - player.borrowed_at_slot);
     assert_eq!(state.debt(&player, &w.monsters(run), w.slot()), owed);
-    let toll = state.toll(w.slot());
+    let toll = w.toll_due(run, &host);
     let sold = state.gate_sale(&player.loot, &w.monsters(run), w.slot());
     w.leave_run(run, &host, 0).unwrap();
     w.run_out(run);
@@ -224,14 +224,30 @@ fn a_called_in_debt_doubles_and_doubles_again() {
 fn a_debtor_who_cannot_pay_is_not_let_out() {
     let (mut w, host, run) = at_the_stall();
     w.borrow(run, &host, LOAN).unwrap();
-    // Right after the first call the debt alone is more than the hero carries.
-    wait_at_the_gate(&mut w, run, &host, 44);
+    // Shortly before the loans are called in for the first time.
+    wait_at_the_gate(&mut w, run, &host, 42);
+    // With enough of it thrown away, the debt alone is more than the hero carries.
+    let (state, monsters, player) = (w.run(run), w.monsters(run), w.player(run, &host));
+    let owed = state.debt(&player, &monsters, w.slot());
+    assert!(owed > 0);
+    let short = state.carried(&player, &monsters) + 1 - owed;
+    w.set_player(run, &host, |player| player.thrown += short);
     fails_with(w.leave_run(run, &host, 0), "CannotPay");
-    // The Usurer settles it at the next tick, and leaves them the rest.
+}
+
+#[test]
+fn a_debt_over_the_line_is_settled_and_the_rest_walks_out() {
+    let (mut w, host, run) = at_the_stall();
+    w.borrow(run, &host, LOAN).unwrap();
+    // Right after the first call the Usurer has taken what he was owed.
+    wait_at_the_gate(&mut w, run, &host, 44);
     w.ticks(run, 1);
     let (state, monsters) = (w.run(run), w.monsters(run));
     let left = state.carried(&w.player(run, &host), &monsters);
-    assert!(monsters.collected[0] > 0 && left > 0);
+    assert!(monsters.collected[0] > 0 && left > 0 && left < PURSE);
+    // Nothing was made below, so the Tollkeeper takes nothing of the rest.
+    w.catch_up(run);
+    w.leave_run(run, &host, left).unwrap();
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
 

@@ -2,9 +2,27 @@ import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
 import { GEAR, wear } from "./chain/gear";
 import { coins } from "./chain/heller";
+import { PURSE } from "./chain/session";
 import { profitOf, ranked, type WalletRecord } from "./chain/records";
 import type { Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
+import {
+  CALL_IN_PERCENT,
+  CUT_PERCENT,
+  ERRAND_REFUND_PERCENT,
+  EXCHANGE_FEE_PERCENT,
+  GATE_SALE_PERCENT,
+  HOUND_WAVES,
+  KEPT_ON_DEATH_PERCENT,
+  LATE_TOLL_PERCENT,
+  LIQUIDATION_PERCENT,
+  LOAN_FEE_PERCENT,
+  LONG_RUN_SECONDS,
+  RUN_SECONDS,
+  SOLO_TOLL_PERCENT,
+  TOLL_END_PERCENT,
+  TOLL_START_PERCENT,
+} from "./generated";
 import { element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
 import { askToSignIn, short } from "./account";
@@ -182,4 +200,195 @@ export function showBook(session: Session): void {
   document.addEventListener("keydown", ({ key, repeat }) => {
     if (!repeat && key.toLowerCase() === "b") open();
   });
+}
+
+/** A share of the purse, in HELLER. */
+const ofPurse = (percent: bigint) => coins((PURSE * percent) / 100n);
+
+/**
+ * The rules a player asks about after a first run, a short entry each.
+ * Every figure is read from the program's own constants.
+ */
+const RULES: [title: string, text: string][] = [
+  [
+    "The purse",
+    `Every run stakes a purse of ${coins(PURSE)} HELLER. Fall, or be inside when the gate shuts, and you keep at most ${ofPurse(KEPT_ON_DEATH_PERCENT)} of it. What you made below is lost with you.`,
+  ],
+  [
+    "The gate and the toll",
+    `The gate opens part way through the run. With others the toll starts at ${ofPurse(TOLL_START_PERCENT)} and falls to ${ofPurse(TOLL_END_PERCENT)} by the time the run is up; alone it is ${SOLO_TOLL_PERCENT}% of that. It is never more than you made below: the Tollkeeper does not touch your purse.`,
+  ],
+  [
+    "Loans",
+    `The Usurer's stall lends on the spot, for a fee of ${LOAN_FEE_PERCENT}%. Borrowed coin makes every kill pay more. Interest runs until the gate opens. Then he calls the loans in, and a debt doubles about every ${(RUN_SECONDS * CALL_IN_PERCENT) / 100n} seconds in a short run (every ${CALL_IN_PERCENT}% of the run).`,
+  ],
+  [
+    "Liquidation",
+    `When your debt reaches ${LIQUIDATION_PERCENT}% of what you carry, the Usurer comes for it in person and takes what he is owed. Q throws coins in his way to slow him.`,
+  ],
+  [
+    "Goods and prices",
+    `Monsters leave dust, plate and feathers. Their prices move every few seconds, and every sale presses a price down for everyone. The Merchant pays the price of the moment; at the gate the Tollkeeper buys what is left for ${GATE_SALE_PERCENT}% of it.`,
+  ],
+  [
+    "Overtime",
+    `When time is up the gate stays open a while, and the Usurer lets his hounds loose in ${HOUND_WAVES} packs. The last pack cannot be hurt. The toll climbs again, up to ${ofPurse(LATE_TOLL_PERCENT)} with others, until the gate shuts.`,
+  ],
+  [
+    "Pawn tickets",
+    `What you carry out of a chest or off a dungeon's master is yours, as a token in your wallet. An arm is good for a set number of runs, drawn or not. On the Pawn Exchange ${EXCHANGE_FEE_PERCENT}% of every sale is burned.`,
+  ],
+  [
+    "The errand",
+    `Each run the Usurer hands you a sealed errand. Nobody else can read it until the run is over. Do it and walk out, and he pays your toll back, up to ${ofPurse(ERRAND_REFUND_PERCENT)}. Leave it and it costs nothing.`,
+  ],
+  [
+    "Your debtor",
+    `Every hero owes the Usurer. He takes ${CUT_PERCENT}% of what a run makes over its purse, toward their contract, until it is paid off and their heirloom comes back.`,
+  ],
+];
+
+/** Lays the rules out, with every number, and returns what opens them. */
+export function showRules(): () => void {
+  const page = element("rules");
+  element("rules-list").replaceChildren(
+    ...RULES.map(([title, text]) => {
+      const entry = document.createElement("section");
+      const [head, body] = [document.createElement("h3"), document.createElement("p")];
+      head.textContent = title;
+      body.append(...figures(text));
+      entry.append(head, body);
+      return entry;
+    }),
+  );
+  const shut = () => {
+    page.hidden = true;
+  };
+  element("rules-shut").addEventListener("click", shut);
+  takeKeys(page, (key) => {
+    if (key === "Escape") shut();
+  });
+  return () => {
+    page.hidden = false;
+  };
+}
+
+/** Set once this browser has been shown how a run works. */
+const HOW_KEY = "pawnished.how";
+
+/**
+ * A run in six steps, in the order it is played: a picture, a heading and
+ * a line each. A word between stars stands out, one between bars is a
+ * danger, and what is between tildes is the Usurer's. The figures are the
+ * program's own.
+ */
+const STEPS: [picture: string, title: string, text: string][] = [
+  [
+    "logo/heller_token_64",
+    `Stake ${coins(PURSE)}.`,
+    `Every run puts *${coins(PURSE)}* HELLER of your purse on the line.`,
+  ],
+  [
+    "icons/loot_gold_dust_32",
+    "Fill your purse.",
+    "Kill for coins and goods. Goods are worth what the market says, and prices move as players sell.",
+  ],
+  [
+    "site/step_borrow",
+    "Borrow if you dare.",
+    "The Usurer lends: bigger loans, bigger kills. Pay it back at the gate. ~Let the debt catch up and he takes it all.~",
+  ],
+  [
+    "icons/tollkeepers_token_32",
+    "The gate opens.",
+    "The toll to leave *falls* the longer you wait, and never takes more than you made. When time runs out his hounds come, and the toll |climbs|.",
+  ],
+  [
+    "icons/coin_bag_32",
+    "Walk out, or fall.",
+    `Out through the gate, you keep what you carry, less the toll. Fall, and you keep at most *${KEPT_ON_DEATH_PERCENT}%* of your purse; everything you made stays below.`,
+  ],
+  [
+    "tickets/ticket_hound",
+    "Tickets are yours.",
+    "Arms and pets you carry out are pawn tickets in your wallet, *yours for good*. Trade them on the Exchange.",
+  ],
+];
+
+/** How each mark is set: stars for what matters, bars for danger, tildes for the Usurer. */
+const MARKS: Record<string, string> = { "*": "b", "|": "em", "~": "strong" };
+
+/** A line with its marked words set apart. */
+function marked(text: string): (string | HTMLElement)[] {
+  return text.split(/(\*[^*]+\*|\|[^|]+\||~[^~]+~)/).map((part) => {
+    const mark = MARKS[part[0]];
+    if (!mark || part.length < 3) return part;
+    const word = document.createElement(mark);
+    word.textContent = part.slice(1, -1);
+    return word;
+  });
+}
+
+/** A rule with its figures set apart, so that the page can be scanned for one. */
+function figures(text: string): (string | HTMLElement)[] {
+  return text.split(/(\d+(?:\.\d+)?%?(?: seconds| HELLER)?)/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    const figure = document.createElement("b");
+    figure.textContent = part;
+    return figure;
+  });
+}
+
+/**
+ * How a run works: on the question mark and from the bar, in the square
+ * or down below, and once by itself for a browser that has not seen it.
+ * `free` says whether the square is in view with nothing over it.
+ */
+export function showHow(free: () => boolean, numbers: () => void): void {
+  const [page, done] = [element("how"), element("how-done")];
+  const [short, long] = [RUN_SECONDS / 60n, LONG_RUN_SECONDS / 60n];
+  element("how-lead").textContent =
+    `${short} to ${long} minutes, one gate. Every choice is a trade between greed and getting out.`;
+  element("how-steps").replaceChildren(
+    ...STEPS.map(([picture, title, text]) => {
+      const step = document.createElement("li");
+      const [icon, head, body] = [
+        document.createElement("img"),
+        document.createElement("h3"),
+        document.createElement("p"),
+      ];
+      [icon.src, icon.alt, head.textContent] = [`/assets/${picture}.png`, "", title];
+      body.append(...marked(text));
+      step.append(icon, head, body);
+      return step;
+    }),
+  );
+  const open = (first = false) => {
+    done.textContent = first ? "Got it · go down" : "Got it";
+    page.hidden = false;
+  };
+  const shut = () => {
+    page.hidden = true;
+    localStorage.setItem(HOW_KEY, "1");
+  };
+  element("rules-open").addEventListener("click", () => open());
+  element("how-shut").addEventListener("click", shut);
+  done.addEventListener("click", shut);
+  element("how-numbers").addEventListener("click", () => {
+    shut();
+    numbers();
+  });
+  takeKeys(page, (key) => {
+    if (key === "Escape" || key === "Enter" || key === "?") shut();
+  });
+  document.addEventListener("keydown", ({ key, repeat }) => {
+    if (!repeat && key === "?") open();
+  });
+  // Once, to whoever stands on the square for the first time.
+  if (localStorage.getItem(HOW_KEY) !== null) return;
+  const waiting = setInterval(() => {
+    if (!free()) return;
+    clearInterval(waiting);
+    if (localStorage.getItem(HOW_KEY) === null) open(true);
+  }, 300);
 }

@@ -82,17 +82,44 @@ fn nobody_leaves_ahead_of_the_monsters() {
 }
 
 #[test]
-fn the_toll_has_to_be_covered() {
+fn the_toll_is_never_more_than_was_made_below() {
+    let (mut w, host, run) = at_the_gate_with_a_drop();
+    // One slime's dust is less than the toll, so all of it goes and no more.
+    let sold = for_the_dust(&w, run);
+    assert!(sold > 0 && sold < w.run(run).toll(w.slot()));
+    assert_eq!(w.toll_due(run, &host), sold);
+    fails_with(w.leave_run(run, &host, PURSE + 1), "WorseDeal");
+    w.leave_run(run, &host, PURSE).unwrap();
+    w.run_out(run);
+    w.bring_home(run, &[host.pubkey()]);
+    // The purse they came down with is theirs again.
+    assert_eq!(w.pocket(&host.pubkey()), POCKET);
+}
+
+#[test]
+fn whoever_made_nothing_leaves_with_their_purse() {
     let (mut w, host, run) = alone();
-    // Right when the gate opens the toll is more than a purse.
+    // Right when the gate opens, when the toll is at its highest.
     wait_at_the_gate(&mut w, run, &host, 0);
-    fails_with(w.leave_run(run, &host, 0), "CannotPay");
+    assert_eq!(w.toll_due(run, &host), 0);
+    w.leave_run(run, &host, PURSE).unwrap();
+}
+
+#[test]
+fn whoever_made_enough_pays_the_whole_toll() {
+    let (mut w, host, run) = at_the_gate_with_a_drop();
+    w.set_player(run, &host, |player| player.heller = 2 * PURSE);
+    let toll = w.run(run).toll(w.slot());
+    assert_eq!(w.toll_due(run, &host), toll);
+    let home = 3 * PURSE + for_the_dust(&w, run) - toll;
+    fails_with(w.leave_run(run, &host, home + 1), "WorseDeal");
+    w.leave_run(run, &host, home).unwrap();
 }
 
 #[test]
 fn a_hero_names_the_least_they_will_take_home() {
     let (mut w, host, run) = at_the_gate_with_a_drop();
-    let home = PURSE + for_the_dust(&w, run) - w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    let home = PURSE + for_the_dust(&w, run) - w.toll_due(run, &host);
     fails_with(w.leave_run(run, &host, home + 1), "WorseDeal");
     w.leave_run(run, &host, home).unwrap();
 }
@@ -100,7 +127,10 @@ fn a_hero_names_the_least_they_will_take_home() {
 #[test]
 fn whoever_leaves_takes_home_what_they_carry_less_the_toll() {
     let (mut w, host, run) = at_the_gate_with_a_drop();
-    let toll = w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    // Winnings enough for the toll, so that it shows where the toll goes.
+    w.set_player(run, &host, |player| player.heller = PURSE);
+    let toll = w.toll_due(run, &host);
+    assert_eq!(toll, w.read::<Run>(Ephemeral, &run).toll(w.slot()));
     // The Tollkeeper buys the dust, for less than the Merchant would pay.
     let sold = for_the_dust(&w, run);
     let state: Run = w.read(Ephemeral, &run);
@@ -109,15 +139,23 @@ fn whoever_leaves_takes_home_what_they_carry_less_the_toll() {
     w.leave_run(run, &host, 0).unwrap();
     let left = w.player(run, &host);
     // What the dust fetched stays on their account as a figure of its own.
-    assert_eq!((left.pouch(), left.heller, left.gate_sale), (0, sold, sold));
+    assert_eq!(
+        (left.pouch(), left.heller, left.gate_sale),
+        (0, PURSE + sold, sold)
+    );
     // The toll goes on falling for those still inside. Not for them.
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
 
     let burned = toll * TOLL_BURN_PERCENT / 100;
-    assert_eq!(w.pocket(&host.pubkey()), POCKET + sold - toll);
+    // The Usurer takes his cut of the profit, and it reaches the vault.
+    let cut = (PURSE + sold - toll) * pawnished::CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET + PURSE + sold - toll - cut);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
-    assert_eq!(w.heller(&vault_address()), VAULT - sold + toll - burned);
+    assert_eq!(
+        w.heller(&vault_address()),
+        VAULT - PURSE - sold + toll + cut - burned
+    );
     assert_eq!(w.balance(&escrow_address(&run)), 0);
 }
 

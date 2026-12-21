@@ -440,6 +440,18 @@ footer img {
   height: 32px;
 }
 
+/* The way to the rules, here and under the three steps: a link in the frames' colour. */
+footer a,
+.after a {
+  color: var(--verdigris);
+}
+
+/* Under the violet line it is the smaller of the two. */
+.after + .after {
+  margin-top: 10px;
+  font-size: clamp(15px, 1.6vw, 18px);
+}
+
 @media (max-width: 820px) {
   .links {
     display: none;

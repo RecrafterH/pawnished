@@ -102,7 +102,9 @@ pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Re
         );
     }
     let job = errand.as_ref().and_then(|errand| errand.job);
-    let refund = job.map_or(0, |job| run.errand_refund(player, job, paid));
+    let refund = job.map_or(0, |job| {
+        run.errand_refund(player, &ctx.accounts.monsters, job, paid)
+    });
     if errand.is_some() {
         let note = named.get(1).ok_or(PawnError::WrongPlayers)?;
         let mut asked = Account::<Asked>::try_from(note)?;

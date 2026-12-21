@@ -259,7 +259,7 @@ fn in_a_duel_each_is_paid_for_their_own_fate() {
     }
     // The guest waits until the toll is low and walks out.
     wait_at_the_gate(&mut w, run, &guest, 90);
-    let toll = w.read::<Run>(Ephemeral, &run).toll(w.slot());
+    let toll = w.toll_due(run, &guest);
     w.leave_run(run, &guest, 0).unwrap();
     w.run_out(run);
     w.bring_home(run, &[guest.pubkey(), host.pubkey()]);

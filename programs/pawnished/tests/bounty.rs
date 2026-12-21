@@ -76,7 +76,7 @@ fn a_bounty_nobody_collects_is_gone_all_the_same() {
     let state: Run = w.read(Ephemeral, &run);
     w.svm.warp_to_slot(state.ends_at_slot - 1);
     w.spirit_away(run, &a);
-    let toll = state.toll(w.slot());
+    let toll = w.toll_due(run, &a);
     w.run_out(run);
     w.bring_home(run, &[a.pubkey(), b.pubkey(), c.pubkey()]);
     assert_eq!(w.pocket(&a.pubkey()), POCKET - toll - BOUNTY);

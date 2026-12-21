@@ -93,7 +93,9 @@ fn what_was_spent_stays_with_the_vault() {
     let (mut w, host, run) = carrying(Ware::Shade);
     // Late, when the toll is one they can still pay.
     wait_at_the_gate(&mut w, run, &host, 90);
-    let toll = w.run(run).toll(w.slot());
+    // Nothing was made below, so the Tollkeeper has nothing to take.
+    let toll = w.toll_due(run, &host);
+    assert_eq!(toll, 0);
     w.leave_run(run, &host, 0).unwrap();
     w.bring_home(run, &[host.pubkey()]);
 
@@ -186,9 +188,11 @@ fn a_writ_leaves_a_heart_of_the_blow_that_would_fell_its_bearer_and_burns_up() {
 fn the_token_takes_a_fifth_off_the_toll() {
     let (mut w, host, run) = carrying(Ware::Token);
     wait_at_the_gate(&mut w, run, &host, 50);
+    // With winnings enough for a whole toll, so that the fifth off shows.
+    w.set_player(run, &host, |player| player.heller = 2 * PURSE);
     let (state, slot) = (w.run(run), w.slot());
     let toll = state.toll(slot) * (100 - TOKEN_PERCENT) / 100;
-    assert_eq!(state.toll_of(&w.player(run, &host), slot), toll);
+    assert_eq!(w.toll_due(run, &host), toll);
 
     let home = state.carried(&w.player(run, &host), &w.monsters(run)) - toll;
     fails_with(w.leave_run(run, &host, home + 1), "WorseDeal");

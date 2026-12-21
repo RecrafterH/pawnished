@@ -260,13 +260,18 @@ fn whoever_reaches_the_gate_in_overtime_pays_the_late_fee_and_is_out() {
     let (mut w, host, run) = before_time_is_up();
     walk_to(&mut w, run, &host, gate(RoomSize::Squad));
     w.ticks(run, wave(&w, run));
-    let toll = w.run(run).toll(w.slot());
+    // With winnings enough to pay the whole of it.
+    w.set_player(run, &host, |player| player.heller = PURSE);
+    let toll = w.toll_due(run, &host);
+    assert_eq!(toll, w.run(run).toll(w.slot()));
     assert!(toll > PURSE * TOLL_END_PERCENT / 100);
 
     w.leave_run(run, &host, 0).unwrap();
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
-    assert_eq!(w.pocket(&host.pubkey()), POCKET - toll);
+    // The Usurer takes his cut of what is left of the winnings.
+    let cut = (PURSE - toll) * pawnished::CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET + PURSE - toll - cut);
 }
 
 /// The heaviest call of the overtime: a full room with the surge up, the

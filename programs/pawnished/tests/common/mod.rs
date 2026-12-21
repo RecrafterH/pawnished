@@ -895,6 +895,19 @@ impl World {
     }
 
     /// Marks a hero as gone through the gate, wherever they stand.
+    /// The toll a hero pays at the gate: the room's toll at the moment they
+    /// leave, or left, and no more than they made below once the
+    /// Tollkeeper has bought what is in their pouch.
+    pub fn toll_due(&self, run: Pubkey, who: &Keypair) -> u64 {
+        let (state, monsters, mut player) =
+            (self.run(run), self.monsters(run), self.player(run, who));
+        if player.left_at_slot != 0 {
+            return state.toll_of(&player, &monsters, player.left_at_slot);
+        }
+        player.heller += state.gate_sale(&player.loot, &monsters, self.slot());
+        state.toll_of(&player, &monsters, self.slot())
+    }
+
     pub fn spirit_away(&mut self, run: Pubkey, who: &Keypair) {
         let slot = self.slot();
         self.set_player(run, who, |player| player.left_at_slot = slot);

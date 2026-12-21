@@ -81,7 +81,7 @@ fn whoever_strikes_a_hero_down_takes_most_of_what_they_lose() {
     let state: Run = w.read(Ephemeral, &run);
     w.svm.warp_to_slot(state.time_up_slot());
     w.spirit_away(run, a);
-    let toll = state.toll(w.slot());
+    let toll = w.toll_due(run, a);
     let supply = w.supply();
     w.bring_home(run, &[a.pubkey(), b.pubkey()]);
     assert_eq!(w.pocket(&b.pubkey()), POCKET - PURSE + KEPT);

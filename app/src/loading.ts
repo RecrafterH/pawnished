@@ -122,10 +122,19 @@ export function showLoading(rejoins: boolean): {
         mode = "rejoin";
         raise();
       }
-      // Only a run that is still being played is rejoined: one that ended is closed here.
+      // Only a run that is still being played is rejoined. One that ended is
+      // closed here, and one that has not gone down yet is still a room.
       if (mode === "rejoin") {
         status.textContent =
-          session.stage === "playing" ? "Rejoining your run" : "Closing your last run";
+          session.stage === "playing"
+            ? "Rejoining your run"
+            : session.stage === "waiting"
+              ? "Back to your room"
+              : "Closing your last run";
+        // Only a run that is being played goes on without its player.
+        find("loading-late").textContent =
+          "Taking longer than usual." +
+          (session.stage === "playing" ? " Your run keeps going without you." : "");
       }
       set(run.dungeon);
       // A figure that is not known yet is left out.
