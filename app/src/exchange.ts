@@ -4,15 +4,9 @@ import { coins } from "./chain/heller";
 import { explorer } from "./chain/endpoints";
 import type { Session } from "./chain/session";
 import { EXCHANGE_FEE_PERCENT, H_E_L_L_E_R, SCRAP_PRICE, type Gear } from "./generated";
-import { element, takeKeys } from "./hud";
+import { element, tag, takeKeys } from "./hud";
 
 const KINDS = Object.keys(GEAR).map(Number) as Ticket["gear"][];
-
-function tag<K extends keyof HTMLElementTagNameMap>(name: K, text = "", className = "") {
-  const made = document.createElement(name);
-  [made.textContent, made.className] = [text, className];
-  return made;
-}
 
 /**
  * A card on a tab: the ticket with what is left in it on the picture,
@@ -80,7 +74,7 @@ function pips(gear: Ticket["gear"], uses?: number) {
 /** Where a ticket or a wallet can be looked up. */
 function view(address: string, as: string): HTMLAnchorElement {
   const link = tag("a", as);
-  Object.assign(link, { href: explorer(address), target: "_blank", rel: "noreferrer" });
+  Object.assign(link, { href: explorer(address), target: "_blank", rel: "noopener" });
   return link;
 }
 
@@ -96,6 +90,8 @@ function button(label: string, act?: () => void): HTMLButtonElement {
 
 /** A tenth of a HELLER: prices are named no finer. */
 const TENTH = H_E_L_L_E_R / 10n;
+/** A price that its kind last sold for more than this many times over is asked about first. */
+const CHEAP = 2n;
 
 /** A price in HELLER as typed, in units. Nothing if it is no price. */
 function typed(text: string): bigint | undefined {
@@ -150,10 +146,6 @@ export function showExchange(session: Session): void {
     session.lots
       .filter((lot) => lot.gear === gear)
       .sort((a, b) => Number(a.inRun) - Number(b.inRun) || Number(a.price - b.price));
-
-  /** The lowest price among some offers. */
-  const floor = (lots: Lot[]) =>
-    lots.reduce((low, { price }) => (price < low ? price : low), lots[0].price);
 
   /** What there is to press on a lot, and why not if there is nothing. */
   const buying = (lot: Lot, mine: string): [HTMLElement, string] => {
@@ -267,10 +259,7 @@ export function showExchange(session: Session): void {
       // One card a kind: it sells the cheapest that is not the player's own.
       const cheapest = all.find((lot) => !session.isMine(lot)) ?? all[0];
       // Several of a kind are counted on the card, and it opens all of them.
-      const several =
-        all.length > 1
-          ? tag("small", `${all.length} on offer · from ${coins(floor(all))} · look into it`)
-          : undefined;
+      const several = all.length > 1 ? tag("small", `${all.length} on offer`) : undefined;
       const card = offer(cheapest, GEAR[gear].brief, several);
       // The whole card opens its kind. Its button still buys.
       card.classList.add("opens");
@@ -325,6 +314,8 @@ export function showExchange(session: Session): void {
       tag("small"),
       tag("small"),
     ];
+    /** The low price the seller has been asked about, to be pressed once more. */
+    let asked = 0n;
     const put = (value: string) => {
       price.value = value;
       reckon();
@@ -344,6 +335,12 @@ export function showExchange(session: Session): void {
           : over === 0
             ? "What the last one sold for"
             : `${Math.abs(over)}% ${over > 0 ? "over" : "under"} the last sale`;
+      // A price far under the last sale is asked about once before it is taken.
+      const sure = !!sum && sum === asked;
+      against.classList.toggle("warning", sure);
+      if (sure) against.textContent += ". Press again to pawn it.";
+      sell.textContent = sure ? `Sell for ${coins(asked)}?` : count > 1 ? "Pawn one" : "Pawn it";
+      if (!sure) asked = 0n;
       if (chip) chip.hidden = !!sum;
       sell.disabled = !sum || session.trading;
     };
@@ -375,7 +372,12 @@ export function showExchange(session: Session): void {
     });
     sell.addEventListener("click", () => {
       const sum = typed(price.value);
-      if (sum) void deal(session.listTicket(ticket, sum));
+      if (!sum) return;
+      if (last && sum * CHEAP < last && sum !== asked) {
+        asked = sum;
+        return reckon();
+      }
+      void deal(session.listTicket(ticket, sum));
     });
     reckon();
     const entry = tag("div", "", "entry");

@@ -9,7 +9,7 @@ use {
         spl_token_metadata_interface::state::TokenMetadata,
     },
     common::*,
-    pawnished::{accounts, Kind, Monster, CALM_TICKS, MASTER, TICKET_MAP, TICKET_SYMBOL},
+    pawnished::{accounts, Kind, Monster, CALM_TICKS, MASTER, TICKET_SYMBOL},
     solana_account::Account,
     Direction::Left,
 };
@@ -80,7 +80,7 @@ fn whoever_carries_it_out_gets_its_pawn_ticket() {
     );
     assert_eq!(Option::<Pubkey>::from(written.update_authority), None);
     let found = [
-        ("map", TICKET_MAP.to_string()),
+        ("map", Gear::Hammer.found_in().unwrap().to_string()),
         ("run", run.to_string()),
         ("found by", host.pubkey().to_string()),
     ]

@@ -1278,6 +1278,22 @@ impl World {
         self.send_to(Base, leave, &[&team, who])
     }
 
+    /// Pays a player out and names the arm they came with after the rest.
+    pub fn close_armed(
+        &mut self,
+        run: Pubkey,
+        wallet: &Pubkey,
+        mint: &Pubkey,
+    ) -> Result<(), String> {
+        let team = self.team.insecure_clone();
+        let mut close = instruction(self.closing(run, wallet, team.pubkey()), ix::ClosePlayer {});
+        close.accounts.extend([
+            AccountMeta::new_readonly(stub_address(mint), false),
+            AccountMeta::new(charges_address(mint), false),
+        ]);
+        self.send_to(Base, close, &[&team])
+    }
+
     /// Looses a bolt or thrusts a pike.
     pub fn use_arm(
         &mut self,

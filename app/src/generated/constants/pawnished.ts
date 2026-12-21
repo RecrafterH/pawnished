@@ -180,6 +180,8 @@ export const FROST_FAR: number = 4;
 
 export const FROST_TICKS: number = 4;
 
+export const GATE_PERCENT: bigint = 40n;
+
 export const GATE_SALE_PERCENT: bigint = 80n;
 
 export const GLOW_TILES: number = 2;
@@ -303,15 +305,21 @@ export const LONG_ERRAND_FLIERS: number = 6;
 
 export const LONG_ERRAND_KILLS: number = 14;
 
+export const LONG_GATE_PERCENT: bigint = 30n;
+
 export const LONG_OVERTIME_SECONDS: bigint = 60n;
 
 export const LONG_RUN_HEALS: number = 3;
+
+export const LONG_RUN_SECONDS: bigint = 300n;
 
 export const MALLET_PUSH: number = 2;
 
 export const MASTER_ARM_PERCENT: bigint = 50n;
 
 export const MASTER_DUST_PERCENT: bigint = 25n;
+
+export const MASTER_HEALTH: string = "[12, 18, 30, 48]";
 
 export const MASTER_QUIET_TICKS: number = 40;
 
@@ -354,6 +362,8 @@ export const NAME_MAX: number = 16;
 export const NAME_MIN: number = 3;
 
 export const OVERTIME_SECONDS: bigint = 45n;
+
+export const PAID_KILLS: string = "[7, 7, 17, 24]";
 
 export const PANIC_REACH: number = 2;
 
@@ -412,6 +422,8 @@ export const RING_PERCENT: bigint = 25n;
 export const ROAM_LEASH: number = 2;
 
 export const ROAM_TICKS: number = 8;
+
+export const RUN_SECONDS: bigint = 180n;
 
 export const RUN_SEED: ReadonlyUint8Array = new Uint8Array([114, 117, 110]);
 

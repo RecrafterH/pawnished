@@ -58,26 +58,11 @@ pub fn handle_leave_lobby<'info>(ctx: Context<'info, LeaveLobby<'info>>) -> Resu
     let packed = (ctx.accounts.player.bottles, ctx.accounts.player.packed);
     ctx.accounts.bag.take_back(packed);
 
-    let unused = ctx.accounts.player.arm_left;
-    if unused > 0 {
+    if ctx.accounts.player.arm_left > 0 {
         let [stub, record] = ctx.remaining_accounts else {
             return err!(PawnError::NotYours);
         };
-        let stub = Account::<Stub>::try_from(stub).map_err(|_| PawnError::NotYours)?;
-        // The arm they came with, and no other of theirs.
-        let (full, a_run) = stub.gear.charges();
-        let theirs = stub.wearer == ctx.accounts.player.key()
-            && stub.gear == ctx.accounts.player.worn[2]
-            && a_run > 0;
-        require!(theirs, PawnError::NotYours);
-        require_keys_eq!(
-            record.key(),
-            gear::charges_of(&stub.mint),
-            PawnError::NotYours
-        );
-        let mut charges = Account::<Charges>::try_from(record).map_err(|_| PawnError::NotYours)?;
-        charges.left = (charges.left + unused as u16).min(full);
-        charges.exit(&crate::ID)?;
+        gear::give_back(&ctx.accounts.player, stub, record)?;
     }
 
     let run = &ctx.accounts.run;

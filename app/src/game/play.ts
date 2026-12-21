@@ -57,6 +57,8 @@ const ALARM = "#ff5c5c";
 
 /** How long the camera stays on a hero who is out before it goes with someone else. */
 const LINGER_MS = 2000;
+/** A map that would not load is asked for again after this long. */
+const MAP_AGAIN_MS = 2000;
 
 /** Each dungeon has its own loop, named after its maps. */
 const MUSIC = {
@@ -276,16 +278,16 @@ const MARK = { key: "mark_red", file: "fx/mark_red_32.png", pulseMs: 250 };
  * that a field of them reads as a zone: two pictures it pulses between.
  */
 const EMBER = { key: "mark_ember", file: "fx/mark_ember_32.png", dim: 0.8 };
-/**
- * What flies down a monster's line when it strikes, as far as the first
- * hero in the way: a Thornling's thorn and an Armoured Imp's hook. Each has
- * two frames for every way it can fly, in the rows of a figure's sheet.
- */
 /** What a key asks the hero to do. */
 type Deed = "strike" | "open" | "ability" | "flask" | "draught" | "arm";
 /** How long a key pressed while the hero is busy still counts, in milliseconds. */
 const KEPT_MS = 250;
 
+/**
+ * What flies down a monster's line when it strikes, as far as the first
+ * hero in the way: a Thornling's thorn and an Armoured Imp's hook. Each has
+ * two frames for every way it can fly, in the rows of a figure's sheet.
+ */
 type Missile = { key: string; file: string; size: number; reach: number };
 const MISSILES: Partial<Record<Kind, Missile>> = {
   [Kind.Thornling]: { key: "thorn", file: "fx/thorn_12.png", size: 12, reach: THORNLING_REACH },
@@ -438,10 +440,10 @@ export function animateRun(anims: Phaser.Animations.AnimationManager): void {
   });
 }
 
-/** The run as the player sees and hears it. Everything shown comes from the session. */
 /** How fast the camera closes in on a hero who has fallen. */
 const FALL_PUSH_MS = 900;
 
+/** The run as the player sees and hears it. Everything shown comes from the session. */
 export class Play extends Phaser.Scene {
   /** The name of the map that is laid out, or on its way. */
   private map?: Drawn;
@@ -600,7 +602,7 @@ export class Play extends Phaser.Scene {
       if (session.floor?.burns(x, y)) this.effect("fire", x, y);
       this.sound.play(health > 0 ? "hero_hit" : "death");
       if (health === 0) {
-        this.hero!.fall();
+        this.hero!.fall(true);
         // The camera closes in on where they lie, by a whole step so the pixels stay
         // sharp once it is there, and their light is turned up over them.
         const camera = this.cameras.main;
@@ -918,7 +920,13 @@ export class Play extends Phaser.Scene {
           .map((stall) => Bystander.inShop(this, "merchant", stall));
         this.cameras.main.setBounds(0, 0, dungeon.width, dungeon.height);
       },
-      (error) => console.error(error),
+      (error) => {
+        console.error(error);
+        // Forgotten after a moment, so that the next frame loads it again.
+        this.time.delayedCall(MAP_AGAIN_MS, () => {
+          if (this.map === map) this.map = undefined;
+        });
+      },
     );
   }
 
@@ -938,7 +946,7 @@ export class Play extends Phaser.Scene {
     this.debt = this.session.debt();
     this.left = !!this.session.player?.leftAtSlot;
     if (this.left) this.hero.hide();
-    else if (this.health === 0) this.hero.fall();
+    else if (this.health === 0) this.hero.fall(true);
     this.outSince = this.watched = undefined;
     this.hunted = false;
     this.gateOpen = this.session.gateOpensIn() === 0;

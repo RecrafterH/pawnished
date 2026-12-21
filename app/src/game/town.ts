@@ -216,8 +216,15 @@ export class Town extends Phaser.Scene {
         ]
       : [];
 
-    const cheapest = [...session.lots].sort((a, b) => Number(a.price - b.price)).slice(0, 3);
-    const offers = cheapest.map((lot) => ({ left: Gear[lot.gear], right: coins(lot.price) }));
+    // One row a kind, at its lowest price, the cheapest kinds first.
+    const lowest = new Map<Gear, bigint>();
+    for (const { gear, price } of session.lots) {
+      if (price < (lowest.get(gear) ?? price + 1n)) lowest.set(gear, price);
+    }
+    const offers = [...lowest]
+      .sort(([, a], [, b]) => Number(a - b))
+      .slice(0, 3)
+      .map(([gear, price]) => ({ left: Gear[gear], right: coins(price) }));
 
     const { sales } = session.trade;
     const sold = sales.slice(0, 3).map((sale, at) => {

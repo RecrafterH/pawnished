@@ -7,13 +7,13 @@ import type { Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
 import { element, takeKeys } from "./hud";
 import { DEBTORS } from "./heroes";
-import { askToSignIn } from "./account";
+import { askToSignIn, short } from "./account";
 import { canSignIn } from "./signin";
 
-/** Lays the title over the page until the player goes in, and returns it. */
 /** Where it is kept that this browser has been through the title: it is shown once. */
 export const BEEN_KEY = "pawnished.been";
 
+/** Lays the title over the page until the player goes in, and returns it. */
 export function showTitle(): HTMLElement {
   const title = element("title");
   const enter = () => {
@@ -116,7 +116,7 @@ function rank(session: Session, list: HTMLElement, score: (record: WalletRecord)
     const mine = session.isMe(wallet);
     line.classList.toggle("mine", mine);
     const who = document.createElement("span");
-    who.textContent = mine ? "You" : `${wallet.slice(0, 4)}…${wallet.slice(-4)}`;
+    who.textContent = mine ? "You" : short(wallet);
     const sum = document.createElement("b");
     sum.textContent = `${coins(stands)} HELLER`;
     line.append(who, sum);

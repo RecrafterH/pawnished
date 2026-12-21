@@ -7,8 +7,6 @@ import { clock } from "./hud";
 /** After this long the screen owns up to the wait and offers a way on. */
 const SLOW_MS = 8000;
 const TIP_KEY = "pawnished.tip";
-/** The dungeon of the last run, so a way back into it shows the right place from the start. */
-const PLACE_KEY = "pawnished.place";
 
 /** What is said under the wait. Every line holds for the rules as they are. */
 const TIPS: { usurer?: true; text: string }[] = [
@@ -57,7 +55,9 @@ export function showLoading(rejoins: boolean): {
   const [screen, place, state] = [find("loading"), find("loading-place"), find("loading-state")];
   const [said, slow, status] = [find("loading-tip"), find("loading-slow"), find("loading-status")];
   const scene = find("loading-scene") as HTMLImageElement;
-  let mode: "square" | "rejoin" | "down" = rejoins ? "rejoin" : "square";
+  // A run the browser remembers may be long over, so nothing is said of
+  // one, and no dungeon is named, until it is found.
+  let mode: "square" | "rejoin" | "down" = "square";
   let late: ReturnType<typeof setTimeout> | undefined;
   /** Set once the player has sent a slow screen away, until the wait it was for is over. */
   let sentAway = false;
@@ -71,8 +71,8 @@ export function showLoading(rejoins: boolean): {
     said.replaceChildren(who, text);
     [said.hidden, slow.hidden, screen.hidden] = [false, true, false];
     screen.classList.toggle("rejoin", mode !== "square");
-    if (mode !== "square")
-      status.textContent = mode === "down" ? "Going down" : "Looking for your run";
+    // A run that is rejoined is named by whoever found it.
+    if (mode === "down") status.textContent = "Going down";
     // True of a run: the dungeon is played on the rollup whether or not this page looks on.
     find("loading-late").textContent =
       "Taking longer than usual." + (mode === "rejoin" ? " Your run keeps going without you." : "");
@@ -95,7 +95,6 @@ export function showLoading(rejoins: boolean): {
     scene.src = `/assets/ui/loading/loading_${files}_480x270.png`;
   };
   raise();
-  if (rejoins) set(Number(localStorage.getItem(PLACE_KEY) ?? -1));
   find("loading-again").onclick = () => location.reload();
   // The run is not given up: once it is found the page goes down to it by itself.
   find("loading-square").onclick = () => {
@@ -117,14 +116,18 @@ export function showLoading(rejoins: boolean): {
     },
     tell(session) {
       const run = session.run ?? session.heading;
-      if (mode === "square" || !run || screen.hidden) return;
+      if (!run || screen.hidden) return;
+      if (mode === "square") {
+        if (!rejoins) return;
+        mode = "rejoin";
+        raise();
+      }
       // Only a run that is still being played is rejoined: one that ended is closed here.
       if (mode === "rejoin") {
         status.textContent =
           session.stage === "playing" ? "Rejoining your run" : "Closing your last run";
       }
       set(run.dungeon);
-      localStorage.setItem(PLACE_KEY, String(run.dungeon));
       // A figure that is not known yet is left out.
       const [left, owed, gate] = [session.secondsLeft(), session.debt(), session.gateOpensIn()];
       const others = seated(run).length;

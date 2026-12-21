@@ -87,11 +87,15 @@ pub fn handle_mint_ticket(ctx: Context<MintTicket>) -> Result<()> {
     ctx.accounts.stub.mint = ctx.accounts.mint.key();
     ctx.accounts.stub.gear = gear;
     ctx.accounts.charges.left = gear.charges().0;
-    let found = [
-        ("map", TICKET_MAP.to_string()),
-        ("run", run.to_string()),
-        ("found by", contract.wallet.to_string()),
-    ];
+    let found = gear
+        .found_in()
+        .map(|place| ("map", place.to_string()))
+        .into_iter()
+        .chain([
+            ("run", run.to_string()),
+            ("found by", contract.wallet.to_string()),
+        ])
+        .collect::<Vec<_>>();
 
     let token_program = ctx.accounts.token_program.key();
     let mint = ctx.accounts.mint.to_account_info();

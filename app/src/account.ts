@@ -7,7 +7,8 @@ import { NAME_MAX } from "./generated";
 import { canSignIn, sendCode, signedInAs, signIn, signOut } from "./signin";
 import { connect, disconnect, wallets } from "./wallet";
 
-const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
+/** An address as it is shown: its first and last four characters. */
+export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
 /** An e-mail address with most of it left out: enough to know it by, and safe in a screenshot. */
 const masked = (email: string) => {
   const [who, where = ""] = email.split("@");

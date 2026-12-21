@@ -7,7 +7,7 @@ use {
         BLADE_A_RUN, BLADE_HIT, BLADE_POWER, BLADE_PRICE, BOLT_HIT, CROSSBOW_A_RUN,
         CROSSBOW_CHARGES, HAMMER_A_RUN, HAMMER_SLOW_PERCENT, HEAVY_BLOW, LASH_A_RUN, LASH_DUST,
         LASH_HIT, LASH_PRICE, PIKE_A_RUN, PIKE_CHARGES, PIKE_PUSH, SLAM_HIT, SLIME_HEALTH,
-        SLIME_SIGHT, STEP_SLOTS,
+        SLIME_SIGHT, START_SECONDS, STEP_SLOTS,
     },
     Direction::{Left, Right},
 };
@@ -177,6 +177,51 @@ fn whoever_leaves_the_lobby_puts_the_charges_back() {
     fails_with(w.leave(run, &host, team), "NotYours");
     w.leave_armed(run, &host, &mint).unwrap();
     assert_eq!(w.charges(&mint), CROSSBOW_CHARGES);
+}
+
+/// A duel the host brought this arm to, called off because the guest never
+/// reached the rollup, with everyone back on Solana.
+fn called_off(arm: Gear) -> (World, Keypair, Keypair, Pubkey, Pubkey) {
+    let mut w = World::new();
+    let [host, guest] = humans();
+    let mint = found(&mut w, &host, arm);
+    w.wait_seconds(1_000);
+    w.shown = vec![mint];
+    let run = w.create(&host, RoomSize::Duel, PURSE).unwrap();
+    w.shown = vec![];
+    w.join(run, &guest).unwrap();
+    w.wait_seconds(10);
+    w.start(run, &host).unwrap();
+    w.delegate(run, player_address(&run, &host.pubkey()))
+        .unwrap();
+    w.wait_seconds(START_SECONDS);
+    w.settle(run).unwrap();
+    w.settle_player(run, &host.pubkey()).unwrap();
+    (w, host, guest, run, mint)
+}
+
+#[test]
+fn a_run_that_never_began_gives_the_charges_back() {
+    let (mut w, host, guest, run, mint) = called_off(Gear::Crossbow);
+    assert_eq!(w.charges(&mint), CROSSBOW_CHARGES - CROSSBOW_A_RUN as u16);
+
+    // Not for someone who came without it.
+    fails_with(
+        w.close_armed(run, &guest.pubkey(), &mint),
+        "AccountDiscriminatorMismatch",
+    );
+    w.close_armed(run, &host.pubkey(), &mint).unwrap();
+    assert_eq!(w.charges(&mint), CROSSBOW_CHARGES);
+    let team = w.team.pubkey();
+    w.close(run, &guest.pubkey(), team).unwrap();
+}
+
+#[test]
+fn a_payout_that_names_no_arm_still_pays() {
+    let (mut w, host, _, run, mint) = called_off(Gear::Pike);
+    let team = w.team.pubkey();
+    w.close(run, &host.pubkey(), team).unwrap();
+    assert_eq!(w.charges(&mint), PIKE_CHARGES - PIKE_A_RUN as u16);
 }
 
 #[test]

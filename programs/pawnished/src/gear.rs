@@ -34,6 +34,24 @@ pub fn left_in(gear: Gear, record: &AccountInfo) -> Result<Option<u16>> {
     Ok(Some(Charges::try_deserialize(&mut &data[..])?.left))
 }
 
+/// Puts back into an arm what its hero took for a run and never used: its
+/// stub and the record of its charges are named for that. Only the arm the
+/// hero came with will do.
+pub fn give_back<'info>(
+    player: &Account<'info, PlayerState>,
+    stub: &'info AccountInfo<'info>,
+    record: &'info AccountInfo<'info>,
+) -> Result<()> {
+    let stub = Account::<Stub>::try_from(stub).map_err(|_| PawnError::NotYours)?;
+    let (full, a_run) = stub.gear.charges();
+    let theirs = stub.wearer == player.key() && stub.gear == player.worn[2] && a_run > 0;
+    require!(theirs, PawnError::NotYours);
+    require_keys_eq!(record.key(), charges_of(&stub.mint), PawnError::NotYours);
+    let mut charges = Account::<Charges>::try_from(record).map_err(|_| PawnError::NotYours)?;
+    charges.left = (charges.left + player.arm_left as u16).min(full);
+    charges.exit(&crate::ID)
+}
+
 /// Puts on what a hero wears into a run, and returns it with the charges
 /// their arm has for this run. Three accounts follow for each ticket the
 /// wallet shows: its own token account with the one token of the ticket's

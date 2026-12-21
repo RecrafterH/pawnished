@@ -303,6 +303,21 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
 }
 
 /**
+ * The arm a wallet's hero wears in a run, as it is named where what they
+ * took of it goes back in: its stub, then the record of its charges.
+ * Nothing if they brought none.
+ */
+export async function armWornBy(rpc: Rpc<SolanaRpcApi>, wallet: Address, player: Address) {
+  const { held } = await ticketsOf(rpc, wallet);
+  const arm = held.find((ticket) => ticket.charges && ticket.wearer === player);
+  if (!arm?.charges) return [];
+  return [
+    { address: arm.stub, role: AccountRole.READONLY },
+    { address: arm.charges.record, role: AccountRole.WRITABLE },
+  ];
+}
+
+/**
  * Adds what the program asks for with each ticket a wallet shows at the door
  * to the instruction that opens it: the wallet's token account, the ticket's
  * stub and the player account of its last wearer, and for an arm the record

@@ -79,8 +79,10 @@ body > div:not(#game, #touch, #title, #loading) {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 140px 30px #e5533d99;
-  animation: dread 1.1s ease-in-out infinite alternate;
+  box-shadow: inset 0 0 36px 4px #e5533d99;
+  animation:
+    dread-in 2.4s ease-out both,
+    dread 1.1s ease-in-out infinite alternate;
 }
 
 #dread[hidden] {
@@ -90,6 +92,25 @@ body > div:not(#game, #touch, #title, #loading) {
 @keyframes dread {
   from {
     opacity: 0.45;
+  }
+}
+
+/* The whole screen reddens while the banner is up, and then only its rim. */
+@keyframes dread-in {
+  from,
+  75% {
+    box-shadow: inset 0 0 140px 30px #e5533d99;
+  }
+}
+
+/* What the hounds are after: the purse beats in their colour. */
+#hud.hunted #heller {
+  animation: hunted 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes hunted {
+  to {
+    color: var(--ember);
   }
 }
 
@@ -139,7 +160,24 @@ body > div:not(#game, #touch, #title, #loading) {
 #banner:is(.escaped, .fell, .locked, .liquidated) {
   /* Higher than a warning: the hero lies in the middle of the screen, and stays in sight. */
   top: 16%;
-  background: none;
+}
+
+/* How a run ended does not fade: it stands until the results come up over it. */
+#banner:is(.escaped, .fell, .locked) {
+  animation-name: banner-in;
+}
+
+@keyframes banner-in {
+  0% {
+    opacity: 0;
+    scale: 1.4;
+  }
+
+  12%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 #banner:is(.escaped, .fell, .locked, .liquidated) p b {
@@ -276,7 +314,7 @@ body > div:not(#game, #touch, #title, #loading) {
 }
 
 /* While a run is written to Solana, its seal is pressed beside the words, over and over. */
-#status.settling::before {
+#story.pending #story-pending::before {
   content: "";
   flex-shrink: 0;
   width: 34px;
@@ -347,10 +385,19 @@ kbd {
   gap: 6px;
 }
 
+/* Amber is for coins: the way to the gate is bone, and only the toll is in their colour. */
 #way {
-  color: var(--amber);
+  color: var(--bone);
   font-weight: 700;
   font-size: 16px;
+}
+
+#way b {
+  color: var(--amber);
+}
+
+#way.climbing b {
+  color: var(--ember);
 }
 
 #gate-in,
@@ -735,6 +782,11 @@ kbd {
   animation: changed 150ms;
 }
 
+/* The loan's slot beats three times when the errand asks for his coin. */
+#owing.changed {
+  animation: changed 400ms 3;
+}
+
 @keyframes changed {
   from,
   to {
@@ -785,7 +837,7 @@ kbd {
 
 #story-best {
   margin: 0;
-  color: var(--amber);
+  color: var(--bone);
   font-size: 12px;
 }
 
@@ -3598,6 +3650,11 @@ button:active {
   outline: 2px solid var(--verdigris);
 }
 
+/* A price that looks like a slip of the finger is asked about in the colour of danger. */
+.lot small.warning {
+  color: var(--ember);
+}
+
 .lot small:empty {
   display: none;
 }
@@ -4076,7 +4133,9 @@ button:active {
 }
 
 #story.pending #story-pending {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 #story.pending :is(.bill, .row, #story-shut, #story-lines, #story-room) {
@@ -4291,7 +4350,7 @@ button:active {
 }
 
 #story a {
-  color: var(--amber);
+  color: var(--verdigris);
   font-size: 13px;
 }
 
@@ -4674,7 +4733,8 @@ button:active {
 }
 
 /* The mouse reaches the slots of the bar, so that each says what it is when pointed at. */
-#carry .slot {
+#carry .slot,
+#brew > span {
   pointer-events: auto;
 }
 

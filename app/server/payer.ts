@@ -8,8 +8,10 @@
 // anything. Then there is nothing a transaction could take from it but fees
 // and rent.
 //
-// Run it next to the game with `pnpm payer`. It is meant to sit behind the
-// game's own host, which is where request limits belong.
+// Run it next to the game with `pnpm payer`. It listens on this machine
+// only and is meant to sit behind the game's own host, which passes on who
+// is asking. Each visitor gets an hourly allowance, so that no one script
+// can empty the wallet or the faucet.
 
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -54,6 +56,12 @@ const BALANCE_MS = 30_000;
 const LOW_LAMPORTS = 200_000_000n;
 /** Below this nothing new is started. What is left pays for bringing runs home. */
 const EMPTY_LAMPORTS = 50_000_000n;
+/**
+ * What one visitor is paid for in an hour: far more than an hour of play
+ * takes, and far less than it takes to do harm.
+ */
+const HOURLY = { transactions: 400, claims: 5 };
+const HOUR_MS = 3_600_000;
 
 /**
  * What the team pays for: the faucet, everything a run needs on Solana, a
@@ -101,6 +109,21 @@ const COSTLY = new Set([
   PawnishedInstruction.TakeErrand,
 ]);
 
+/**
+ * What anyone may send for anyone. Everything else is a player's own doing
+ * and needs their signature, so that the sponsor's, which is on every
+ * transaction, never stands in for it.
+ */
+const FOR_ANYONE: ReadonlySet<PawnishedInstruction> = new Set([
+  PawnishedInstruction.ClaimHeller,
+  PawnishedInstruction.DelegatePlayer,
+  PawnishedInstruction.MintTicket,
+  PawnishedInstruction.ClosePlayer,
+  PawnishedInstruction.TakeErrand,
+  PawnishedInstruction.SendErrand,
+  PawnishedInstruction.DropErrand,
+]);
+
 const sponsor = await createKeyPairSignerFromBytes(
   Uint8Array.from(JSON.parse(readFileSync(KEY_FILE, "utf8"))),
 );
@@ -138,8 +161,36 @@ async function readBalance(): Promise<void> {
   }
 }
 
-/** Decodes a transaction and checks that it is one the team pays for. */
-function sponsored(base64: string): Transaction {
+/** What each visitor has been paid for since their hour began. */
+const spent = new Map<string, { since: number; transactions: number; claims: number }>();
+setInterval(() => {
+  for (const [visitor, { since }] of spent) {
+    if (Date.now() - since >= HOUR_MS) spent.delete(visitor);
+  }
+}, HOUR_MS);
+
+/**
+ * Counts a transaction against its visitor's allowance. The host in front
+ * of us names the visitor. A request without that name is our own crank.
+ */
+function allow(request: IncomingMessage, claims: number): void {
+  const named = request.headers["x-forwarded-for"];
+  const visitor = (Array.isArray(named) ? named[0] : named)?.split(",")[0].trim();
+  if (!visitor) return;
+  let used = spent.get(visitor);
+  if (!used || Date.now() - used.since >= HOUR_MS) {
+    used = { since: Date.now(), transactions: 0, claims: 0 };
+    spent.set(visitor, used);
+  }
+  if (used.transactions + 1 > HOURLY.transactions || used.claims + claims > HOURLY.claims) {
+    throw new Rejected("The house has paid enough for you this hour. Come back later.", 429);
+  }
+  used.transactions += 1;
+  used.claims += claims;
+}
+
+/** Decodes a transaction and checks that it is one the team pays for, for this visitor. */
+function sponsored(base64: string, request: IncomingMessage): Transaction {
   let transaction, message;
   try {
     transaction = getTransactionDecoder().decode(getBase64Encoder().encode(base64));
@@ -161,8 +212,14 @@ function sponsored(base64: string): Transaction {
     const program = message.staticAccounts[instruction.programAddressIndex];
     const data = instruction.data ?? new Uint8Array();
     const kind = program === PAWNISHED_PROGRAM_ADDRESS ? sponsoredKind(data) : undefined;
-    if (kind !== undefined) ours.push(kind);
-    else if (program !== COMPUTE_BUDGET_PROGRAM_ADDRESS || !isComputeLimit(data)) {
+    if (kind !== undefined) {
+      const signers = message.header.numSignerAccounts;
+      const signed = instruction.accountIndices?.some((i) => i > 0 && i < signers);
+      if (!FOR_ANYONE.has(kind) && !signed) {
+        throw new Rejected("this needs a player's own signature");
+      }
+      ours.push(kind);
+    } else if (program !== COMPUTE_BUDGET_PROGRAM_ADDRESS || !isComputeLimit(data)) {
       throw new Rejected("the team does not pay for this instruction");
     }
   }
@@ -170,6 +227,7 @@ function sponsored(base64: string): Transaction {
   if (balance < EMPTY_LAMPORTS && ours.some((kind) => COSTLY.has(kind))) {
     throw new Rejected("The house is out of coin. Try again shortly.", 503);
   }
+  allow(request, ours.filter((kind) => kind === PawnishedInstruction.ClaimHeller).length);
   return transaction;
 }
 
@@ -215,8 +273,11 @@ async function confirmed(signature: Signature): Promise<void> {
  * a wallet signs last, so that it cannot add anything to what we agreed to
  * pay for, and the player sends it.
  */
-async function pay(base64: string): Promise<{ signature: Signature } | { transaction: string }> {
-  const signed = await partiallySignTransaction([sponsor.keyPair], sponsored(base64));
+async function pay(
+  base64: string,
+  request: IncomingMessage,
+): Promise<{ signature: Signature } | { transaction: string }> {
+  const signed = await partiallySignTransaction([sponsor.keyPair], sponsored(base64, request));
   const wire = getBase64EncodedWireTransaction(signed);
   if (!isFullySignedTransaction(signed)) return { transaction: wire };
   const signature = getSignatureFromTransaction(signed);
@@ -267,7 +328,7 @@ createServer(async (request, response) => {
       throw error instanceof Rejected ? error : new Rejected("not JSON");
     }
     if (typeof transaction !== "string") throw new Rejected("no transaction");
-    answer(response, 200, await pay(transaction));
+    answer(response, 200, await pay(transaction, request));
   } catch (error) {
     if (error instanceof Rejected) return answer(response, error.status, { error: error.message });
     console.error(error);

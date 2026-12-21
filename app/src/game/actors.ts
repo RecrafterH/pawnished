@@ -650,12 +650,13 @@ export class HeroActor extends Actor {
     super.destroy();
   }
 
-  fall(): void {
+  /** `own` is the player's hero, who stays in sight under whatever stands over them. */
+  fall(own = false): void {
     if (this.fallen) return;
     this.fallen = true;
     // The last frame stays: the hero lies where they fell. For a moment
     // they are drawn over whatever felled them, with a flash at their feet.
-    this.over = this.scene.time.now + FALL.seenMs;
+    this.over = own ? Infinity : this.scene.time.now + FALL.seenMs;
     this.settle();
     const { x, y, depth } = this.sprite;
     const flash = this.scene.add.sprite(x, y, FALL.key).setDepth(depth - 0.5);

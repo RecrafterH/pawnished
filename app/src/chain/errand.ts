@@ -37,7 +37,7 @@ import {
 import { SIGNED_IN_ONLY } from "./endpoints";
 import { GEAR } from "./gear";
 import { coins } from "./heller";
-import { DUNGEONS } from "./lobbies";
+import { DUNGEONS, isLong } from "./lobbies";
 import { Rollup } from "./rollup";
 
 /** What each errand is called on its slip. */
@@ -60,9 +60,8 @@ const FLIERS: Record<Dungeon, string> = {
   [Dungeon.Hoard]: "Wyrmlings",
 };
 
-const long = (room: RoomSize) => room === RoomSize.Squad || room === RoomSize.Full;
-const killsAsked = (room: RoomSize) => (long(room) ? LONG_ERRAND_KILLS : ERRAND_KILLS);
-const fliersAsked = (room: RoomSize) => (long(room) ? LONG_ERRAND_FLIERS : ERRAND_FLIERS);
+const killsAsked = (room: RoomSize) => (isLong(room) ? LONG_ERRAND_KILLS : ERRAND_KILLS);
+const fliersAsked = (room: RoomSize) => (isLong(room) ? LONG_ERRAND_FLIERS : ERRAND_FLIERS);
 /** Both chests of a small map, and fewer than half where more are after them. */
 const chestsAsked = (room: RoomSize) => (room === RoomSize.Full ? 3 : 2);
 
@@ -194,7 +193,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** How long the private rollup and the oracle are given to seal and deal an errand. */
 const DEAL_MS = 60_000;
 /** How long an opened errand is given to reach Solana before the player is paid without it. */
-const HOME_MS = 20_000;
+const HOME_MS = 30_000;
 
 /**
  * A player's errand for one run, followed on the private rollup with the

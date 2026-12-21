@@ -207,7 +207,9 @@ pub fn handle_deal_errand(ctx: Context<DealErrand>, randomness: [u8; 32]) -> Res
     // One job, whatever is answered a second time.
     if errand.job.is_none() {
         let jobs = Job::dealt(errand.alone, errand.last);
-        errand.job = Some(jobs[randomness[0] as usize % jobs.len()]);
+        let [a, b, c, d, ..] = randomness;
+        let drawn = u32::from_le_bytes([a, b, c, d]) as usize;
+        errand.job = Some(jobs[drawn % jobs.len()]);
     }
     Ok(())
 }

@@ -14,7 +14,11 @@ import {
   getRunSize,
   Kind,
   LONG_OVERTIME_SECONDS,
+  LONG_RUN_SECONDS,
+  MASTER_HEALTH,
   OVERTIME_SECONDS,
+  PAID_KILLS,
+  RUN_SECONDS,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
   RoomSize,
@@ -32,19 +36,14 @@ export function seatsOf(room: RoomSize): number {
   return { [RoomSize.Solo]: 1, [RoomSize.Duel]: 2, [RoomSize.Squad]: 4, [RoomSize.Full]: 8 }[room];
 }
 
-/** How many kills pay in full before a room's monsters have left all their dust, as the program has it. */
-export function paidKills(room: RoomSize): number {
-  return { [RoomSize.Solo]: 7, [RoomSize.Duel]: 7, [RoomSize.Squad]: 17, [RoomSize.Full]: 24 }[
-    room
-  ];
-}
+/** The program's tables with one entry for each size of room. */
+const [KILLS, HEALTH]: number[][] = [JSON.parse(PAID_KILLS), JSON.parse(MASTER_HEALTH)];
 
-/** The hits the master of a room's dungeon takes, as the program has it. */
-export function masterHealth(room: RoomSize): number {
-  return { [RoomSize.Solo]: 12, [RoomSize.Duel]: 18, [RoomSize.Squad]: 30, [RoomSize.Full]: 48 }[
-    room
-  ];
-}
+/** How many kills pay in full before a room's monsters have left all their dust. */
+export const paidKills = (room: RoomSize): number => KILLS[room];
+
+/** The hits the master of a room's dungeon takes. */
+export const masterHealth = (room: RoomSize): number => HEALTH[room];
 
 /** What the page calls each dungeon, and what its files are named after. */
 type Place = { name: string; files: string; master: string; kind: Kind };
@@ -86,16 +85,17 @@ export function mapOf({ dungeon, room, layout }: Run): Drawn {
   return { name, gate };
 }
 
-/** How long a run in a room lasts, in rollup slots, as the program has it. */
+/** Whether a room is one of the two large ones, which play by longer clocks. */
+export const isLong = (room: RoomSize) => room === RoomSize.Squad || room === RoomSize.Full;
+
+/** How long a run in a room lasts, in rollup slots. */
 export function runSlots(room: RoomSize): number {
-  const seconds = room === RoomSize.Solo || room === RoomSize.Duel ? 180 : 300;
-  return seconds * Number(SLOTS_PER_SECOND);
+  return Number((isLong(room) ? LONG_RUN_SECONDS : RUN_SECONDS) * SLOTS_PER_SECOND);
 }
 
 /** How long the hounds are out after time is up, before a run ends, in slots. */
 export function overtimeSlots(room: RoomSize): number {
-  const long = room === RoomSize.Squad || room === RoomSize.Full;
-  return Number((long ? LONG_OVERTIME_SECONDS : OVERTIME_SECONDS) * SLOTS_PER_SECOND);
+  return Number((isLong(room) ? LONG_OVERTIME_SECONDS : OVERTIME_SECONDS) * SLOTS_PER_SECOND);
 }
 
 /** The rollup slot at which a running run began. */

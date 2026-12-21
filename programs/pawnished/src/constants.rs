@@ -110,6 +110,32 @@ pub const LOBBY_SECONDS: i64 = 30;
 #[constant]
 pub const START_SECONDS: i64 = 60;
 
+/// How long a run lasts, in seconds: a room for one or two, and a room
+/// for four or eight.
+#[constant]
+pub const RUN_SECONDS: u64 = 180;
+#[constant]
+pub const LONG_RUN_SECONDS: u64 = 300;
+
+/// How far into a run the gate opens, in percent of it. Larger rooms open
+/// sooner, so more of their players get out.
+#[constant]
+pub const GATE_PERCENT: u64 = 40;
+#[constant]
+pub const LONG_GATE_PERCENT: u64 = 30;
+
+/// How many kills pay in full before a run's monsters have left all their
+/// dust, in the order of `RoomSize`. More of them wait on a map than that,
+/// so a dungeon is never empty, but they do not make a run pay more.
+#[constant]
+pub const PAID_KILLS: [u64; 4] = [7, 7, 17, 24];
+
+/// The hits a dungeon's master takes, in the order of `RoomSize`. Three to
+/// a third of them, so that he spills a fragment at each. A hero alone
+/// meets a weaker one.
+#[constant]
+pub const MASTER_HEALTH: [u8; 4] = [12, 18, 30, 48];
+
 /// MagicBlock's rollups make a block every 10 ms. Everything that happens
 /// during a run is timed in rollup slots.
 #[constant]
@@ -1036,11 +1062,9 @@ pub const HERO_DEBTS: [u64; 8] = [
 pub const CUT_PERCENT: u64 = 10;
 
 /// What every pawn ticket is called for short, where wallets read its
-/// picture from, which stays empty until the game has a host, and the map
-/// it names as the place of the find.
+/// picture from, which stays empty until the game has a host.
 pub const TICKET_SYMBOL: &str = "PAWN";
 pub const TICKET_URI: &str = "";
-pub const TICKET_MAP: &str = "The Old Mint";
 
 /// What the Merchant's wares cost, as shares of the room's purse in the
 /// order of `Ware`, so that no purse is priced out, and how many of each a

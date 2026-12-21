@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::{constants::*, error::PawnError, heller, monsters::Monsters, state::*};
+use crate::{constants::*, error::PawnError, gear, heller, monsters::Monsters, state::*};
 
 /// Pays a player out of the escrow once the run is over and back on Solana,
 /// and closes their account. The Usurer takes his cut of a debtor's profit
@@ -62,6 +62,10 @@ pub struct ClosePlayer<'info> {
 /// above, once it is back from the private rollup, and after it the note of
 /// what their wallet was last asked. Then the errand is closed with the
 /// player, pays if its job was done, and its job goes on that note.
+///
+/// After a run that never began, the stub of the arm the player came with
+/// and the record of its charges may be named last: what the arm gave for
+/// the run goes back into it, as it does for whoever leaves a lobby.
 pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Result<()> {
     let player = &ctx.accounts.player;
     ctx.accounts.run.dismiss(player.seat)?;
@@ -77,7 +81,17 @@ pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Re
     ]];
     let (paid, burned) = run.payout(player, &ctx.accounts.monsters);
     // The toll of an errand done comes back out of the escrow it went into.
-    let errand = match ctx.remaining_accounts.first() {
+    let never_began = run.ends_at_slot == 0;
+    let mut named = ctx.remaining_accounts;
+    if never_began && player.arm_left > 0 {
+        if let [rest @ .., stub, record] = named {
+            if stub.owner == &crate::ID && Account::<Stub>::try_from(stub).is_ok() {
+                gear::give_back(player, stub, record)?;
+                named = rest;
+            }
+        }
+    }
+    let errand = match named.first() {
         Some(sheet) => Some(Account::<Errand>::try_from(sheet)?),
         None => None,
     };
@@ -90,10 +104,7 @@ pub fn handle_close_player<'info>(ctx: Context<'info, ClosePlayer<'info>>) -> Re
     let job = errand.as_ref().and_then(|errand| errand.job);
     let refund = job.map_or(0, |job| run.errand_refund(player, job, paid));
     if errand.is_some() {
-        let note = ctx
-            .remaining_accounts
-            .get(1)
-            .ok_or(PawnError::WrongPlayers)?;
+        let note = named.get(1).ok_or(PawnError::WrongPlayers)?;
         let mut asked = Account::<Asked>::try_from(note)?;
         let address = Asked::address(&player.wallet, asked.bump)?;
         require_keys_eq!(asked.key(), address, PawnError::WrongPlayers);

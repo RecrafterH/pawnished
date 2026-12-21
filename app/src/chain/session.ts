@@ -18,6 +18,10 @@ import {
 import {
   BAG_MOST,
   CALL_IN_PERCENT,
+  ERRAND_PROFIT_PERCENT,
+  Job,
+  GATE_PERCENT,
+  LONG_GATE_PERCENT,
   decodeMonsters,
   decodePlayerState,
   decodeRun,
@@ -106,6 +110,7 @@ import {
   START_SECONDS,
   STEP_SLOTS,
   TICK_SLOTS,
+  TOLL_BURN_PERCENT,
   LATE_TOLL_PERCENT,
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
@@ -126,7 +131,16 @@ import { DEBTORS, reached, swingSlots } from "../heroes";
 import { contractOf, cutOf, owing, standings, writeTicket, type Standing } from "./contracts";
 import { records, type WalletRecord } from "./records";
 import { buy, cancel, list, lots, scrap, trade, type Lot, type Trade } from "./exchange";
-import { ARM_FAR, GEAR, showing, ticketsOf, TOKEN_2022, type Slot, type Ticket } from "./gear";
+import {
+  ARM_FAR,
+  armWornBy,
+  GEAR,
+  showing,
+  ticketsOf,
+  TOKEN_2022,
+  type Slot,
+  type Ticket,
+} from "./gear";
 import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Stock } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { inWords, Refused } from "./errors";
@@ -142,12 +156,13 @@ import {
   openLobby,
   paidKills,
   beganAtSlot,
+  isLong,
   overtimeSlots,
   runSlots,
   seated,
   seatsOf,
 } from "./lobbies";
-import { errandOf, paidBack, paidWith, Sealed, takeErrand } from "./errand";
+import { deedsFor, errandOf, paidBack, paidWith, refundCap, Sealed, takeErrand } from "./errand";
 import { Rollup } from "./rollup";
 import { sendPaidBy } from "./solana";
 import { NotPaying, type Sponsor } from "./sponsor";
@@ -232,10 +247,6 @@ const PRICE_SWING_PERCENT =
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * How far into a run the gate opens and how long it is from one call on the
- * loans to the next, as the program has them.
- */
 /** Whether a monster is the one that wakes once in a run of its dungeon. */
 const MASTERS = new Set(Object.values(DUNGEONS).map((dungeon) => dungeon.kind));
 export const isMaster = (kind: Kind) => MASTERS.has(kind);
@@ -246,9 +257,9 @@ export function covers(monster: Monster, x: number, y: number): boolean {
   return Math.abs(monster.x - x) <= girth && Math.abs(monster.y - y) <= girth;
 }
 
+/** How far into a run the gate opens, and how long it is from one call on the loans to the next. */
 function gateSlots(room: RoomSize): number {
-  const percent = room === RoomSize.Solo || room === RoomSize.Duel ? 40 : 30;
-  return (runSlots(room) * percent) / 100;
+  return (runSlots(room) * Number(isLong(room) ? LONG_GATE_PERCENT : GATE_PERCENT)) / 100;
 }
 function callInSlots(room: RoomSize): number {
   return (runSlots(room) * Number(CALL_IN_PERCENT)) / 100;
@@ -759,12 +770,7 @@ export class Session {
       // Whoever brought an arm names it, and what they took of it goes back
       // in. It is looked up by who wears it: the wardrobe no longer offers a
       // ticket that sits in a lobby.
-      const arm = armLeft
-        ? (await ticketsOf(this.solana, this.owner)).held.find(
-            (ticket) => ticket.charges && ticket.wearer === player,
-          )
-        : undefined;
-      const named = arm?.charges ? [arm.stub, arm.charges.record] : [];
+      const more = armLeft ? await armWornBy(this.solana, this.owner, player) : [];
       const leave = await getLeaveLobbyInstructionAsync({
         leaver: this.key,
         run,
@@ -774,8 +780,6 @@ export class Session {
         walletHeller,
         bag: await this.bagOf(),
       });
-      const roles = [AccountRole.READONLY, AccountRole.WRITABLE];
-      const more = named.map((address, i) => ({ address, role: roles[i] }));
       await this.pay(async () => [{ ...leave, accounts: [...leave.accounts, ...more] }]);
       await this.turnBack();
       return true;
@@ -1493,15 +1497,34 @@ export class Session {
 
   /**
    * What a hero who is out takes home: what they carried through the gate,
-   * less the toll and the debt of that moment and the Usurer's cut.
+   * less the toll and the debt of that moment, with what an errand done
+   * gives back of the toll, and less the Usurer's cut. The payout has the
+   * last word. This is the same sum by the same rules, known a moment sooner.
    */
   leftWith(): bigint {
     const { run, player } = this;
     if (!run || !player?.leftAtSlot) return 0n;
     const slot = Number(player.leftAtSlot);
-    const home = this.carried() - this.debtAt(run, player, slot) - this.tollAt(run, slot);
+    const toll = this.tollAt(run, slot);
+    const paid = this.carried() - this.debtAt(run, player, slot) - toll;
+    const home = paid + this.tollBack(run, player, paid, toll);
     const standing = this.standings?.[player.hero];
     return home - (standing ? cutOf(standing, home, run.purse) : 0n);
+  }
+
+  /** What the errand gives back of a toll to a hero who was paid `paid`, as the program reckons it. */
+  private tollBack(run: Run, player: PlayerState, paid: bigint, toll: bigint): bigint {
+    const job = this.errand?.job;
+    if (job === undefined || paid <= 0n) return 0n;
+    const done =
+      job === Job.HalfAgain
+        ? paid * 100n >= run.purse * ERRAND_PROFIT_PERCENT
+        : deedsFor(job, run, player).done;
+    if (!done) return 0n;
+    // The part of a toll that is burned does not come back.
+    const kept = toll - (toll * TOLL_BURN_PERCENT) / 100n;
+    const most = refundCap(run);
+    return kept < most ? kept : most;
   }
 
   /** Pays the toll and the debt and walks out. The chain says when it is done: `leftAtSlot` is set. */
@@ -1749,7 +1772,7 @@ export class Session {
     const { player, run } = this;
     if (!player || !run) return undefined;
     const alchemist = player.hero === Hero.Oswin;
-    const long = run.room === RoomSize.Squad || run.room === RoomSize.Full;
+    const long = isLong(run.room);
     const most = (potion: number) =>
       (potion === Potion.Healing && long ? LONG_RUN_HEALS : MAX_POTIONS) +
       (alchemist ? ALCHEMIST_MORE_POTIONS : 0);
@@ -2354,7 +2377,10 @@ export class Session {
     const { run, monsters, rollup } = this;
     if (!run || !monsters || !rollup || this.stage !== "playing") return;
     if (this.looksOver()) {
-      this.closing ??= this.attempt(() => this.close()).finally(() => (this.closing = undefined));
+      // Every step of the way home can be taken up where it stopped.
+      this.closing ??= this.attempt(() => this.close(), LOOKS).finally(
+        () => (this.closing = undefined),
+      );
       return;
     }
     // Without the crank, each player's page keeps the monsters moving.
@@ -2511,6 +2537,9 @@ export class Session {
         address,
         role: AccountRole.WRITABLE,
       }));
+      // After a run that never began, what the hero's arm gave for it goes back in.
+      const unused = this.run.endsAtSlot === 0n && this.player.armLeft > 0;
+      const arm = unused ? await armWornBy(this.solana, this.owner, player) : [];
       await this.pay(async () => {
         const close = await getClosePlayerInstructionAsync({
           run,
@@ -2524,7 +2553,7 @@ export class Session {
           walletHeller,
           bag: await this.bagOf(),
         });
-        return [{ ...close, accounts: [...close.accounts, ...named] }];
+        return [{ ...close, accounts: [...close.accounts, ...named, ...arm] }];
       }).catch(async (error) => {
         // The crank closes for whoever takes too long. Then it is done all the same.
         if ((await this.atHome(player)).exists) throw error;
@@ -2621,8 +2650,8 @@ export class Session {
       await leg();
     } catch (error) {
       console.error(error);
-      // A look that the network dropped is taken again before the player hears of it.
-      if (tries > 1 && isSolanaError(error)) {
+      // What the network dropped is tried again before the player hears of it.
+      if (tries > 1 && (isSolanaError(error) || error instanceof TypeError)) {
         await sleep(LOOK_AGAIN_MS);
         return this.attempt(leg, tries - 1);
       }

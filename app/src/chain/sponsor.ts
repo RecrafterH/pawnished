@@ -73,6 +73,8 @@ export class Sponsor {
     if (!reply.ok) {
       const message = told.error ?? `The payer service does not answer (${reply.status}).`;
       if (reply.status === 503) throw new NotPaying(message);
+      // An allowance used up is worded for the player.
+      if (reply.status === 429) throw new Error(message);
       const refused = refusal({ message });
       if (refused) throw refused;
       // Why the service said no is for whoever runs it, not for the player.
@@ -83,6 +85,12 @@ export class Sponsor {
     if (!told.transaction) return;
     if (!wallet) throw new Error("A signature is missing.");
     const paid = getTransactionDecoder().decode(getBase64Encoder().encode(told.transaction));
+    // The wallet is shown what we made, with the team's signature and nothing else.
+    const ours = signed.messageBytes;
+    const same =
+      paid.messageBytes.length === ours.length &&
+      paid.messageBytes.every((byte, i) => byte === ours[i]);
+    if (!same) throw new Error("The payer service sent back something else. Nothing was signed.");
     this.asking = true;
     const [whole] = await wallet
       .modifyAndSignTransactions([paid])

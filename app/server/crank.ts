@@ -1,7 +1,8 @@
 // The crank: does for every run what must happen whether or not its players
 // are still at their pages. It moves the monsters, asks the oracle for the
 // tide, sends a room down that is slow to start, ends a run when its time is
-// up, and brings every player home and pays them out.
+// up, brings every player home and pays them out with their errand, and
+// clears away the errands that were left behind.
 //
 // All of that is open to anyone by the program's own rules, so the crank
 // holds nothing worth taking: on the rollups it signs with a key it makes up
@@ -15,22 +16,30 @@ import {
   createSolanaRpc,
   fetchEncodedAccounts,
   generateKeyPairSigner,
+  getBase58Decoder,
+  parseBase64RpcAccount,
   type Account,
   type Address,
-  type MaybeEncodedAccount,
+  type Base58EncodedBytes,
   type Instruction,
+  type MaybeEncodedAccount,
 } from "@solana/kit";
 import { contractOf, earnedTicket, writeTicket } from "../src/chain/contracts";
 import { ROLLUPS, SOLANA } from "../src/chain/endpoints";
+import { errandOf, openErrand, paidWith } from "../src/chain/errand";
 import { Refused } from "../src/chain/errors";
+import { armWornBy } from "../src/chain/gear";
 import { Heller } from "../src/chain/heller";
 import { beganAtSlot, runsHeld, seated } from "../src/chain/lobbies";
 import { Rollup } from "../src/chain/rollup";
 import { Sponsor } from "../src/chain/sponsor";
 import {
+  decodeErrand,
   decodeMonsters,
   decodePlayerState,
   decodeRun,
+  ERRAND_DISCRIMINATOR,
+  ERRAND_SEALED_SECONDS,
   findMonstersPda,
   findPlayerPda,
   findBagPda,
@@ -38,6 +47,7 @@ import {
   getAskTideInstruction,
   getClosePlayerInstructionAsync,
   getDelegatePlayerInstructionAsync,
+  getDropErrandInstruction,
   getReadyRunInstruction,
   getSettlePlayerInstruction,
   getSettleRunInstruction,
@@ -46,7 +56,6 @@ import {
   PAWNISHED_ERROR__TICKS_BEHIND,
   PAWNISHED_PROGRAM_ADDRESS,
   Phase,
-  PLAYER_HEALTH,
   Region,
   START_SECONDS,
   TICK_SLOTS,
@@ -70,8 +79,20 @@ const TICK_MARGIN_SLOTS = 3;
 const HELP_SECONDS = 10n;
 /** A room that has not begun by now never will, and is called off. */
 const CALL_OFF_SECONDS = START_SECONDS + 5n;
-/** A page pays its own player out and shows what came back. After this long we do it. */
+/**
+ * A page pays its own player out and shows what came back. Once the player
+ * has been back on Solana for this long, we do it.
+ */
 const CLOSE_GRACE_MS = 30_000;
+/**
+ * A player whose errand is still sealed waits for it this long: until
+ * anyone may open it, and a minute for it to come home.
+ */
+const ERRAND_WAIT_MS = Number(ERRAND_SEALED_SECONDS + 60n) * 1000;
+/** How often such an errand is asked for meanwhile. It is refused until its time is up. */
+const ERRAND_ASK_MS = 30_000;
+/** How often the errands that were left behind are looked through. */
+const SWEEP_MS = 60_000;
 /** Our clock can be a moment ahead of the rollup's. Then a run is not over yet, and we ask again. */
 const AHEAD_MS = 250;
 /**
@@ -101,8 +122,12 @@ type Charge = {
   complaint?: string;
 };
 
-/** A run that is back on Solana, and when we first saw each of its players there or on their way. */
-type Ended = Charge & { seen: Map<Address, number> };
+/**
+ * A run that is back on Solana: when we first saw each of its players there
+ * or on their way, when we first saw each of them back, and when we last
+ * asked for the errand of one who waits for it.
+ */
+type Ended = Charge & Record<"seen" | "back" | "asked", Map<Address, number>>;
 
 const key = await generateKeyPairSigner();
 const solana = createSolanaRpc(SOLANA);
@@ -216,6 +241,11 @@ class Watch {
     return this.rollup.send(getSettlePlayerInstruction({ payer: key, run, player }));
   }
 
+  /** Opens an errand on this rollup and sends it home. Refused until anyone may. */
+  async openErrand(errand: Address): Promise<void> {
+    return this.rollup.send(await openErrand(key, errand));
+  }
+
   private async keepLooking(): Promise<never> {
     for (;;) {
       await this.look().catch((error) =>
@@ -266,7 +296,9 @@ class Watch {
     charge.waveAsked = Math.max(charge.waveAsked, monsters.tideAsked);
     charge.deserted = players.every((account) => {
       const player = decodePlayerState(account).data;
-      return player.leftAtSlot !== 0n || monsters.damage[player.seat] >= PLAYER_HEALTH;
+      // Each hero has a health of their own, which the monsters' account keeps.
+      const { damage, health } = monsters;
+      return player.leftAtSlot !== 0n || damage[player.seat] >= health[player.seat];
     });
   }
 
@@ -373,7 +405,12 @@ async function lookHome(watches: ReadonlyMap<Region, Watch>, heller: Heller): Pr
     if (!ended.some((account) => account.address === address)) home.delete(address);
   }
   for (const account of ended) {
-    const charge = home.get(account.address) ?? { ...(await chargeOf(account)), seen: new Map() };
+    const charge = home.get(account.address) ?? {
+      ...(await chargeOf(account)),
+      seen: new Map(),
+      back: new Map(),
+      asked: new Map(),
+    };
     home.set(account.address, charge);
     await attend(charge, async () => {
       const players = await fetchEncodedAccounts(solana, charge.players, {
@@ -407,25 +444,56 @@ async function bringHome(
     if (!watch) throw new Error("its rollup does not answer");
     return watch.settlePlayer(run, player.address);
   }
-  if (waited < CLOSE_GRACE_MS) return;
+  // The page's own way takes a while from here: it waits for the errand too.
+  if (!charge.back.has(player.address)) charge.back.set(player.address, Date.now());
+  const home = Date.now() - charge.back.get(player.address)!;
+  if (home < CLOSE_GRACE_MS) return;
   const seat = decodePlayerState(player).data;
   const { wallet, rentPayer } = seat;
   const sponsor = await Sponsor.find(PAYER_URL);
-  await sponsor.send([
-    await getClosePlayerInstructionAsync({
-      run,
-      monsters,
-      player: player.address,
-      contract: await contractOf(wallet, seat.hero),
-      record: (await findRecordPda({ wallet }))[0],
-      playerRent: rentPayer,
-      runRent: charge.run.rentPayer,
-      mint: heller.mint,
-      walletHeller: await heller.accountOf(wallet),
-      bag: (await findBagPda({ wallet }))[0],
-    }),
+  const [walletHeller, errand] = await Promise.all([
+    heller.accountOf(wallet),
+    errandOf(run, wallet),
   ]);
-  say(charge, `paid out ${wallet}`);
+  const [purse, sheet] = await fetchEncodedAccounts(solana, [walletHeller, errand], {
+    commitment: "confirmed",
+  });
+  // An errand that is back is paid with the player. One that is still
+  // sealed is opened as soon as anyone may, and the player waits for it:
+  // their toll refund hangs on it. Only one that never comes is left out.
+  const opened = sheet.exists && sheet.programAddress === PAWNISHED_PROGRAM_ADDRESS;
+  if (sheet.exists && !opened && home < ERRAND_WAIT_MS) {
+    if (Date.now() - (charge.asked.get(player.address) ?? 0) < ERRAND_ASK_MS) return;
+    charge.asked.set(player.address, Date.now());
+    const watch = watches.get(Region.Private);
+    return watch?.openErrand(errand).catch(() => {});
+  }
+  const named = (opened ? await paidWith(errand, wallet) : []).map((address) => ({
+    address,
+    role: AccountRole.WRITABLE,
+  }));
+  // After a run that never began, what the hero's arm gave for it goes back in.
+  const unused = charge.run.endsAtSlot === 0n && seat.armLeft > 0;
+  const arm = unused ? await armWornBy(solana, wallet, player.address) : [];
+  const close = await getClosePlayerInstructionAsync({
+    run,
+    monsters,
+    player: player.address,
+    contract: await contractOf(wallet, seat.hero),
+    record: (await findRecordPda({ wallet }))[0],
+    playerRent: rentPayer,
+    runRent: charge.run.rentPayer,
+    mint: heller.mint,
+    walletHeller,
+    bag: (await findBagPda({ wallet }))[0],
+  });
+  await sponsor.send([
+    // Whoever closed their HELLER account meanwhile gets one to be paid into.
+    // The faucet is the one instruction of ours that opens it.
+    ...(purse.exists ? [] : [await heller.claim(sponsor.signer, wallet)]),
+    { ...close, accounts: [...close.accounts, ...named, ...arm] },
+  ]);
+  say(charge, `paid out ${wallet}${opened ? " with their errand" : ""}`);
   if (!earnedTicket(seat)) return;
   // The payout does not wait for it. If this fails, the game's page writes
   // it out the next time the wallet comes by.
@@ -435,13 +503,67 @@ async function bringHome(
   say(charge, `wrote out a pawn ticket for ${wallet}`);
 }
 
+/**
+ * Clears away the errands that were left behind on Solana: one whose
+ * player left the lobby or was paid out without it is closed, and its rent
+ * goes to whoever paid it.
+ */
+async function sweepErrands(): Promise<void> {
+  const found = await solana
+    .getProgramAccounts(PAWNISHED_PROGRAM_ADDRESS, {
+      encoding: "base64",
+      commitment: "confirmed",
+      filters: [
+        {
+          memcmp: {
+            offset: 0n,
+            bytes: getBase58Decoder().decode(ERRAND_DISCRIMINATOR) as Base58EncodedBytes,
+            encoding: "base58",
+          },
+        },
+      ],
+    })
+    .send();
+  // One written by an older build of the program is not ours to read.
+  const errands = found.flatMap(({ pubkey, account }) => {
+    try {
+      return [decodeErrand(parseBase64RpcAccount(pubkey, account))];
+    } catch {
+      return [];
+    }
+  });
+  const players = await Promise.all(
+    errands.map(async ({ data }) => (await findPlayerPda(data))[0]),
+  );
+  const seats = await fetchEncodedAccounts(solana, players, { commitment: "confirmed" });
+  // One whose player is still to be paid is paid with them, and stays.
+  const left = errands.flatMap((errand, i) => (seats[i].exists ? [] : [{ errand, i }]));
+  if (left.length === 0) return;
+  const sponsor = await Sponsor.find(PAYER_URL);
+  for (const {
+    errand: { address: errand, data },
+    i,
+  } of left) {
+    const drop = getDropErrandInstruction({ errand, player: players[i], rent: data.rentPayer });
+    await sponsor.send([drop]).then(
+      () => console.log(`closed the errand ${errand}`),
+      (error) => console.warn(`could not close the errand ${errand}:`, error),
+    );
+  }
+}
+
 const heller = await firstAnswer("Solana", () => Heller.find());
 const watches = new Map<Region, Watch>();
 for (const region of [Region.Asia, Region.Europe, Region.America, Region.Private]) {
   void Watch.open(region).then((watch) => watches.set(region, watch));
 }
 console.log(`cranking as ${key.address}, paying through ${PAYER_URL}`);
+let sweptAt = 0;
 for (;;) {
   await lookHome(watches, heller).catch((error) => console.warn("home look failed:", error));
+  if (Date.now() - sweptAt >= SWEEP_MS) {
+    sweptAt = Date.now();
+    await sweepErrands().catch((error) => console.warn("errand sweep failed:", error));
+  }
   await sleep(HOME_LOOK_MS);
 }

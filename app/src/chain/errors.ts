@@ -39,5 +39,7 @@ export function inWords(error: unknown): string {
   if (error instanceof Refused) return text;
   if (/reject|denied|declin|cancel/i.test(text)) return "Cancelled. Nothing was sent.";
   if (isSolanaError(error)) return "Solana did not take that. Try once more.";
+  // What a browser says when a request never got out.
+  if (error instanceof TypeError) return "The network did not answer. Try once more.";
   return text;
 }

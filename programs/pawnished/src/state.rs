@@ -58,8 +58,8 @@ impl RoomSize {
 
     pub fn run_slots(self) -> u64 {
         match self {
-            RoomSize::Solo | RoomSize::Duel => 180 * SLOTS_PER_SECOND,
-            RoomSize::Squad | RoomSize::Full => 300 * SLOTS_PER_SECOND,
+            RoomSize::Solo | RoomSize::Duel => RUN_SECONDS * SLOTS_PER_SECOND,
+            RoomSize::Squad | RoomSize::Full => LONG_RUN_SECONDS * SLOTS_PER_SECOND,
         }
     }
 
@@ -104,26 +104,15 @@ impl RoomSize {
         }
     }
 
-    /// The hits the Mintmaster takes. Three to a third of them, so that he
-    /// spills a fragment at each. A hero alone meets a weaker one.
+    /// The hits the dungeon's master takes.
     pub fn master_health(self) -> u8 {
-        match self {
-            RoomSize::Solo => 12,
-            RoomSize::Duel => 18,
-            RoomSize::Squad => 30,
-            RoomSize::Full => 48,
-        }
+        MASTER_HEALTH[self as usize]
     }
 
     /// How many kills pay in full before a run's monsters have left all
-    /// their dust. More of them wait on a map than that, so a dungeon is
-    /// never empty, but they do not make a run pay more.
+    /// their dust.
     pub fn paid_kills(self) -> u64 {
-        match self {
-            RoomSize::Solo | RoomSize::Duel => 7,
-            RoomSize::Squad => 17,
-            RoomSize::Full => 24,
-        }
+        PAID_KILLS[self as usize]
     }
 
     /// How much of a run passes between two calls on the loans.
@@ -135,8 +124,8 @@ impl RoomSize {
     /// of their players get out.
     pub fn gate_slots(self) -> u64 {
         match self {
-            RoomSize::Solo | RoomSize::Duel => self.run_slots() * 40 / 100,
-            RoomSize::Squad | RoomSize::Full => self.run_slots() * 30 / 100,
+            RoomSize::Solo | RoomSize::Duel => self.run_slots() * GATE_PERCENT / 100,
+            RoomSize::Squad | RoomSize::Full => self.run_slots() * LONG_GATE_PERCENT / 100,
         }
     }
 }
@@ -225,6 +214,17 @@ impl Gear {
             Gear::Pike => "Pike",
             Gear::Lash => "The Usurer's Lash",
             Gear::Blade => "Brimstone Blade",
+        }
+    }
+
+    /// The dungeon it can only come from, by the name on its ticket. What
+    /// a chest may hold in any of them comes from none in particular.
+    pub const fn found_in(self) -> Option<&'static str> {
+        match self {
+            Gear::Hammer => Some("The Old Mint"),
+            Gear::Fang => Some("Blackwood"),
+            Gear::Scale | Gear::Blade => Some("The Dragon's Hoard"),
+            _ => None,
         }
     }
 
