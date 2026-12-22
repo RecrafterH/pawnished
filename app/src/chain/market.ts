@@ -35,7 +35,7 @@ export const GOODS = [
     piece: 1n,
     band: [DUST_FLOOR_BPS, DUST_CEILING_BPS],
     pressure: SALE_PRESSURE_BPS,
-    up: "A buyer from the surface wants dust",
+    up: "A buyer from the surface is asking",
     down: "The Mint has dust enough for now",
     from: "Slimes and chests leave it",
   },
@@ -78,8 +78,11 @@ function markAt(market: Market, wave: number): bigint {
   return BigInt(market.marks[Math.min(Math.max(wave - market.wave, 0), 2)]);
 }
 
-/** The tide moves from one mark to the next in a straight line. */
-function tide(market: Market, tick: number): bigint {
+/**
+ * The tide alone at a tick: where the price stands when nobody has sold. It
+ * moves from one mark to the next in a straight line.
+ */
+export function tide(market: Market, tick: number): bigint {
   const [wave, into] = [Math.floor(tick / TIDE_TICKS), BigInt(tick % TIDE_TICKS)];
   const span = BigInt(TIDE_TICKS);
   return (markAt(market, wave) * (span - into) + markAt(market, wave + 1) * into) / span;
@@ -88,11 +91,6 @@ function tide(market: Market, tick: number): bigint {
 function pressureAt(market: Market, tick: number): bigint {
   const eased = BigInt(Math.max(0, tick - market.tick)) * PRESSURE_EASE_BPS;
   return eased > market.pressure ? 0n : BigInt(market.pressure) - eased;
-}
-
-/** The tide alone at a tick: where the price stands when nobody has sold. */
-export function tideAt(market: Market, tick: number): bigint {
-  return tide(market, tick);
 }
 
 /** The price at a tick, in hundredths of a percent of par. */

@@ -112,6 +112,14 @@ impl Kind {
         matches!(self, Kind::Mintmaster | Kind::Alpha | Kind::Dragon)
     }
 
+    /// Whether it may stand right beside the gate, so that a hero waiting
+    /// there is not safe from it: a bot, an imp, a thief, all of which can
+    /// be killed. Whatever leaps or shoots reaches the gate from further
+    /// off, and a hound must never be able to wall a hero out.
+    fn reaches_the_gate(self) -> bool {
+        self.steals() || matches!(self, Kind::Bot | Kind::Imp)
+    }
+
     /// Whether it goes for a hero's purse and not for their health.
     fn steals(self) -> bool {
         matches!(self, Kind::Pinchbat | Kind::Wisp | Kind::Armoured)
@@ -684,10 +692,15 @@ impl Monsters {
         Ok(chest.ok_or(PawnError::NoChest)?)
     }
 
-    /// Whether a monster may step on a tile.
-    fn is_free(&self, map: &Map, players: Players, x: u8, y: u8) -> bool {
+    /// Whether a monster of a kind may step on a tile. None stands where a
+    /// hero leaves from.
+    fn is_free(&self, map: &Map, players: Players, kind: Kind, x: u8, y: u8) -> bool {
+        let kept_off = match kind.reaches_the_gate() {
+            true => map.at_gate(x, y),
+            false => map.by_gate(x, y),
+        };
         !self.is_solid(map, x, y)
-            && !map.by_gate(x, y)
+            && !kept_off
             && self.at(x, y).is_none()
             && self.player_at(players, x, y).is_none()
     }
@@ -922,12 +935,19 @@ impl Monsters {
                         // A step that brings it no nearer is a step along a
                         // wall. After too many of those it has lost them,
                         // and the Usurer sends it out of another lair.
+                        // Within a charge of them such a step counts for a
+                        // little less: by the gate that is as near as it may
+                        // come, and it has to get in line. Still more than a
+                        // step nearer takes off, so one that paces to and fro
+                        // behind a wall is sent off in the end.
                         let lost = monster.home.map_or(0, |[steps, _]| steps);
-                        let lost = if gap((monster.x, monster.y)) < was {
+                        let near = gap((monster.x, monster.y));
+                        let astray = HOUND_ASTRAY - u8::from(near <= HOUND_REACH);
+                        let lost = if near < was {
                             lost.saturating_sub(1)
                         } else {
                             // No further than lost: it may wait there for a lair to come free.
-                            (lost + HOUND_ASTRAY).min(HOUND_LOST)
+                            (lost + astray).min(HOUND_LOST)
                         };
                         monster.home = Some([lost, 0]);
                         if lost >= HOUND_LOST {
@@ -1071,7 +1091,7 @@ impl Monsters {
     ) -> Option<(u8, u8)> {
         let sides = Direction::ALL.into_iter().map(|side| side.from(x, y));
         sides
-            .filter(|&(x, y)| self.is_free(map, players, x, y))
+            .filter(|&(x, y)| self.is_free(map, players, monster.kind, x, y))
             .min_by_key(|&(x, y)| monster.x.abs_diff(x) + monster.y.abs_diff(y))
     }
 
@@ -1093,7 +1113,7 @@ impl Monsters {
                 continue;
             }
             let (x, y) = direction.from(x, y);
-            if !self.is_free(map, players, x, y) {
+            if !self.is_free(map, players, kind, x, y) {
                 continue;
             }
             let Some(i) = dead.find(|&i| self.list[i].health == 0) else {
@@ -1160,7 +1180,7 @@ impl Monsters {
         Direction::ALL
             .iter()
             .map(|direction| direction.from(bat.x, bat.y))
-            .filter(|&(x, y)| self.is_free(map, players, x, y))
+            .filter(|&(x, y)| self.is_free(map, players, bat.kind, x, y))
             .max_by_key(gap)
             .filter(|there| gap(there) > gap(&here))
             .unwrap_or(here)
@@ -1180,12 +1200,12 @@ impl Monsters {
         let ahead = slime.facing.from(slime.x, slime.y);
         let on = slime.kind == Kind::Bot
             && from_home(ahead.0, ahead.1) <= leash
-            && self.is_free(map, players, ahead.0, ahead.1);
+            && self.is_free(map, players, slime.kind, ahead.0, ahead.1);
         if on {
             return ahead;
         }
         let (x, y) = Direction::ALL[self.dice.below(4) as usize].from(slime.x, slime.y);
-        if from_home(x, y) <= leash && self.is_free(map, players, x, y) {
+        if from_home(x, y) <= leash && self.is_free(map, players, slime.kind, x, y) {
             (x, y)
         } else {
             (slime.x, slime.y)
@@ -1286,7 +1306,7 @@ impl Monsters {
         ways((slime.x, slime.y), to)
             .iter()
             .map(|direction| direction.from(slime.x, slime.y))
-            .find(|&(x, y)| self.is_free(map, players, x, y))
+            .find(|&(x, y)| self.is_free(map, players, slime.kind, x, y))
             .unwrap_or((slime.x, slime.y))
     }
 
@@ -1311,7 +1331,7 @@ impl Monsters {
             .filter(|&&way| way != back)
             .chain(&[back])
             .map(|&way| (way.from(from.0, from.1), way))
-            .find(|&((x, y), _)| self.is_free(map, players, x, y))
+            .find(|&((x, y), _)| self.is_free(map, players, hound.kind, x, y))
             .unwrap_or((from, hound.facing))
     }
 
@@ -1399,7 +1419,7 @@ impl Monsters {
             };
             for _ in 0..push {
                 let (x, y) = swing.direction.from(monster.x, monster.y);
-                if !self.is_free(map, players, x, y) {
+                if !self.is_free(map, players, kind, x, y) {
                     break;
                 }
                 (monster.x, monster.y) = (x, y);
@@ -1442,7 +1462,7 @@ impl Monsters {
             return;
         }
         let (x, y) = direction.opposite().from(monster.x, monster.y);
-        if self.is_free(&Map::of(run), players, x, y) {
+        if self.is_free(&Map::of(run), players, kind, x, y) {
             (self.list[i].x, self.list[i].y) = (x, y);
         }
     }
@@ -1729,7 +1749,9 @@ fn aim(map: &Map, monster: Monster, prey: (u8, u8)) -> Option<Direction> {
             let burns = |&way: &Direction| blaze(map, monster, way).any(|at| at == prey);
             return Direction::ALL.into_iter().find(burns);
         }
-        Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha => monster.kind.leap().0,
+        Kind::Slime | Kind::Hoarder | Kind::Werewolf | Kind::Alpha | Kind::Hound => {
+            monster.kind.leap().0
+        }
         Kind::Bot => 1,
         Kind::Safeback => return beside(from, prey).then(|| toward(from, prey)),
         Kind::Mintmaster => {

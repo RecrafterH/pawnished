@@ -18,6 +18,14 @@ import { compose, sendSigned } from "./solana";
 export class NotPaying extends Error {}
 
 /**
+ * How long the payer service is waited for. It gives a transaction a minute
+ * to land, so this is longer: past it, the connection itself has stalled.
+ */
+const PAYER_MS = 90_000;
+/** How long the payer service is given to say whether it pays at all, and Solana for a blockhash. */
+const ASK_MS = 5_000;
+
+/**
  * The team's wallet, reached through the payer service. Players own no SOL:
  * whatever happens on Solana is paid by the team, and signed by the player
  * only where the program asks for their word.
@@ -52,7 +60,7 @@ export class Sponsor {
   /** Whether the team has the coin to open new runs just now. No answer counts as no. */
   async pays(): Promise<boolean> {
     try {
-      const reply = await fetch(this.url);
+      const reply = await fetch(this.url, { signal: AbortSignal.timeout(ASK_MS) });
       return reply.ok && ((await reply.json()) as { paying: boolean }).paying;
     } catch {
       return false;
@@ -67,7 +75,9 @@ export class Sponsor {
    * if the program said no. Resolves to its signature.
    */
   async send(instructions: Instruction[], wallet?: TransactionModifyingSigner): Promise<string> {
-    const { value: blockhash } = await this.rpc.getLatestBlockhash().send();
+    const { value: blockhash } = await this.rpc
+      .getLatestBlockhash()
+      .send({ abortSignal: AbortSignal.timeout(ASK_MS) });
     const signed = await partiallySignTransactionMessageWithSigners(
       compose(this.signer, blockhash, instructions),
     );
@@ -75,7 +85,12 @@ export class Sponsor {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(signed) }),
-    }).catch(() => {
+      signal: AbortSignal.timeout(PAYER_MS),
+    }).catch((error) => {
+      // Given up on, it may still have been sent: the wallet must not pay for it a second time.
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        throw new Error("The payer did not answer. Try once more.");
+      }
       throw new NotPaying("The payer service does not answer.");
     });
     const told = (await reply.json().catch(() => ({}))) as {
@@ -85,9 +100,14 @@ export class Sponsor {
     };
     if (!reply.ok) {
       const message = told.error ?? `The payer service does not answer (${reply.status}).`;
-      if (reply.status === 503) throw new NotPaying(message);
+      // A bare 502 is the host in front of a service that is away: nothing was sent.
+      if (reply.status === 503 || (reply.status === 502 && !told.error)) {
+        throw new NotPaying(message);
+      }
       // An allowance used up is worded for the player.
       if (reply.status === 429) throw new Error(message);
+      // Its own 502: sent, but Solana said nothing. It may well be in, and another try finds out.
+      if (reply.status === 502) throw new Error("Solana did not answer in time. Try once more.");
       const refused = refusal({ message });
       if (refused) throw refused;
       // Why the service said no is for whoever runs it, not for the player.

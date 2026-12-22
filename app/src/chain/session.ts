@@ -116,6 +116,7 @@ import {
   TICK_SLOTS,
   TOLL_BURN_PERCENT,
   LATE_TOLL_PERCENT,
+  TOLL_CAP_PERCENT,
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
   type Chest,
@@ -150,7 +151,7 @@ import {
 import { TOWN_WARE_PRICES, WARE_LIMITS, WARE_PRICES, type Stock } from "../wares";
 import { nearestRegion, ROLLUPS, SOLANA } from "./endpoints";
 import { inWords, Refused } from "./errors";
-import { GOODS, priceAt, salePrice, tideAt } from "./market";
+import { GOODS, priceAt, salePrice, tide } from "./market";
 import { nameless, Names, Taken } from "./names";
 import type { Heller } from "./heller";
 import {
@@ -254,6 +255,11 @@ const PRICE_SWING_PERCENT =
   1n;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * How long the way down waits for an errand. A later one still counts: it
+ * can only land while the room is a lobby, so the run finds it as it starts.
+ */
+const ERRAND_WAIT_MS = 8_000;
 /** How long a full room waits for the errand of whoever sat down last. */
 const ERRAND_GRACE_MS = 4000;
 /** How often a player alone at a door looks for an older room to wait in instead. */
@@ -447,6 +453,8 @@ export class Session {
   bumped?: { x: number; y: number };
   /** A tile the hero tried to step onto and a monster stood on, for the scene to show, and when. */
   leaned?: { x: number; y: number };
+  /** Whether a Safeback's shell has turned one of the hero's blows aside. */
+  shrugged = false;
   /** The seat of the rival a bounty is aimed at, until it is put or called off. The scene rings them. */
   aimedAt?: number;
   private leanedAt = 0;
@@ -750,14 +758,14 @@ export class Session {
   /**
    * Takes an errand from the Usurer while the room waits. The team pays for
    * it as it paid for the seat. An errand is a bonus: if the room went down
-   * in that moment, or the team is not paying, the player goes without.
+   * in that moment, or the team is not paying, the player goes without, and
+   * a slow one is not waited for.
    */
   private async takeErrand(): Promise<void> {
-    try {
-      await this.sponsor.send(await this.errandFor(this.sponsor.signer));
-    } catch (error) {
-      console.warn("no errand this run:", error);
-    }
+    const taking = this.errandFor(this.sponsor.signer)
+      .then((instructions) => this.sponsor.send(instructions))
+      .catch((error) => console.warn("no errand this run:", error));
+    await Promise.race([taking, sleep(ERRAND_WAIT_MS)]);
   }
 
   /** Takes a seat in a lobby. False if there was none left to take. */
@@ -871,7 +879,8 @@ export class Session {
     } catch (error) {
       // If someone else was quicker, the next look at the lobby shows the room has gone.
       const quicker = error instanceof Refused && error.code === PAWNISHED_ERROR__ALREADY_STARTED;
-      if (!quicker) this.note = inWords(error);
+      // By now the room may be on its way down all the same: then there is nothing to say.
+      if (!quicker && this.stage === "waiting") this.note = inWords(error);
     } finally {
       this.signing = false;
     }
@@ -1511,7 +1520,9 @@ export class Session {
       this.tollAt(run, slot),
       carried - run.purse - this.debtAt(run, player, slot),
     ];
-    return made <= 0n ? 0n : made < toll ? made : toll;
+    // At most a share of what was made, as on the program.
+    const most = (made * TOLL_CAP_PERCENT) / 100n;
+    return made <= 0n ? 0n : most < toll ? most : toll;
   }
 
   /** What the hero would pay at the gate right now, with the pouch sold there. */
@@ -1840,7 +1851,7 @@ export class Session {
     const ends = (Math.floor(tick / TIDE_TICKS) + 1) * TIDE_TICKS;
     if (ends - tick > TURN_NEWS_TICKS) return undefined;
     const market = monsters.markets[good];
-    return tideAt(market, ends + TIDE_TICKS) - tideAt(market, ends);
+    return tide(market, ends + TIDE_TICKS) - tide(market, ends);
   }
 
   /** The good this run is after: what leaves it, leaves more of it. */

@@ -14,6 +14,7 @@ import {
   NAME_MAX,
   NAME_MIN,
 } from "../generated";
+import { each } from "./solana";
 
 /** What a wallet is called until it takes a name: a word and four digits of its own. */
 export function nameless(wallet: Address, guest = false): string {
@@ -75,10 +76,9 @@ export class Names {
     fresh.forEach((wallet) => this.asked.add(wallet));
     try {
       const at = await Promise.all(fresh.map((wallet) => findProfilePda({ wallet })));
-      const profiles = await fetchAllMaybeProfile(
-        this.rpc,
+      const profiles = await each(
         at.map(([address]) => address),
-        { commitment: "confirmed" },
+        (some) => fetchAllMaybeProfile(this.rpc, some, { commitment: "confirmed" }),
       );
       for (const profile of profiles) {
         if (profile.exists) this.taken.set(profile.data.wallet, profile.data.name);

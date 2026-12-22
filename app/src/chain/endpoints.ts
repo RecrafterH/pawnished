@@ -37,6 +37,8 @@ export const SIGNED_IN_ONLY = ROLLUPS[Region.Private];
 
 /** How many answers from each rollup are timed, of which the quickest counts. */
 const SAMPLES = 3;
+/** How long one answer is waited for. A rollup that gives none counts as out of reach. */
+const PING_MS = 5_000;
 /** How often the rollups are timed again, more carefully, while the page is looked at. */
 const AGAIN_MS = 60_000;
 /** Another region is only gone to when it answers at least this much quicker, in percent. */
@@ -52,6 +54,7 @@ async function ping(url: string, samples: number): Promise<number> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot" }),
+      signal: AbortSignal.timeout(PING_MS),
     }).then((reply) => reply.arrayBuffer());
   try {
     // The first request also opens the connection, so only those after it are timed.

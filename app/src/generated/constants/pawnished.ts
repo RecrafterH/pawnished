@@ -529,6 +529,8 @@ export const TOKEN_PERCENT: bigint = 20n;
 
 export const TOLL_BURN_PERCENT: bigint = 5n;
 
+export const TOLL_CAP_PERCENT: bigint = 80n;
+
 export const TOLL_END_PERCENT: bigint = 10n;
 
 export const TOLL_START_PERCENT: bigint = 160n;

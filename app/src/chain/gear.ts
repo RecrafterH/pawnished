@@ -38,6 +38,7 @@ import {
   STUB_HOLD_SLOTS,
   TICKET_SEED,
 } from "../generated";
+import { each } from "./solana";
 
 export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" as Address;
 /** What a stub names as its wearer before anyone has worn the ticket. */
@@ -238,7 +239,9 @@ export type Tickets = { held: Ticket[]; once: Ticket["gear"][] };
 
 /** What is left in each of these arms, by the record of its charges. */
 export async function leftIn(rpc: Rpc<SolanaRpcApi>, records: Address[]) {
-  const read = await fetchAllMaybeCharges(rpc, records, { commitment: "confirmed" });
+  const read = await each(records, (some) =>
+    fetchAllMaybeCharges(rpc, some, { commitment: "confirmed" }),
+  );
   return new Map(read.map((charges) => [charges.address, charges.exists ? charges.data.left : 0]));
 }
 
@@ -265,10 +268,9 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
   if (single.length === 0) return { held: [], once: [] };
 
   const places = await Promise.all(single.map(({ mint }) => findStubPda({ mint })));
-  const stubs = await fetchAllMaybeStub(
-    rpc,
+  const stubs = await each(
     places.map(([stub]) => stub),
-    { commitment: "confirmed" },
+    (some) => fetchAllMaybeStub(rpc, some, { commitment: "confirmed" }),
   );
   const all = single.flatMap((token, i) => {
     const stub = stubs[i];
@@ -278,10 +280,9 @@ export async function ticketsOf(rpc: Rpc<SolanaRpcApi>, wallet: Address): Promis
   const kept = all.filter(({ gone }) => !gone);
   // A ticket is its last wearer's until their run is paid out, or a day is over.
   const [wearers, slot] = await Promise.all([
-    fetchEncodedAccounts(
-      rpc,
+    each(
       kept.map(({ stub }) => stub.data.wearer),
-      { commitment: "confirmed" },
+      (some) => fetchEncodedAccounts(rpc, some, { commitment: "confirmed" }),
     ),
     rpc.getSlot({ commitment: "confirmed" }).send(),
   ]);

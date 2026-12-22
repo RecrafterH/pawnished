@@ -169,15 +169,15 @@ fn an_errand_done_gives_the_toll_back() {
     w.set_player(run, &host, |player| player.deeds.chests = 2);
     let toll = out_and_home(&mut w, &host, run);
     let (had, home, supply) = (w.pocket(&wallet), owed(&w, run, &wallet), w.supply());
-    // The toll took all that was made, and left the purse.
-    assert_eq!(home, PURSE);
+    // The toll left a fifth of what was made on top of the purse.
+    assert!(home > PURSE);
     w.close_on_an_errand(run, &wallet).unwrap();
 
     let burned = toll * TOLL_BURN_PERCENT / 100;
     let back = (toll - burned).min(PURSE * ERRAND_REFUND_PERCENT / 100);
     assert!(back > 0);
-    // What comes back is profit, and the Usurer takes his cut of it.
-    let cut = back * pawnished::CUT_PERCENT / 100;
+    // What comes back is profit like the rest, and the Usurer takes his cut of it all.
+    let cut = (home + back - PURSE) * pawnished::CUT_PERCENT / 100;
     assert_eq!(w.pocket(&wallet), had + home + back - cut);
     // The wallet's note says which run it was and what it paid back.
     let asked: Asked = w.read(Base, &asked_address(&wallet));
@@ -197,7 +197,9 @@ fn an_errand_not_done_pays_nothing() {
     out_and_home(&mut w, &host, run);
     let (had, home) = (w.pocket(&wallet), owed(&w, run, &wallet));
     w.close_on_an_errand(run, &wallet).unwrap();
-    assert_eq!(w.pocket(&wallet), had + home);
+    // Only the Usurer's cut of the profit comes off; the errand adds nothing.
+    let cut = (home - PURSE) * pawnished::CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&wallet), had + home - cut);
     let asked: Asked = w.read(Base, &asked_address(&wallet));
     assert_eq!((asked.run, asked.back), (run, 0));
     assert_eq!(w.balance(&errand_address(&run, &wallet)), 0);

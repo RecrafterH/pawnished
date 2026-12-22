@@ -947,6 +947,11 @@ pub const TOLL_END_PERCENT: u64 = 10;
 #[constant]
 pub const LATE_TOLL_PERCENT: u64 = 60;
 
+/// The toll takes at most this share of what a hero made below, so that
+/// whoever made something and walks out takes some of it home.
+#[constant]
+pub const TOLL_CAP_PERCENT: u64 = 80;
+
 /// A hero alone down there pays this share of the toll: nobody is left
 /// behind for them to out-wait, and a fair run should come out ahead.
 #[constant]

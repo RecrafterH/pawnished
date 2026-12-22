@@ -1860,6 +1860,13 @@ pub fn merchant(room: RoomSize) -> (u8, u8) {
         .unwrap()
 }
 
+/// Keeps every blow, grab and levy off the hero in the first seat. Bots,
+/// imps and thieves come right up to the gate, so a test that parks a hero
+/// there to watch something else shields them first.
+pub fn shield(w: &mut World, run: Pubkey) {
+    w.set_monsters(run, |monsters| monsters.guarded_until[0] = u32::MAX);
+}
+
 /// Walks to the gate and waits there until this much of the time the gate
 /// is open has passed, in percent.
 pub fn wait_at_the_gate(w: &mut World, run: Pubkey, who: &Keypair, percent: u64) {

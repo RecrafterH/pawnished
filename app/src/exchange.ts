@@ -111,6 +111,9 @@ function ago(seconds: bigint): string {
   return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
 }
 
+/** How often the open Exchange is looked at afresh. */
+const FRESH_MS = 10_000;
+
 /**
  * The Pawn Exchange, opened from the square on X or its button. Buy shows
  * each kind of ticket at its cheapest price, and every offer of a kind
@@ -118,9 +121,6 @@ function ago(seconds: bigint): string {
  * Every price is in HELLER and is what the buyer pays: the fee comes out of
  * it.
  */
-/** How often the open Exchange is looked at afresh. */
-const FRESH_MS = 10_000;
-
 export function showExchange(session: Session): void {
   const [page, open, lots, note] = [
     element("exchange"),

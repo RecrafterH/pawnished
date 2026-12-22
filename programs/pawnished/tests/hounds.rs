@@ -4,9 +4,9 @@ use {
     common::*,
     pawnished::{
         monsters::{Kind, Monster, HOUNDS, MASTER},
-        HOUNDS_A_HERO, HOUND_HEALTH, HOUND_HIT, HOUND_PACK, HOUND_WAVES, IMP_AFTER_GATE_TICKS,
-        LATE_TOLL_PERCENT, MAX_HOUNDS, MAX_TICKS_PER_CALL, SOLO_TOLL_PERCENT, TICK_SLOTS,
-        TOLL_END_PERCENT, WAKE_DISTANCE,
+        HOUNDS_A_HERO, HOUND_HEALTH, HOUND_HIT, HOUND_PACK, HOUND_REACH, HOUND_WAVES,
+        IMP_AFTER_GATE_TICKS, LATE_TOLL_PERCENT, MAX_HOUNDS, MAX_TICKS_PER_CALL, SOLO_TOLL_PERCENT,
+        TICK_SLOTS, TOLL_END_PERCENT, WAKE_DISTANCE,
     },
     Direction::Left,
 };
@@ -132,6 +132,9 @@ fn a_hound_of_the_first_waves_dies_and_leaves_nothing() {
     let (mut w, host, run) = hound_at_their_side(1);
     let left = w.monsters(run).loot_left;
     for _ in 0..HOUND_HEALTH {
+        // A blow throws it back a tile, and the hero steps after it.
+        let hound = w.monsters(run).list[HOUNDS];
+        walk_to(&mut w, run, &host, (hound.x + 1, hound.y));
         swing(&mut w, run, &host, Left).unwrap();
     }
     assert!(hounds(&w, run).is_empty());
@@ -299,4 +302,53 @@ fn a_late_tick_with_the_hounds_out_fits_the_budget() {
     w.wait_slots(MAX_TICKS_PER_CALL as u64 * TICK_SLOTS);
     w.tick(run).unwrap();
     assert!(w.last_cost < 170_000, "{} units", w.last_cost);
+}
+
+#[test]
+fn a_hound_close_by_behind_a_wall_is_sent_off_in_the_end() {
+    let (mut w, host, run) = before_time_is_up();
+    let map = first_map(RoomSize::Squad);
+    // A hero's tile, and floor within a charge along its row, behind a wall
+    // that a step to the side does not get past.
+    let walled = |(x, y): (u8, u8), to: u8| {
+        let next = if to < x { to + 1 } else { to - 1 };
+        !map.is_wall(x, y)
+            && !map.is_wall(to, y)
+            && (y - 1..=y + 1).all(|row| map.is_wall(next, row))
+    };
+    let ((x, y), from) = (1..u8::MAX)
+        .flat_map(|y| (HOUND_REACH..u8::MAX - HOUND_REACH).map(move |x| (x, y)))
+        .find_map(|at| {
+            let near = (2..=HOUND_REACH).flat_map(|gap| [at.0 - gap, at.0 + gap]);
+            near.into_iter()
+                .find(|&to| walled(at, to))
+                .map(|to| (at, to))
+        })
+        .expect("a wall within a charge of some floor");
+    w.place(run, &host, (x, y));
+    w.set_monsters(run, |monsters| {
+        monsters.hounds = 1;
+        for hound in &mut monsters.list[HOUNDS..] {
+            hound.health = 0;
+        }
+        monsters.list[HOUNDS] = Monster {
+            kind: Kind::Hound,
+            x: from,
+            y,
+            health: HOUND_HEALTH,
+            ..Default::default()
+        };
+    });
+
+    // It may pace there a while, but in the end it comes out of a lair.
+    let mut was = (from, y);
+    for _ in 0..200 {
+        w.ticks(run, 1);
+        let hound = w.monsters(run).list[HOUNDS];
+        if hound.x.abs_diff(was.0) + hound.y.abs_diff(was.1) > 1 {
+            return;
+        }
+        was = (hound.x, hound.y);
+    }
+    panic!("the hound still waits behind the wall");
 }

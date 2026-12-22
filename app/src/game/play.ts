@@ -495,6 +495,8 @@ export class Play extends Phaser.Scene {
   /** Arrows at the edge of the screen: to the open gate, and to the Merchant while there is something to sell. */
   private toGate?: Pointer;
   private toMerchant?: Pointer;
+  /** And one in ember, to a Thornling that aims at the hero from out of sight. */
+  private toThorn?: Pointer;
   private atStall = false;
   private borrowed = 0n;
   private loot: bigint[] = [];
@@ -549,6 +551,7 @@ export class Play extends Phaser.Scene {
     this.walking = new Walking(this);
     this.toGate = new Pointer(this, POINTS.gate);
     this.toMerchant = new Pointer(this, POINTS.merchant);
+    this.toThorn = new Pointer(this);
     this.strike = ["SPACE", "J"].map((name) => this.input.keyboard!.addKey(name));
     // E is also the key of the gate and the Merchant, which the page listens for itself.
     this.open = this.input.keyboard!.addKey("E", false);
@@ -611,6 +614,17 @@ export class Play extends Phaser.Scene {
     );
     this.toMerchant!.point(
       inside && session.bidForAll() > 0n ? this.merchants[0]?.sprite : undefined,
+    );
+    // A thorn flies further than the screen shows.
+    const thorn = session.monsters?.list.find((monster, index) => {
+      const aim = this.aims[index];
+      if (monster.kind !== Kind.Thornling || monster.health === 0 || aim === undefined)
+        return false;
+      const line = floor ? ray(floor, monster, aim, THORNLING_REACH) : [];
+      return line.some(({ x, y }) => x === session.hero.x && y === session.hero.y);
+    });
+    this.toThorn!.point(
+      inside && thorn ? { x: (thorn.x + 0.5) * TILE, y: (thorn.y + 0.5) * TILE } : undefined,
     );
     this.merchants.forEach((merchant) => merchant.notice(this.hero!.sprite));
     const health = session.health();
@@ -1334,6 +1348,7 @@ export class Play extends Phaser.Scene {
     this.purse = undefined;
     this.toGate?.point();
     this.toMerchant?.point();
+    this.toThorn?.point();
     this.unmark();
   }
 
@@ -1472,6 +1487,7 @@ export class Play extends Phaser.Scene {
       if (hit && monster.kind === Kind.Safeback && monster.facing === opposite) {
         this.monsters[index]?.shrug();
         this.sound.play(SHELL.sound, { detune: SHELL.detune });
+        session.shrugged = true;
       }
     });
     // Kestrel's blades go deep into a monster that is winding up at something else.

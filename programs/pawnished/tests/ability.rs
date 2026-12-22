@@ -364,5 +364,4 @@ fn the_heaviest_abilities_fit_a_plain_call() {
     ability(&mut w, run, &host, Right).unwrap();
     assert_eq!(position(&w, run, &host), ahead(4));
     assert!(w.last_cost < 200_000, "the step took {} units", w.last_cost);
-    println!("COST step {}", w.last_cost);
 }

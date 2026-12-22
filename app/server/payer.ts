@@ -29,6 +29,7 @@ import {
   isSolanaError,
   partiallySignTransaction,
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
+  type Base64EncodedWireTransaction,
   type ReadonlyUint8Array,
   type Signature,
   type Transaction,
@@ -56,6 +57,10 @@ const KEY_FILE = process.env.PAYER_KEY ?? new URL("../../keys/sponsor.json", imp
 const MAX_BODY = 2048;
 /** Solana drops a transaction after about a minute. */
 const CONFIRM_MS = 60_000;
+/** How long one look at whether it is in may take. */
+const CHECK_MS = 5_000;
+/** How often a transaction that is not in yet is sent again. */
+const RESEND_MS = 2_000;
 
 /** How often the sponsor's balance is read. */
 const BALANCE_MS = 30_000;
@@ -327,11 +332,25 @@ function isComputeLimit(data: ReadonlyUint8Array): boolean {
   }
 }
 
-async function confirmed(signature: Signature): Promise<void> {
+async function confirmed(signature: Signature, wire: Base64EncodedWireTransaction): Promise<void> {
   const deadline = Date.now() + CONFIRM_MS;
+  let sentAt = Date.now();
   while (Date.now() < deadline) {
-    const { value } = await rpc.getSignatureStatuses([signature]).send();
-    const status = value[0];
+    // A node may drop it on the way. The same bytes have the same signature, so it lands once at most.
+    if (Date.now() - sentAt >= RESEND_MS) {
+      sentAt = Date.now();
+      rpc
+        .sendTransaction(wire, { encoding: "base64", skipPreflight: true })
+        .send()
+        .catch(() => {});
+    }
+    // A check that fails or hangs is asked again: the transaction is out, and most likely in.
+    const left = Math.min(deadline - Date.now(), CHECK_MS);
+    const status = await rpc
+      .getSignatureStatuses([signature])
+      .send({ abortSignal: AbortSignal.timeout(Math.max(left, 1)) })
+      .then(({ value }) => value[0])
+      .catch(() => undefined);
     if (status?.err) {
       const plain = (_: string, value: unknown) =>
         typeof value === "bigint" ? Number(value) : value;
@@ -365,7 +384,7 @@ async function pay(
   } catch (error) {
     throw new Rejected(reason(error));
   }
-  await confirmed(signature);
+  await confirmed(signature, wire);
   return { signature };
 }
 

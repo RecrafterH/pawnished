@@ -17,8 +17,8 @@ const SMALL: u64 = PURSE * 2 / 5;
 const HELLER: u64 = pawnished::HELLER;
 
 /// One hero alone on the squad map, who borrows `loan` if it is any, cannot
-/// be killed, and stands in front of the gate, where no imp gets at
-/// them, until `slots` after it has opened.
+/// be killed, and stands shielded in front of the gate, where no imp gets
+/// at them, until `slots` after it has opened.
 fn after_the_gate(loan: u64, slots: u64) -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
     if loan > 0 {
@@ -26,6 +26,7 @@ fn after_the_gate(loan: u64, slots: u64) -> (World, Keypair, Pubkey) {
         w.borrow(run, &host, loan).unwrap();
     }
     walk_to(&mut w, run, &host, gate(RoomSize::Squad));
+    shield(&mut w, run);
     w.set_monsters(run, |monsters| monsters.health[0] = u16::MAX);
     // The imps are sent a little after the gate has opened.
     let sent = w.run(run).gate_opens_at_slot() + IMP_AFTER_GATE_TICKS as u64 * TICK_SLOTS;

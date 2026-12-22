@@ -19,12 +19,13 @@ export function fitCamera(scene: Phaser.Scene, native = NATIVE_HEIGHT): void {
 /** A dungeon is this much darker than its file says, so that the light of a torch shows on its floor. */
 const DIM = 0.72;
 
-/** Depths: the floor, then everything standing on it by how far down it stands, then the light. */
+/** The floor's depth. Everything standing on it goes by how far down it stands, and the light over all. */
 const FLOOR_DEPTH = -1;
 /** How a map file marks a tile as mirrored: the top bits of its number. */
 const FLIPPED_X = 0x80000000;
 const FLIPPED_Y = 0x40000000;
 const TURNED = 0xe0000000;
+/** The depth of the light, over everything else. */
 export const LIGHT_DEPTH = 1_000_000;
 
 /** The drawn map of the town above the dungeon. */
@@ -314,12 +315,16 @@ export class Dungeon {
           });
         }
         this.swirl = scene.add.sprite(this.gate.x, this.gate.y, SWIRL.key).play(SWIRL.key);
+        // It stands by its foot, as the props do: whatever is beside the arch
+        // is behind its stones, and a hero on the floor before it in front.
+        // A hair past it, so that one level with its last row is behind too.
+        const foot = marker.y + marker.height + 0.5;
         this.things.push(
           decal.setOrigin(0).setDepth(FLOOR_DEPTH),
-          this.gate.setOrigin(0).setDepth(marker.y),
+          this.gate.setOrigin(0).setDepth(foot),
           this.swirl
             .setOrigin(0)
-            .setDepth(marker.y + 0.5)
+            .setDepth(foot + 0.5)
             .setVisible(false),
         );
       }

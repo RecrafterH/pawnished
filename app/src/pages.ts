@@ -2,9 +2,8 @@ import { owing } from "./chain/contracts";
 import { explorer } from "./chain/endpoints";
 import { GEAR, wear, wearsDown } from "./chain/gear";
 import { coins } from "./chain/heller";
-import { PURSE } from "./chain/session";
 import { profitOf, ranked, type WalletRecord } from "./chain/records";
-import type { Session } from "./chain/session";
+import { PURSE, type Session } from "./chain/session";
 import type { Gear, Hero } from "./generated";
 import {
   BOUNTY_CAP_PERCENT,
@@ -22,6 +21,7 @@ import {
   LONG_RUN_SECONDS,
   RUN_SECONDS,
   SOLO_TOLL_PERCENT,
+  TOLL_CAP_PERCENT,
   TOLL_END_PERCENT,
   TOLL_START_PERCENT,
 } from "./generated";
@@ -241,7 +241,7 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "The gate and the toll",
-    `The gate opens part way through the run. With others the toll starts at ${ofPurse(TOLL_START_PERCENT)} and falls to ${ofPurse(TOLL_END_PERCENT)} HELLER by the time the run is up; alone it is ${SOLO_TOLL_PERCENT}% of that. It is never more than you made below: the Tollkeeper does not touch your purse.`,
+    `The gate opens part way through the run. With others the toll starts at ${ofPurse(TOLL_START_PERCENT)} and falls to ${ofPurse(TOLL_END_PERCENT)} HELLER by the time the run is up; alone it is ${SOLO_TOLL_PERCENT}% of that. It never takes more than ${TOLL_CAP_PERCENT}% of what you made below, and never touches your purse: whoever made something takes some of it home. Bots, imps and thieves come right up to the gate, and in overtime the hounds charge whoever stands at it, so waiting there has its price.`,
   ],
   [
     "Loans",
@@ -249,7 +249,7 @@ const RULES: [title: string, text: string][] = [
   ],
   [
     "Liquidation",
-    `When your debt reaches ${LIQUIDATION_PERCENT}% of what you carry, the Usurer comes for it in person and takes what he is owed. ${TOUCHED ? "The Coins button" : "Q"} throws coins in his way to slow him.`,
+    `When your debt reaches ${LIQUIDATION_PERCENT}% of what you carry, the Usurer settles it out of what you carry: he takes at most ${LIQUIDATION_PERCENT}% of it and writes off the rest. Then he comes for you in person, and you fall if he reaches you. ${TOUCHED ? "The Coins button" : "Q"} throws coins in his way to slow him.`,
   ],
   [
     "Bounties",
@@ -305,6 +305,11 @@ export function showRules(): () => void {
 /** Set once this browser has been shown how a run works. */
 const HOW_KEY = "pawnished.how";
 
+/** How a hero is moved, in the words of the screen it is played on. */
+const CONTROLS = TOUCHED
+  ? "The arrows walk; *Strike*, *Ability* and *Use* do the rest."
+  : "*WASD* to walk, *Space* to strike, *C* for your ability, *E* to use.";
+
 /**
  * A run in six steps, in the order it is played: a picture, a heading and
  * a line each. A word between stars stands out, one between bars is a
@@ -315,7 +320,7 @@ const STEPS: [picture: string, title: string, text: string][] = [
   [
     "logo/heller_token_64",
     `Stake ${coins(PURSE)}.`,
-    `Every run puts *${coins(PURSE)}* HELLER of your purse on the line.`,
+    `Every run puts *${coins(PURSE)}* HELLER of your purse on the line. ${CONTROLS}`,
   ],
   [
     "icons/loot_gold_dust_32",
@@ -325,12 +330,12 @@ const STEPS: [picture: string, title: string, text: string][] = [
   [
     "site/step_borrow",
     "Borrow if you dare.",
-    "The Usurer lends: bigger loans, bigger kills. Pay it back at the gate. ~Let the debt catch up and he takes it all.~",
+    "The Usurer lends: bigger loans, bigger kills. Pay it back at the gate. ~Let the debt catch up and he comes to collect it himself.~",
   ],
   [
     "icons/tollkeepers_token_32",
     "The gate opens.",
-    "The toll to leave *falls* the longer you wait, and never takes more than you made. When time runs out his hounds come, and the toll |climbs|.",
+    `The toll to leave *falls* the longer you wait, and never takes more than ${TOLL_CAP_PERCENT}% of what you made. When time runs out his hounds come, and the toll |climbs|.`,
   ],
   [
     "icons/coin_bag_32",
@@ -340,7 +345,7 @@ const STEPS: [picture: string, title: string, text: string][] = [
   [
     "tickets/ticket_hound",
     "Tickets are yours.",
-    "Arms and pets you carry out are pawn tickets in your wallet, *yours for good*. Trade them on the Exchange.",
+    "Arms and pets you carry out are pawn tickets in your wallet, *yours to keep or trade* on the Exchange. Arms wear out with use.",
   ],
 ];
 
@@ -392,8 +397,7 @@ export function showHow(free: () => boolean, numbers: () => void): void {
       return step;
     }),
   );
-  const open = (first = false) => {
-    done.textContent = first ? "Got it · go down" : "Got it";
+  const open = () => {
     page.hidden = false;
   };
   const shut = () => {
@@ -418,6 +422,6 @@ export function showHow(free: () => boolean, numbers: () => void): void {
   const waiting = setInterval(() => {
     if (!free()) return;
     clearInterval(waiting);
-    if (localStorage.getItem(HOW_KEY) === null) open(true);
+    if (localStorage.getItem(HOW_KEY) === null) open();
   }, 300);
 }

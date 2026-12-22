@@ -29,6 +29,7 @@ import {
   type Sale,
 } from "../generated";
 import { GEAR, leftIn, NOBODY, TOKEN_2022, type Ticket } from "./gear";
+import { each } from "./solana";
 
 /** A pawn ticket someone offers on the Pawn Exchange. */
 export type Lot = {
@@ -54,13 +55,6 @@ export type Trade = { sales: Sale[]; lastPrice: bigint[] };
 
 /** What a seller gets of a price: the rest is the exchange fee, which is burned. */
 export const proceeds = (price: bigint) => price - (price * EXCHANGE_FEE_PERCENT) / 100n;
-
-/** Asks for accounts a hundred at a time, which is all a node gives at once. */
-async function each<T>(addresses: Address[], fetch: (some: Address[]) => Promise<T[]>) {
-  const hundreds = [];
-  for (let i = 0; i < addresses.length; i += 100) hundreds.push(addresses.slice(i, i + 100));
-  return (await Promise.all(hundreds.map(fetch))).flat();
-}
 
 /** Where a wallet keeps a pawn ticket. */
 async function heldBy(wallet: Address, mint: Address): Promise<Address> {

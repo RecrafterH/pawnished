@@ -1,3 +1,4 @@
+import { explorer } from "./chain/endpoints";
 import { coins } from "./chain/heller";
 import { Refused } from "./chain/errors";
 import { nameFault, Taken } from "./chain/names";
@@ -17,8 +18,6 @@ const masked = (email: string) => {
 
 /** How long the copy button says that it has copied. */
 const COPIED_MS = 1200;
-const explorer = (address: string) =>
-  `https://explorer.solana.com/address/${address}?cluster=devnet`;
 
 /** How many digits a code has, and how long to wait before asking for another. */
 const CODE_DIGITS = 6;

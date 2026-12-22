@@ -3,8 +3,10 @@ mod common;
 use {
     common::*,
     pawnished::{
-        DEATH_BURN_PERCENT, GATE_SALE_PERCENT, KEPT_ON_DEATH_PERCENT, SLIME_DROP_PERCENT,
-        SOLO_TOLL_PERCENT, TOLL_BURN_PERCENT, TOLL_END_PERCENT, TOLL_START_PERCENT,
+        monsters::{Kind, Monster, Monsters},
+        BOT_HEALTH, DEATH_BURN_PERCENT, GATE_SALE_PERCENT, HELLER, IMP_HEALTH,
+        KEPT_ON_DEATH_PERCENT, PINCHBAT_HEALTH, SLIME_DROP_PERCENT, SOLO_TOLL_PERCENT,
+        TOLL_BURN_PERCENT, TOLL_CAP_PERCENT, TOLL_END_PERCENT, TOLL_START_PERCENT,
     },
 };
 
@@ -82,18 +84,23 @@ fn nobody_leaves_ahead_of_the_monsters() {
 }
 
 #[test]
-fn the_toll_is_never_more_than_was_made_below() {
+fn the_toll_takes_at_most_four_fifths_of_what_was_made_below() {
     let (mut w, host, run) = at_the_gate_with_a_drop();
-    // One slime's dust is less than the toll, so all of it goes and no more.
+    // One slime's dust is less than the toll: four fifths of it go, the rest comes home.
     let sold = for_the_dust(&w, run);
     assert!(sold > 0 && sold < w.run(run).toll(w.slot()));
-    assert_eq!(w.toll_due(run, &host), sold);
-    fails_with(w.leave_run(run, &host, PURSE + 1), "WorseDeal");
-    w.leave_run(run, &host, PURSE).unwrap();
+    let toll = sold * TOLL_CAP_PERCENT / 100;
+    assert_eq!(w.toll_due(run, &host), toll);
+    let home = PURSE + sold - toll;
+    assert!(home > PURSE);
+    fails_with(w.leave_run(run, &host, home + 1), "WorseDeal");
+    w.leave_run(run, &host, home).unwrap();
     w.run_out(run);
     w.bring_home(run, &[host.pubkey()]);
-    // The purse they came down with is theirs again.
-    assert_eq!(w.pocket(&host.pubkey()), POCKET);
+    // The purse they came down with is theirs again, and a fifth of what they made,
+    // less the Usurer's cut of that.
+    let cut = (sold - toll) * pawnished::CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET + sold - toll - cut);
 }
 
 #[test]
@@ -235,4 +242,88 @@ fn no_monster_steps_onto_the_tiles_by_the_gate() {
     }
     assert_eq!(slime(&w, run, 0), (x, y + 2));
     assert!(w.monsters(run).damage[0] > hurt);
+}
+
+/// A hero on the floor in front of the open gate, and nothing alive down
+/// there but one `kind` four tiles below them.
+fn waiting_at_the_gate_with(kind: Kind, health: u8) -> (World, Keypair, Pubkey) {
+    let (mut w, host, run) = alone();
+    wait_at_the_gate(&mut w, run, &host, 0);
+    let (x, y) = gate(RoomSize::Squad);
+    w.set_monsters(run, |monsters| {
+        for monster in &mut monsters.list {
+            monster.health = 0;
+        }
+        monsters.list[NEAR] = Monster {
+            kind,
+            x,
+            y: y + 4,
+            health,
+            // What a hound keeps there is how lost it is, not a tile.
+            home: (kind != Kind::Hound).then_some([x, y + 4]),
+            ..Default::default()
+        };
+    });
+    w.catch_up(run);
+    (w, host, run)
+}
+
+/// Lets the one monster come on until it has hurt, robbed or charged the
+/// hero, and says whether it did. It never stands on a tile a hero leaves
+/// from.
+fn gets_at_them(w: &mut World, run: Pubkey) -> bool {
+    let map = first_map(RoomSize::Squad);
+    let marks = |m: &Monsters| (m.damage[0], m.stolen[0], m.fees[0]);
+    let before = marks(&w.monsters(run));
+    for _ in 0..60 {
+        w.ticks(run, 1);
+        let monsters = w.monsters(run);
+        let monster = monsters.list[NEAR];
+        assert!(!map.at_gate(monster.x, monster.y));
+        if marks(&monsters) != before {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn a_bot_strikes_a_hero_waiting_at_the_gate() {
+    let (mut w, host, run) = waiting_at_the_gate_with(Kind::Bot, BOT_HEALTH);
+    assert!(gets_at_them(&mut w, run));
+    // It stands beside them, and the way out is still theirs.
+    w.leave_run(run, &host, 0).unwrap();
+}
+
+#[test]
+fn a_pinchbat_robs_a_hero_waiting_at_the_gate() {
+    let (mut w, _, run) = waiting_at_the_gate_with(Kind::Pinchbat, PINCHBAT_HEALTH);
+    assert!(gets_at_them(&mut w, run));
+    assert!(w.monsters(run).stolen[0] > 0);
+}
+
+#[test]
+fn an_imp_comes_for_a_debtor_waiting_at_the_gate() {
+    let (mut w, host, run) = waiting_at_the_gate_with(Kind::Imp, IMP_HEALTH);
+    w.set_player(run, &host, |player| player.borrowed = HELLER);
+    assert!(gets_at_them(&mut w, run));
+    assert!(w.monsters(run).fees[0] > 0);
+}
+
+#[test]
+fn a_hound_charges_a_hero_waiting_at_the_gate_from_where_it_may_stand() {
+    let (mut w, _, run) = waiting_at_the_gate_with(Kind::Hound, u8::MAX);
+    let map = first_map(RoomSize::Squad);
+    let (mut bitten, mut was) = (false, slime(&w, run, NEAR));
+    for _ in 0..60 {
+        w.ticks(run, 1);
+        let monsters = w.monsters(run);
+        let hound = monsters.list[NEAR];
+        // Never beside the gate, and never sent off to another lair.
+        assert!(!map.by_gate(hound.x, hound.y));
+        assert!(hound.x.abs_diff(was.0) + hound.y.abs_diff(was.1) <= 1);
+        was = (hound.x, hound.y);
+        bitten |= monsters.damage[0] > 0;
+    }
+    assert!(bitten);
 }

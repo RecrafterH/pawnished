@@ -22,6 +22,12 @@ body {
     monospace;
 }
 
+/* Every list that scrolls does so in the game's colours, not the browser's white. */
+* {
+  scrollbar-color: var(--verdigris) transparent;
+  scrollbar-width: thin;
+}
+
 img,
 svg {
   image-rendering: pixelated;
@@ -1782,6 +1788,7 @@ button.tab {
   gap: 8px;
   height: 40px;
   padding: 0 12px;
+  white-space: nowrap;
   border-color: transparent;
   background: none;
   box-shadow: none;
@@ -1805,6 +1812,7 @@ button.tab:active {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   margin: 0 0 0 auto;
   color: var(--amber);
   font-size: 16px;
@@ -1812,8 +1820,16 @@ button.tab:active {
   white-space: nowrap;
 }
 
+/* In a narrow bar the sum gives way first, and ends in dots, not mid-word. */
+#held span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 #held::before {
   content: "";
+  flex-shrink: 0;
   width: 24px;
   height: 24px;
   background: url("/assets/logo/heller_token_32.png") center / contain;
@@ -1856,8 +1872,9 @@ button.tab:active {
   height: 30px;
 }
 
-/* Under the name of a guest account: where it lives. */
+/* Whatever else the bar holds, the account never leaves the screen. */
 #account-open {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: auto auto;
   column-gap: 8px;
@@ -1871,6 +1888,7 @@ button.tab:active {
   grid-row: 1 / 3;
 }
 
+/* Under the name of a guest account: where it lives. */
 #account-note {
   color: var(--mist);
   font-size: 10px;
@@ -4302,8 +4320,6 @@ button:active {
     min-height: 0;
     padding-right: 8px;
     overflow-y: auto;
-    scrollbar-color: var(--verdigris) transparent;
-    scrollbar-width: thin;
   }
 
   /* With nothing in it the list takes no room, and the word for that stands at the top. */
@@ -5375,7 +5391,6 @@ button:active {
 
 .touched #bar button.tab {
   padding: 0 8px;
-  white-space: nowrap;
 }
 
 .touched #note {

@@ -7,6 +7,7 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
+  type Address,
   type createSolanaRpc,
   type Instruction,
   type Transaction,
@@ -22,6 +23,13 @@ type Blockhash = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[
 const COMPUTE_UNITS = 400_000;
 /** Solana drops a transaction after about a minute. */
 const CONFIRM_MS = 60_000;
+
+/** Asks for accounts a hundred at a time, which is all a node gives at once. */
+export async function each<T>(addresses: Address[], fetch: (some: Address[]) => Promise<T[]>) {
+  const hundreds = [];
+  for (let i = 0; i < addresses.length; i += 100) hundreds.push(addresses.slice(i, i + 100));
+  return (await Promise.all(hundreds.map(fetch))).flat();
+}
 
 /** One transaction for Solana, with its fee on `payer`. */
 export function compose(

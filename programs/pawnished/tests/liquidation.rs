@@ -21,6 +21,7 @@ fn before_the_call(loan: u64, wait_at: (u8, u8)) -> (World, Keypair, Pubkey) {
     let (mut w, host, run) = alone();
     walk_to(&mut w, run, &host, first_map(RoomSize::Squad).stalls()[0]);
     w.borrow(run, &host, loan).unwrap();
+    shield(&mut w, run);
     walk_to(&mut w, run, &host, wait_at);
     let state: Run = w.read(Ephemeral, &run);
     let call = state.gate_opens_at_slot() + state.room.call_in_slots();

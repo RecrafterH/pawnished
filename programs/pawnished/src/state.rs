@@ -984,9 +984,9 @@ impl Run {
     }
 
     /// The toll for this hero: less for one who carries the Tollkeeper's
-    /// Token, and never more than they made below. The Tollkeeper takes his
-    /// toll out of the winnings: the purse a hero came down with, and what
-    /// the Usurer is owed, are not his to touch.
+    /// Token, and never more than `TOLL_CAP_PERCENT` of what they made below.
+    /// The Tollkeeper takes his toll out of the winnings: the purse a hero
+    /// came down with, and what the Usurer is owed, are not his to touch.
     pub fn toll_of(&self, player: &PlayerState, monsters: &Monsters, slot: u64) -> u64 {
         let off = match player.wares[Ware::Token as usize] {
             0 => 0,
@@ -994,7 +994,8 @@ impl Run {
         };
         let toll = self.toll(slot) * (100 - off) / 100;
         let kept_back = self.purse + self.debt(player, monsters, slot);
-        toll.min(self.carried(player, monsters).saturating_sub(kept_back))
+        let made = self.carried(player, monsters).saturating_sub(kept_back);
+        toll.min(made * TOLL_CAP_PERCENT / 100)
     }
 
     /// What a ware costs in this room.

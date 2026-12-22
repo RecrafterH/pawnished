@@ -37,6 +37,7 @@ import {
   STRENGTH_SLOTS,
   TICK_SLOTS,
   TILT_PERCENT,
+  TOLL_CAP_PERCENT,
   TOWN_POTION_PRICE,
   Job,
   type PlayerState,
@@ -75,6 +76,8 @@ const SEAL_MS = 1500;
 const KEYS_KEY = "pawnished.keys";
 /** Kept once a run has gone down with an arm, so that what it costs the arm is not said again. */
 const ARM_WARNED_KEY = "pawnished.armWarned";
+/** Where it is kept that this browser was told how a Safeback's shell works. */
+const SHELL_KEY = "pawnished.shell";
 /** How long news of the dungeon stays on screen, in seconds. */
 const NEWS_SECONDS = 8;
 /** How long before the gate opens a first run is told that the Usurer lends, in seconds. */
@@ -87,10 +90,7 @@ const HOUND_NEWS = [
   "More hounds, and these run faster.",
   "The last pack. No blow hurts them: run.",
 ];
-/**
- * How long a rival's sale is news, and from which price and which worth of
- * the pouch on the Merchant is worth the walk.
- */
+/** How long a rival's sale is news. */
 const SALE_SECONDS = 4;
 /** A price counts as high in the top fifth of its band, in percent of the band. */
 const HIGH_PRICE_PERCENT = 80n;
@@ -104,13 +104,13 @@ const MARKET_QUIET_SECONDS = 25;
  */
 const LINE_MS = 4_500;
 const LINE_QUIET_MS = 20_000;
+/** From what a pouch is worth the Merchant is worth the walk. */
 const WORTH_THE_WALK = 5n * HELLER;
 
 /** A dungeon's master is heard this long before he wakes. */
 const MASTER_WARNING_SECONDS = Number(
   (BigInt(MASTER_WARNING_TICKS) * TICK_SLOTS) / SLOTS_PER_SECOND,
 );
-/** What the news says of each dungeon's master before he wakes and once he has. */
 /** Who makes off with a hero's coins in each dungeon. */
 const THIEVES: Record<Dungeon, string> = {
   [Dungeon.OldMint]: "a Pinchbat",
@@ -118,6 +118,7 @@ const THIEVES: Record<Dungeon, string> = {
   [Dungeon.Hoard]: "an Armoured Imp",
 };
 
+/** What the news says of each dungeon's master before he wakes and once he has. */
 const MASTER_NEWS: Record<Dungeon, { stirs: string; awake: string }> = {
   [Dungeon.OldMint]: {
     stirs: "The coin press groans. Something big is waking.",
@@ -200,10 +201,11 @@ export function takeKeys(page: HTMLElement, onKey: (key: string) => void): void 
 }
 
 /**
- * HELLER at a glance, for the purse on the HUD: tenths at most, and never
- * more than there is. The exact sum is on the receipt at the end of a run.
+ * HELLER at a glance, for the purse on the HUD: tenths at most, rounded as
+ * the Tollkeeper rounds, so that both say the same. The exact sum is on the
+ * receipt at the end of a run.
  */
-const glance = (units: bigint) => String(Math.floor((Number(units) * 10) / Number(HELLER)) / 10);
+const glance = (units: bigint) => String(Math.round((Number(units) * 10) / Number(HELLER)) / 10);
 
 /**
  * HELLER in a figure that moves while it is read, like a falling toll or a
@@ -586,7 +588,8 @@ function storyCard(session: Session, again: () => (() => void) | undefined): () 
       const won = bill.home - bill.purse;
       const signed = (sum: bigint) => (sum < 0n ? `▼ ${coins(-sum)}` : `▲ ${coins(sum)}`);
       // Held against the best once, by the payout's sums: the story is told
-      // again when they and the ticket come.
+      // again when they and the ticket come. Until then nothing is said of it.
+      if (weighed !== session.address) best = "";
       if (weighed !== session.address && session.stage === "over") {
         weighed = session.address ?? "";
         const kept = localStorage.getItem(BEST_KEY);
@@ -859,7 +862,7 @@ function tollkeeper(session: Session): string {
   if (!out) return "";
   const usurer = out.debt > 0n ? ` The Usurer takes his ${running(out.debt)}.` : "";
   const dust = out.loot > 0n ? ` I give you ${running(out.loot)} for what you carry.` : "";
-  // Only a debt can keep a hero in: the toll is never more than they made.
+  // Only a debt can keep a hero in: the toll never takes all they made.
   if (out.home < 0n) {
     const short = ` You are ${running(-out.home)} short of it. Earn it down here, or the gate stays shut.`;
     return `${dust}${usurer}${short}`.trim();
@@ -872,7 +875,7 @@ function tollkeeper(session: Session): string {
   }
   if (out.toll < out.asked) {
     const later = session.overtimeLeft() === undefined ? " Wait, and I take less." : "";
-    return `My toll is ${running(out.asked)}, but I take no more than you made: ${running(out.toll)}. Leave with ${running(home)}: ${purse}.${later}`;
+    return `My toll is ${running(out.asked)}, but I take no more than ${TOLL_CAP_PERCENT}% of what you made: ${running(out.toll)}. Leave with ${running(home)}: ${purse}.${later}`;
   }
   const moves = session.overtimeLeft() === undefined ? "falls" : "climbs";
   return `Pay ${running(out.toll)} and leave with ${running(home)}: ${purse}. The toll ${moves} while you wait.`;
@@ -1282,6 +1285,7 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   const roster = element("roster");
   let listed = "";
   const purseOnSquare = element("held");
+  const purseSum = purseOnSquare.querySelector("span")!;
   const [hearts, time, purse, note, pocket, status] = [
     element("hearts"),
     element("time"),
@@ -1475,6 +1479,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
   /** When the dungeon's master was first seen awake. */
   let masterSince: number | undefined;
   let [found, dropped, foundSince] = [Gear.None, Gear.None, 0];
+  /** When the hero was told why their blow rang off a shell. Once for each browser. */
+  let shellSince = localStorage.getItem(SHELL_KEY) !== null ? -Infinity : undefined;
   /** When the hero first held a fragment. */
   let fragmentSince: number | undefined;
   /** The arm the hero carries, and since when. */
@@ -1989,6 +1995,14 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       return told("good", "Errand done. Walk out to keep it.");
     }
     if (halfway && performance.now() - halfwaySince < DEED_NEWS_MS) return halfwayLine;
+    // A blow that only rings dull is explained the first time, or it reads as a bug.
+    if (shellSince === undefined && session.shrugged) {
+      shellSince = performance.now();
+      localStorage.setItem(SHELL_KEY, "1");
+    }
+    if (shellSince !== undefined && performance.now() - shellSince < NEWS_SECONDS * 1000) {
+      return told("danger", "A Safeback's shell stops blows from the front. Get behind it.");
+    }
     const find = session.player?.find ?? Gear.None;
     if (find !== found) [dropped, found, foundSince] = [found, find, performance.now()];
     if (find !== Gear.None && performance.now() - foundSince < NEWS_SECONDS * 1000) {
@@ -2422,7 +2436,8 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       }
       loanBefore = loan;
       const hunted = session.hunted();
-      debt.hidden = owes === 0n && !hunted;
+      // Whoever is out has settled at the gate: the line goes with them.
+      debt.hidden = !!session.player?.leftAtSlot || (owes === 0n && !hunted);
       debt.classList.toggle("hunted", hunted);
       if (hunted) {
         // The debt is settled. What is left is to stay ahead of him.
@@ -2525,12 +2540,12 @@ export function showHud(session: Session, town: Town, onEnter: () => void): (her
       purseOnSquare.hidden = held === undefined;
       if (held !== undefined) {
         // A purse too thin for a run is no fault: the gate fills it, and the bar says so before a guest wonders.
-        const atGate = held < FAUCET_FLOOR ? ` · ${coins(FAUCET_HELLER)} at the gate` : "";
-        write(purseOnSquare, `${coins(held)} HELLER${atGate}`);
+        const topped = held < FAUCET_FLOOR ? ` · refill ${coins(FAUCET_HELLER)}` : "";
+        write(purseSum, `${coins(held)} HELLER${topped}`);
       }
       write(
         pocket,
-        `${held === undefined ? "" : `You have ${coins(held)} HELLER. `}Whoever has less than ${coins(FAUCET_FLOOR)} is topped up to ${coins(FAUCET_HELLER)} at the gate.`,
+        `${held === undefined ? "" : `You have ${coins(held)} HELLER. `}Whoever has less than ${coins(FAUCET_FLOOR)} is topped up to ${coins(FAUCET_HELLER)} on the way down.`,
       );
       showContract();
       write(terms, contract(session));

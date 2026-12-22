@@ -172,6 +172,7 @@ fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
     walk_to(&mut w, run, &host, (8, 3));
     hunt(&mut w, run, &host, NEAR);
     // Shortly before the loans are called in for the first time.
+    shield(&mut w, run);
     wait_at_the_gate(&mut w, run, &host, 42);
     let (state, player): (Run, _) = (w.read(Ephemeral, &run), w.player(run, &host));
     // Interest ran until the gate opened and no longer.
@@ -186,10 +187,15 @@ fn a_debtor_pays_the_usurer_and_the_toll_at_the_gate() {
     // The hero carried the purse, what the dust fetched and the loan less its fee.
     let home = PURSE + sold + LOAN - FEE - owed - toll;
     let burned = FEE_BURNED + toll * TOLL_BURN_PERCENT / 100;
-    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + home);
+    // The toll leaves some profit, and the Usurer takes his cut of it.
+    let cut = home.saturating_sub(PURSE) * pawnished::CUT_PERCENT / 100;
+    assert_eq!(w.pocket(&host.pubkey()), POCKET - PURSE + home - cut);
     assert_eq!(w.supply(), VAULT + FAUCET + POCKET - burned);
-    // Fee, interest and toll are the vault's, less what was burned.
-    assert_eq!(w.heller(&vault_address()), VAULT + PURSE - home - burned);
+    // Fee, interest, toll and cut are the vault's, less what was burned.
+    assert_eq!(
+        w.heller(&vault_address()),
+        VAULT + PURSE - home + cut - burned
+    );
     assert_eq!(w.balance(&escrow_address(&run)), 0);
 }
 
@@ -225,6 +231,7 @@ fn a_debtor_who_cannot_pay_is_not_let_out() {
     let (mut w, host, run) = at_the_stall();
     w.borrow(run, &host, LOAN).unwrap();
     // Shortly before the loans are called in for the first time.
+    shield(&mut w, run);
     wait_at_the_gate(&mut w, run, &host, 42);
     // With enough of it thrown away, the debt alone is more than the hero carries.
     let (state, monsters, player) = (w.run(run), w.monsters(run), w.player(run, &host));
@@ -240,6 +247,7 @@ fn a_debt_over_the_line_is_settled_and_the_rest_walks_out() {
     let (mut w, host, run) = at_the_stall();
     w.borrow(run, &host, LOAN).unwrap();
     // Right after the first call the Usurer has taken what he was owed.
+    shield(&mut w, run);
     wait_at_the_gate(&mut w, run, &host, 44);
     w.ticks(run, 1);
     let (state, monsters) = (w.run(run), w.monsters(run));
