@@ -1261,7 +1261,7 @@ kbd {
   left: 50%;
   top: 72px;
   /* Never under the purse or the clock in the corners. */
-  max-width: 42vw;
+  max-width: 36vw;
   margin: 0;
   transform: translateX(-50%);
   color: var(--bone);
@@ -5095,6 +5095,7 @@ button:active {
 
 #story .sum .figure {
   color: var(--bone);
+  white-space: nowrap;
 }
 
 #story-net {
